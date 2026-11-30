@@ -1,0 +1,10 @@
+node --test test/*.test.js
+# tests 19
+# pass 19
+# fail 0
+
+On Node.js v22.23.4, `node --test test/` tries to load the directory as a module and does not run the files. The same files pass with `node --test test/*.test.js`.
+
+npx playwright test
+39 passed
+0 failed

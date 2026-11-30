@@ -166,3 +166,9 @@ The Clip plays from `media/clip.mp4` when that file is present. For this proof t
 Not on this screen: Token, Credit, Export, Traice, Metadata, Preview, Batch, detection, or a saved mark. State 5b is not built. T-02 and T-05 were not started.
 
 A live check found six holes, now closed. Clicking a moment-mark's diamond selects it and leaves the frame where it was; the timeline no longer treats that click as a scrub. Escape or a click away ends the selection. The diamond is a button only while that mark is on the timeline. Every frame's place on the timeline maps back to that same frame. Playback stops on the last frame, paused, and does not start over. After a scrub, a step, or Mark this frame, the picture catches up to the frame in the indicator, and a burst of › or ‹ clicks moves one frame per click from the frame asked for, not from wherever the picture still is. One click on UPLOAD opens the editor even while the Clip is still loading.
+
+### T-05 — The hand-off to the Flight Modeller
+
+When Initial Ball Position, Impact Timing, Landing Moment and Landing Location are all on the Clip, the Marking Assistant sends one hand-off to the Flight Modeller. A spot goes as fractions of the picture. A moment goes as a frame number, counted from Frame 1. Nothing is sent as seconds. The Clip goes as a reference to `media/clip.mp4`, not as a copy, and the Clip is not modified. Hang Time goes unrounded. The number on the card is still rounded to the nearest 0.1 s when it is shown.
+
+Nothing is sent while any mark is missing, while Landing Moment is at or before Impact Timing, or while the Clip file is not there. A later change sends one new record. Clear does not take back a record already sent. The Flight Modeller only keeps what it receives, in memory, for this page. The Customer sees no new control, word or message. A reload still returns to Screen A.

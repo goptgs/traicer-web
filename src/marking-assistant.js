@@ -1,13 +1,12 @@
 /*
  * Marking Assistant. Works out Hang Time for one Clip.
  *
- * Hang Time is the time between the Impact Timing frame and the Landing
- * Moment frame, rounded to the nearest 0.1 s. The spec says "nearest".
- * A true halfway value (.x5) goes up. That half-up rule is not written in
- * the spec; it is how this module treats .x5, and values are always
- * positive when Hang Time is worked out.
+ * Hang Time is kept unrounded. Only the number shown is rounded to the
+ * nearest 0.1 s (PM, 30 Nov 2:50 PM ET). The spec says "nearest". A true
+ * halfway value (.x5) goes up. That half-up rule is not written in the
+ * spec; it is how the shown number treats .x5.
  *
- * The rounding itself is integer arithmetic on a rational, so a value that
+ * The shown rounding is integer arithmetic on a rational, so a value that
  * is exactly halfway is not lost to floating-point error.
  *
  * Frame timing is an input. This module does not read a Clip file.
@@ -140,25 +139,53 @@
     };
   }
 
-  function hangTimeFromTenths(tenths) {
-    var asNumber = Number(tenths);
-    return {
-      tenths: asNumber,
-      seconds: asNumber / 10,
-    };
+  function gcd(a, b) {
+    var left = a < 0n ? -a : a;
+    var right = b < 0n ? -b : b;
+    while (right !== 0n) {
+      var next = left % right;
+      left = right;
+      right = next;
+    }
+    return left;
   }
 
   /*
    * Both marks must be on the Clip, and the Landing Moment frame must fall
    * strictly later in time than the Impact Timing frame. Otherwise there
-   * is no Hang Time. A positive gap that rounds to 0.0 s is still Hang Time.
+   * is no Hang Time. A positive gap is Hang Time even when the shown
+   * number is 0.0 s.
    */
   function workOutHangTime(frameTiming, impactFrame, landingFrame) {
     var difference = timeDifference(frameTiming, impactFrame, landingFrame);
     if (difference.numerator <= 0n || difference.denominator <= 0n) {
       return null;
     }
-    return hangTimeFromTenths(roundHalfUpToTenths(difference.numerator, difference.denominator));
+    var divisor = gcd(difference.numerator, difference.denominator);
+    var numerator = difference.numerator / divisor;
+    var denominator = difference.denominator / divisor;
+    var numeratorNumber = Number(numerator);
+    var denominatorNumber = Number(denominator);
+    if (!Number.isSafeInteger(numeratorNumber) || !Number.isSafeInteger(denominatorNumber)) {
+      throw new Error("Hang Time is too large to keep exactly.");
+    }
+    return {
+      seconds: numeratorNumber / denominatorNumber,
+      exact: {
+        numerator: numeratorNumber,
+        denominator: denominatorNumber,
+      },
+    };
+  }
+
+  function tenthsShown(hangTime) {
+    if (hangTime === null || hangTime === undefined) {
+      throw new Error("There is no Hang Time to show.");
+    }
+    return Number(roundHalfUpToTenths(
+      BigInt(hangTime.exact.numerator),
+      BigInt(hangTime.exact.denominator)
+    ));
   }
 
   function reviseHangTime(clip) {
@@ -252,5 +279,6 @@
     clearInitialBallPosition: clearInitialBallPosition,
     clearLandingLocation: clearLandingLocation,
     workOutHangTime: workOutHangTime,
+    tenthsShown: tenthsShown,
   };
 }));
