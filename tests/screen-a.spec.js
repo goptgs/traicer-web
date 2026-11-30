@@ -148,16 +148,17 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
   await expect(page.locator('#topbar-rule')).toHaveAttribute('fill', '#16344A');
   await expect(page.locator('#night')).toHaveAttribute('fill', '#071526');
 
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('y1', '720');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('y2', '720');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('x1', '0');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('x2', '1280');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('stroke', '#2EE8FF');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('stroke-width', '1');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('stroke-dasharray', '5 5');
-  await expect(page.locator('#viewport-rule')).toHaveAttribute('opacity', '0.35');
+  await expect(page.locator('#viewport-rule')).toHaveCount(0);
+  const lines = await page.locator('css=svg line').evaluateAll((els) =>
+    els.map((el) => ({
+      y1: el.getAttribute('y1'),
+      y2: el.getAttribute('y2'),
+    })),
+  );
+  expect(lines.some((line) => line.y1 === '720' || line.y2 === '720')).toBe(false);
+  expect(lines).toEqual([{ y1: '306', y2: '278' }]);
 
-  expect(await page.locator('css=svg line').count()).toBe(2);
+  expect(await page.locator('css=svg line').count()).toBe(1);
   expect(await page.locator('css=svg text').count()).toBe(4);
   expect(await page.getByRole('button').count()).toBe(1);
   expect(await page.locator('a, form, input, video, canvas, img, iframe, script').count()).toBe(0);

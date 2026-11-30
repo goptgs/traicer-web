@@ -15,7 +15,6 @@ What the Customer sees, and nothing else:
 - The main line: "Load up your shot clip(s) to start traicing".
 - The smaller, lighter subtext: "It's most optimal to just load videos of your trimmed shot(s)".
 - A button labelled UPLOAD.
-- The faint dashed line across the screen at y=720. It is not labelled.
 
 Rajdhani Bold and the Inter variable font are self-hosted in `fonts/` (SIL Open Font License). The page does not load fonts from the network.
 
@@ -38,7 +37,7 @@ Result: 1 passed (`tests/screen-a.spec.js`, about 2.8s). The test opens the app 
 
 - The only live strings are the wordmark "TrAIcer", the main line, the subtext, and "UPLOAD". The subtext apostrophe is the straight quote.
 - The wordmark is one text node with three spans, and it is not a link or a button. Clicking it stays on Screen A.
-- The target, icon, type, and the y=720 line use the approved coordinates and colours.
+- The target, icon, and type use the approved coordinates and colours.
 - There is one button, UPLOAD. Clicking it, and pressing Enter and Space on it, does not change the URL or the Screen A markup. No file picker opens. A drop on the dashed target does not change the markup.
 - No Token is collected. localStorage, sessionStorage, and cookies stay empty. The page text does not contain "token". Clicking UPLOAD sends no request. There is no script, form, file input, or video.
 - The screenshot written to `proof/screen-a-1280x800.png` is 1280×800.
@@ -55,7 +54,6 @@ These measured bounds match the PNG:
 - The upload icon's painted bounds are x=617–662, y=273–318.
 - The main line's white-pixel bounds are x=336–943, y=371–401.
 - The button bounds are x=566–713, y=468–515 (148×48).
-- The dashed line at y=720 uses a 5-on, 5-off pattern in the same phase as the PNG.
 
 Three differences, and why they are there:
 
@@ -63,7 +61,7 @@ Three differences, and why they are there:
 2. The PNG's outer corners and bottom edge include the design-sheet window stroke (rounded, `#16344A`). The app is the flat 1280×800 Night surface, so that frame is not drawn.
 3. Antialiasing of the live text and of the 1.75px dashed stroke differs from the PNG in the same way this Chrome's own drawing of the original SVG differs from the PNG. A fully covered dash pixel in the app is `#1AD6F5` (26, 214, 245). The same pixel in the PNG is about (25, 189, 218). Headline, icon, and button geometry still match.
 
-Against this Chrome's drawing of the original panel, the app differs only by the omitted window frame and the shadow tint. No line of copy is different, and no control was added that the frame does not show.
+Against this Chrome's drawing of the original panel, that comparison differed by the omitted window frame and the shadow tint. The line at y=720 was still drawn then. It is a design guide, not Customer UI, and it is removed in the note below. No line of copy is different, and no control was added that the frame does not show.
 
 ### Live browser check (30 Nov 2026, 9:03 AM ET)
 
@@ -75,8 +73,20 @@ Measured on the live page vs the approved SVG coordinates: top rule y=55, x=0–
 
 Clicked the wordmark: URL stayed http://127.0.0.1:4173/, no new page or tab, screen unchanged, pointer was a text cursor. Clicked UPLOAD once: URL unchanged, no file picker, screen unchanged, no new text, no Token/Credit/Export. Clicked the dashed target away from the button: nothing changed, no file picker.
 
-Pixel compare of the live 1280×800 crop to proof/screen-a-1280x800.png is the same drawing. Versus s3_f01_A_upload.png, the only differences remain the three already listed: design-sheet window drop shadow tint, design-sheet rounded window stroke, and text/dash antialiasing. No layout was added.
+Pixel compare of the live 1280×800 crop to the proof at that time was the same drawing. Versus s3_f01_A_upload.png, the only differences at that check were the three already listed: design-sheet window drop shadow tint, design-sheet rounded window stroke, and text/dash antialiasing. The line at y=720 was still on the screen then. No layout was added.
 
 Test E1: pass for this empty state. Test C1 for this state: pass (no Token collected).
 
 Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started.
+
+### Design guide removed from Screen A
+
+The faint dashed line at y=720 was removed. FLOWS.md Test E1, updated 30 Nov, says it is not Customer UI and is not part of this test. The Designer notes (NOTES.md and gen_s3_f01.py) say it is a design guide: nothing in the product UI sits below that line, and the label lives outside the app window. In the design SVG it is `minimum-viewport-guide-a`.
+
+The window drop shadow and the rounded window stroke `#16344A` were not added. They are sheet chrome. The Night surface is unchanged: `#071526` at a flat 1280×800.
+
+Copy, button, icon, dashed hand-in target, type, wordmark, colours, coordinates, and behaviour are unchanged. UPLOAD is still an inert button and does not navigate.
+
+Playwright was re-run at 1280×800. Result: 1 passed (`tests/screen-a.spec.js`, about 1.3s). The test asserts `#viewport-rule` is absent and that no line is drawn at y=720. `proof/screen-a-1280x800.png` was replaced. The row at y=720 is Night `#071526` (7, 21, 38), with no Ice dash. Against the previous proof, the only changed pixels are that line: rows y=719 and y=720, where the 1px stroke had been centred. Wordmark, copy, button, icon, and hand-in target pixels are unchanged.
+
+Test C1 for this state still passes. No Token is collected.
