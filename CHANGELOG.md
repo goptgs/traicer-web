@@ -124,3 +124,17 @@ Playwright at 1280×800 in Chrome: 2 passed (`tests/screen-a.spec.js` and `tests
 Versus `s3_editor_app.png`, the y=720 design guide is not drawn. That row is Night `#071526`. The sheet's rx=10 window rounding and window stroke are not drawn. The corners are Night. Those are sheet chrome, left off on purpose. After ignoring that guide and those corners, Night areas match. The still and the Thumbnail differ by small amounts, often 1 to 8 in the channel sum, which is JPEG rasterization. Live text differs in antialiasing from the crop the same way this Chrome's drawing differs from the design-tool PNG.
 
 Versus this Chrome drawing the product SVG itself: 1,022,294 of 1,024,000 pixels match. 1,280 of the rest are the guide line, which the app does not draw. 132 are the outer window rounding. 294 interior pixels differ by at most 10, on the scroll thumb, the empty rings, and the playhead edge.
+
+### Live browser check of T-01 (30 Nov 2026, 11:54 AM ET)
+
+The app at commit 32d3209 was served from the PR files at http://127.0.0.1:4173/ and opened fresh in Google Chrome on the desktop. The desktop capture was 1920×1200. The page sat at 1:1 under the Chrome toolbar (page top at capture y=87, page x=0–1279). Extra Night around it is the body background outside the 1280×800 app.
+
+On first load the Customer saw Screen A only, with the exact copy: "Load up your shot clip(s) to start traicing", "It's most optimal to just load videos of your trimmed shot(s)", and UPLOAD. There was no editor and no file picker.
+
+One click on UPLOAD showed the editor. No file picker opened and the URL stayed http://127.0.0.1:4173/. The live text was exactly: TrAIcer, Thumbnail, Marks, By eye on this Clip, Initial Ball Position, Impact Timing, Landing Moment, Landing Location, Not marked yet (four times), Hang Time, and "Worked out from Impact Timing / and Landing Moment when both / are marked." There was one Thumbnail in the column left of the Clip, with Jim's Amelia still as a stand-in in the Clip window. The timeline had a play mark and a playhead and no timecode. There were four empty rings, no Hang Time number, and no slider. No Token, Credit, Export, or Preview appeared.
+
+Then each of these was clicked once: the wordmark, the four mark names, the four rings, the play mark, the playhead, the timeline track, the Thumbnail, and the Hang Time title. After every click the editor was unchanged. No mark was placed, nothing played, the playhead did not move, the URL did not change, and no file picker opened. A fresh reload returned to Screen A.
+
+The page row y=720 was uniform Night on both screens, so the design guide is not drawn. Versus the Playwright proofs, the live page showed the same layout. The only differences were text antialiasing, compression of the capture, and the mouse cursor.
+
+Test S3-Editor: pass. Test C1: pass, no Token collected. Test E1 still passes on first load. T-02 was not started. The PR stays open and unmerged.
