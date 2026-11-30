@@ -23,7 +23,7 @@
   };
 
   var state = null;
-  var seekGeneration = 0;
+  var seekChain = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -38,9 +38,17 @@
   }
 
   function xToFrame(x) {
-    var t = (x - 196) / 712;
-    var frame = Math.round(t * (FRAME_COUNT - 1)) + 1;
-    return clamp(frame, 1, FRAME_COUNT);
+    var span = FRAME_COUNT - 1;
+    if (x <= 196) return 1;
+    if (x >= 196 + 712) return FRAME_COUNT;
+    var raw = (x - 196) / 712 * span;
+    var lower = clamp(Math.floor(raw) + 1, 1, FRAME_COUNT);
+    var upper = clamp(lower + 1, 1, FRAME_COUNT);
+    var lowerDist = Math.abs(frameToX(lower) - x);
+    var upperDist = Math.abs(frameToX(upper) - x);
+    if (upperDist < lowerDist) return upper;
+    if (lowerDist < upperDist) return lower;
+    return upper;
   }
 
   function frameMediaTime(frame) {
@@ -379,7 +387,8 @@
       var record = markRecord(name);
       if (!record) return;
       var x = frameToX(record.frame);
-      var group = el("g", { "data-mark": name });
+      var group = el("g", { "data-mark": name, role: "button" });
+      group.setAttribute("aria-label", name);
       if (state.selected === name) {
         group.appendChild(el("circle", {
           cx: x, cy: 556, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "1.5"
@@ -396,8 +405,9 @@
       tickBox.y2 = tickBox.y + tickBox.h;
       marks.push(tickBox);
       host.appendChild(group);
-      group.addEventListener("click", function (event) {
+      group.addEventListener("pointerdown", function (event) {
         event.stopPropagation();
+        event.preventDefault();
         state.active = name;
         state.selected = name;
         render();
@@ -549,27 +559,127 @@
   function stopOnLast() {
     state.playing = false;
     state.scrubbing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    if (state.video) {
+      state.video.loop = false;
+      state.video.pause();
+    }
+    state.targetFrame = FRAME_COUNT;
     state.frame = FRAME_COUNT;
-    if (state.video) state.video.pause();
+    ensureSeek();
     render();
   }
 
-  function afterSeek(video, done) {
-    function finish() {
-      if (video.requestVideoFrameCallback) {
-        video.requestVideoFrameCallback(function () { done(); });
-      } else {
-        done();
-      }
+  function assignTime(video, target) {
+    try {
+      video.currentTime = target;
+      return true;
+    } catch (err) {
+      return false;
     }
-    video.addEventListener("seeked", function onSeek() {
-      video.removeEventListener("seeked", onSeek);
-      finish();
+  }
+
+  function seekOnce(frame) {
+    return new Promise(function (resolve) {
+      var video = state.video;
+      if (!video) {
+        resolve();
+        return;
+      }
+      var target = frameMediaTime(frame);
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        video.removeEventListener("seeked", onSeeked);
+        video.removeEventListener("loadedmetadata", trySeek);
+        video.removeEventListener("progress", trySeek);
+        video.removeEventListener("canplay", trySeek);
+        window.__seekDebug = {
+          frame: frame,
+          time: video.currentTime,
+          ready: video.readyState,
+          target: target
+        };
+        resolve();
+      }
+      function afterPresented() {
+        if (video.requestVideoFrameCallback) {
+          video.requestVideoFrameCallback(function () { finish(); });
+        } else {
+          finish();
+        }
+      }
+      function onSeeked() {
+        if (Math.abs(video.currentTime - target) > 0.004) {
+          trySeek();
+          return;
+        }
+        afterPresented();
+      }
+      function trySeek() {
+        if (settled || !state || state.video !== video) return;
+        if (video.readyState < 1) return;
+        var range = video.seekable;
+        var seekable = false;
+        var index;
+        for (index = 0; index < range.length; index += 1) {
+          if (range.start(index) - 0.001 <= target && target <= range.end(index) + 0.001) seekable = true;
+        }
+        if (!seekable) return;
+        if (!video.seeking && Math.abs(video.currentTime - target) <= 0.004) {
+          finish();
+          return;
+        }
+        if (video.seeking) return;
+        if (!assignTime(video, target)) finish();
+      }
+      video.addEventListener("seeked", onSeeked);
+      video.addEventListener("loadedmetadata", trySeek);
+      video.addEventListener("progress", trySeek);
+      video.addEventListener("canplay", trySeek);
+      trySeek();
+      setTimeout(finish, 4000);
     });
   }
 
+  function pump() {
+    var frame = state.targetFrame;
+    return seekOnce(frame).then(function () {
+      if (!state || !state.video) {
+        if (state) state.shownFrame = state.targetFrame;
+        return;
+      }
+      if (state.targetFrame !== frame) return pump();
+      state.shownFrame = frame;
+      render();
+    });
+  }
+
+  function ensureSeek() {
+    if (!state.video) {
+      state.shownFrame = state.targetFrame;
+      window.__frameReady = Promise.resolve(state.targetFrame);
+      render();
+      return window.__frameReady;
+    }
+    if (!seekChain) {
+      seekChain = pump().then(function () {
+        seekChain = null;
+        if (state && state.shownFrame !== state.targetFrame) return ensureSeek();
+        return state ? state.targetFrame : 1;
+      });
+    }
+    window.__frameReady = seekChain.then(function () {
+      return state ? state.targetFrame : 1;
+    });
+    return window.__frameReady;
+  }
+
   function showFrame(frame) {
-    state.frame = clamp(frame, 1, FRAME_COUNT);
     state.playing = false;
     state.scrubbing = false;
     if (state.playTimer) {
@@ -577,125 +687,101 @@
       state.playTimer = null;
     }
     if (state.video) {
+      state.video.loop = false;
       state.video.pause();
-      var generation = ++seekGeneration;
-      var target = frameMediaTime(state.frame);
-      var video = state.video;
-      window.__frameReady = new Promise(function (resolve) {
-        var settled = false;
-        function finish() {
-          if (settled || generation !== seekGeneration) return;
-          if (Math.abs(video.currentTime - target) > 0.004) return;
-          settled = true;
-          video.removeEventListener("seeked", attempt);
-          video.removeEventListener("progress", attempt);
-          video.removeEventListener("canplay", attempt);
-          render();
-          resolve(state.frame);
-        }
-        function attempt() {
-          if (generation !== seekGeneration) return;
-          var seekable = false;
-          var range = video.seekable;
-          var index;
-          for (index = 0; index < range.length; index += 1) {
-            if (range.start(index) - 0.001 <= target && target <= range.end(index) + 0.001) {
-              seekable = true;
-            }
-          }
-          if (seekable && Math.abs(video.currentTime - target) > 0.004) {
-            video.currentTime = target;
-          }
-          finish();
-        }
-        video.addEventListener("seeked", attempt);
-        video.addEventListener("progress", attempt);
-        video.addEventListener("canplay", attempt);
-        setTimeout(function () {
-          if (settled || generation !== seekGeneration) return;
-          settled = true;
-          window.__seekDebug = {
-            frame: state.frame,
-            time: video.currentTime,
-            ready: video.readyState,
-            seekable: video.seekable.length ? [video.seekable.start(0), video.seekable.end(0)] : [],
-            target: target
-          };
-          render();
-          resolve(state.frame);
-        }, 4000);
-        attempt();
-      });
-    } else {
-      window.__frameReady = Promise.resolve(state.frame);
     }
+    state.targetFrame = clamp(Math.round(frame), 1, FRAME_COUNT);
+    state.frame = state.targetFrame;
     render();
-    window.__seekDebug = {
-      frame: state.frame,
-      hasVideo: !!state.video,
-      time: state.video ? state.video.currentTime : null,
-      ready: state.video ? state.video.readyState : null,
-      error: state.video && state.video.error ? state.video.error.code : null
-    };
+    ensureSeek();
+  }
+
+  function stepBy(delta) {
+    showFrame(state.targetFrame + delta);
+  }
+
+  function watchPlay(now, metadata) {
+    if (!state || !state.playing || !state.video) return;
+    var mediaTime = metadata && metadata.mediaTime != null ? metadata.mediaTime : state.video.currentTime;
+    var next = frameFromMediaTime(mediaTime);
+    if (next >= FRAME_COUNT || state.video.ended) {
+      stopOnLast();
+      return;
+    }
+    state.targetFrame = next;
+    state.frame = next;
+    state.shownFrame = next;
+    render();
+    if (state.playing && state.video.requestVideoFrameCallback) {
+      state.video.requestVideoFrameCallback(watchPlay);
+    }
+  }
+
+  function beginPlayback() {
+    var video = state.video;
+    if (!video || !state.playing) return;
+    video.loop = false;
+    var pending = video.play();
+    if (pending && pending.catch) pending.catch(function () {});
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(watchPlay);
   }
 
   function togglePlay() {
     if (state.playing) {
-      showFrame(state.frame);
+      showFrame(state.targetFrame);
       return;
     }
-    if (state.frame >= FRAME_COUNT) state.frame = FRAME_COUNT;
     state.playing = true;
     state.scrubbing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
     render();
     if (state.video) {
-      state.video.play();
-      var watchGeneration = seekGeneration;
-      var watch = function (now, metadata) {
-        if (!state.playing || watchGeneration !== seekGeneration) return;
-        var next = frameFromMediaTime(metadata.mediaTime);
-        state.frame = next;
-        render();
-        if (next >= FRAME_COUNT) {
-          stopOnLast();
+      var video = state.video;
+      video.loop = false;
+      if (video.ended) {
+        if (assignTime(video, frameMediaTime(clamp(state.targetFrame, 1, FRAME_COUNT)))) {
+          video.addEventListener("seeked", function once() {
+            video.removeEventListener("seeked", once);
+            beginPlayback();
+          });
           return;
         }
-        state.video.requestVideoFrameCallback(watch);
-      };
-      if (state.video.requestVideoFrameCallback) {
-        state.video.requestVideoFrameCallback(watch);
       }
-      state.video.addEventListener("ended", function onEnd() {
-        state.video.removeEventListener("ended", onEnd);
-        stopOnLast();
-      });
-    } else {
-      var gap = 1000 * FRAME_RATE.denominator / FRAME_RATE.numerator;
-      state.playTimer = setInterval(function () {
-        if (!state.playing) return;
-        if (state.frame >= FRAME_COUNT) {
-          stopOnLast();
-          return;
-        }
-        state.frame += 1;
-        render();
-      }, gap);
+      beginPlayback();
+      return;
     }
+    var gap = 1000 * FRAME_RATE.denominator / FRAME_RATE.numerator;
+    state.playTimer = setInterval(function () {
+      if (!state.playing) return;
+      if (state.targetFrame >= FRAME_COUNT) {
+        stopOnLast();
+        return;
+      }
+      state.targetFrame += 1;
+      state.frame = state.targetFrame;
+      state.shownFrame = state.targetFrame;
+      render();
+    }, gap);
   }
 
   function scrubTo(x) {
     state.scrubbing = true;
     state.playing = false;
-    if (state.video) state.video.pause();
     if (state.playTimer) {
       clearInterval(state.playTimer);
       state.playTimer = null;
     }
-    state.frame = xToFrame(x);
     if (state.video) {
-      state.video.currentTime = frameMediaTime(state.frame);
+      state.video.loop = false;
+      state.video.pause();
     }
+    state.targetFrame = xToFrame(x);
+    state.frame = state.targetFrame;
     render();
+    ensureSeek();
   }
 
   function buildCrosshair() {
@@ -712,6 +798,8 @@
     var video = document.createElement("video");
     video.setAttribute("id", "clip-video");
     video.muted = true;
+    video.loop = false;
+    video.removeAttribute("loop");
     video.setAttribute("muted", "");
     video.setAttribute("playsinline", "");
     video.setAttribute("preload", "auto");
@@ -740,6 +828,15 @@
       overlay.appendChild(node);
     });
     $("clip-still").setAttribute("display", "none");
+    video.addEventListener("ended", function () {
+      if (!state || state.video !== video || !state.playing) return;
+      video.loop = false;
+      stopOnLast();
+    });
+    video.addEventListener("timeupdate", function () {
+      if (!state || state.video !== video || !state.playing) return;
+      if (video.ended || frameFromMediaTime(video.currentTime) >= FRAME_COUNT) stopOnLast();
+    });
     video.src = "media/clip.mp4";
     video.addEventListener("error", function () {
       video.remove();
@@ -759,11 +856,11 @@
     });
     $("step-back").addEventListener("click", function (event) {
       event.stopPropagation();
-      showFrame(state.frame - 1);
+      stepBy(-1);
     });
     $("step-forward").addEventListener("click", function (event) {
       event.stopPropagation();
-      showFrame(state.frame + 1);
+      stepBy(1);
     });
     $("play-state").addEventListener("click", function (event) {
       event.stopPropagation();
@@ -823,6 +920,7 @@
     $("timeline-playhead").addEventListener("pointerdown", beginScrub);
     $("timeline").addEventListener("pointerdown", function (event) {
       if (event.target === $("timeline-play") || event.target === $("timeline-playhead") || event.target === $("timeline-track")) return;
+      if (event.target.closest && event.target.closest("#moment-ticks")) return;
       var point = svgPoint(event);
       if (point.x >= 196) beginScrub(event);
     });
@@ -853,6 +951,8 @@
       pointer: null,
       playTimer: null,
       video: null,
+      targetFrame: 1,
+      shownFrame: 0,
       clip: window.MarkingAssistant.createClip({ frameRate: FRAME_RATE })
     };
     window.MarkingClip = state.clip;
@@ -861,5 +961,9 @@
     bind();
     showFrame(1);
     window.__testingShowFrame = showFrame;
+    window.__frameToX = frameToX;
+    window.__xToFrame = xToFrame;
   };
+  window.__frameToX = frameToX;
+  window.__xToFrame = xToFrame;
 }());

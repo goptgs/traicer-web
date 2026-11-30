@@ -223,19 +223,24 @@
     loadLocalScript("src/marking-assistant.js");
     loadLocalScript("src/editor-ui.js");
     var clipFileReady = false;
+    document.getElementById("upload").addEventListener("click", function () {
+      var already = document.getElementById("screen-editor");
+      if (!already) {
+        document.body.appendChild(document.getElementById("editor-template").content.cloneNode(true));
+      }
+      document.getElementById("screen-a").hidden = true;
+      if (!already) window.startMarkingEditor(clipFileReady);
+    });
     (function () {
       var xhr = new XMLHttpRequest();
       xhr.open("HEAD", "media/clip.mp4", false);
-      xhr.send(null);
+      try {
+        xhr.send(null);
+      } catch (err) {
+        return;
+      }
       clipFileReady = xhr.status === 200;
     })();
-    document.getElementById("upload").addEventListener("click", function () {
-      if (!document.getElementById("screen-editor")) {
-        document.body.appendChild(document.getElementById("editor-template").content.cloneNode(true));
-        window.startMarkingEditor(clipFileReady);
-      }
-      document.getElementById("screen-a").hidden = true;
-    });
   </script>
 </body>
 </html>

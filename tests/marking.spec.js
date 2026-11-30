@@ -553,6 +553,122 @@ test('M15 state 1 text is the editor copy plus the frame-step row', async ({ pag
   ]);
 });
 
+test('M22 a tick click selects it and does not move the frame', async ({ page }) => {
+  await openEditor(page);
+  await expect(page.locator('#moment-ticks [role="button"]')).toHaveCount(0);
+  await goToFrame(page, 349);
+  await page.mouse.click(1090, 231);
+  await page.mouse.click(354, 606);
+  await goToFrame(page, 100);
+  const tickX = frameX(349);
+  await page.mouse.click(tickX, 556);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 100');
+  expect(await readFrameCode(page)).toBe(100);
+  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"]')).toHaveAttribute('role', 'button');
+  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"] circle')).toHaveAttribute('r', '11');
+  await expect(page.locator('#row-highlight')).toBeVisible();
+  await expect(page.locator('#selection-ui text').filter({ hasText: 'Move' })).toBeVisible();
+  await goToFrame(page, 349);
+  const boxX = Number(await page.locator('#selection-ui rect').getAttribute('x'));
+  const boxY = Number(await page.locator('#selection-ui rect').getAttribute('y'));
+  expect(Math.abs(boxX - (tickX + 16))).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(boxY - 592)).toBeLessThanOrEqual(0.6);
+  expect(await readFrameCode(page)).toBe(349);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
+  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"] circle')).toHaveCount(0);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 349');
+  await page.mouse.click(tickX, 549);
+  await expect(page.locator('#selection-ui rect')).toHaveCount(1);
+  await page.mouse.click(30, 760);
+  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 349');
+  expect(await readFrameCode(page)).toBe(349);
+});
+
+test('M23 frame x round-trips and a track click lands on that frame', async ({ page }) => {
+  await openEditor(page);
+  const bad = await page.evaluate(() => {
+    const misses = [];
+    for (let frame = 1; frame <= 1382; frame += 1) {
+      const x = window.__frameToX(frame);
+      if (window.__xToFrame(x) !== frame) misses.push(frame);
+    }
+    return misses;
+  });
+  expect(bad).toEqual([]);
+  const x = frameX(349);
+  await page.mouse.click(x, 556);
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 349');
+  expect(await readFrameCode(page)).toBe(349);
+});
+
+test('M24 playback stops on the last frame and does not loop', async ({ page }) => {
+  await openEditor(page);
+  await goToFrame(page, FRAME_COUNT - 3);
+  await page.mouse.click(174, 556);
+  await page.waitForFunction(() => {
+    return document.getElementById('play-state').textContent === 'Pause'
+      && document.getElementById('frame-indicator').textContent === 'Frame 1382';
+  });
+  const first = await page.locator('#clip-video').evaluate((video) => ({
+    loop: video.loop,
+    paused: video.paused,
+    time: video.currentTime,
+  }));
+  expect(first.loop).toBe(false);
+  expect(first.paused).toBe(true);
+  expect(first.time).toBeGreaterThan(11);
+  await page.waitForTimeout(400);
+  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1382');
+  const later = await page.locator('#clip-video').evaluate((video) => video.currentTime);
+  expect(later).toBeGreaterThan(11);
+});
+
+test('M25 a long scrub shows the frame the indicator names', async ({ page }) => {
+  await openEditor(page);
+  await goToFrame(page, 349);
+  await page.mouse.move(frameX(349), 556);
+  await page.mouse.down();
+  await page.mouse.move(frameX(500), 556, { steps: 8 });
+  await page.mouse.move(frameX(626), 556, { steps: 8 });
+  await page.mouse.up();
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 626');
+  expect(await readFrameCode(page)).toBe(626);
+});
+
+test('M26 each frame-step click moves one frame while a seek is pending', async ({ page }) => {
+  await openEditor(page);
+  await goToFrame(page, 400);
+  for (let step = 0; step < 15; step += 1) await page.mouse.click(200, 606);
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 415');
+  expect(await readFrameCode(page)).toBe(415);
+  for (let step = 0; step < 15; step += 1) await page.mouse.click(166, 606);
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 400');
+  expect(await readFrameCode(page)).toBe(400);
+});
+
+test('M27 one UPLOAD click opens the editor while the Clip is still loading', async ({ page }) => {
+  await page.route('**/media/clip.mp4', async (route) => {
+    if (route.request().method() === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await page.mouse.click(640, 492);
+  await expect(page.locator('#screen-editor')).toBeVisible({ timeout: 800 });
+  await expect(page.locator('#screen-a')).toBeHidden();
+  await expect(page.locator('#clip-video')).toHaveCount(1);
+  await page.evaluate(() => window.__frameReady);
+  expect(await readFrameCode(page)).toBe(1);
+});
+
 test('M21 no Clip falls back to the still', async ({ page }) => {
   const file = path.join('media', 'clip.mp4');
   const held = path.join('media', 'clip.mp4.m21');
