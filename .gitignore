@@ -4,3 +4,5 @@ playwright-report/
 blob-report/
 playwright/.cache/
 .netlify
+media/clip.mp4
+media/*.mp4

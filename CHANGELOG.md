@@ -150,3 +150,17 @@ Hang Time is not worked out until both Impact Timing and Landing Moment are on t
 This is not on screen yet. T-03 is what shows marking. The editor and Screen A are unchanged.
 
 Tests: `node --test test/marking-assistant.test.js` — 13 passed, 0 failed. `npx playwright test` — 2 passed, 0 failed. S3-H3, U8, the marking rule, and C1 are in that node run. Screen A and the editor still pass.
+
+### T-03 — Marking the four marks on one Clip
+
+The Customer marks one Clip by eye. UPLOAD still opens the editor and still does not open a file picker. A reload returns to Screen A. Nothing is stored.
+
+The four marks are Initial Ball Position, Impact Timing, Landing Moment, and Landing Location. Initial Ball Position and Landing Location are points on the picture. Each one stays drawn on every frame. Impact Timing and Landing Moment are frames, counted from Frame 1. The Customer can mark them in any order. Placing a mark again, or Move, puts that mark in the new spot. Clear removes it. Escape, or a click away from the selected mark, ends the selection. Clicking the row that is already active changes nothing.
+
+The play triangle and the Pause/Play word both play and pause the Clip. The sound is muted. Playback stops on the last frame. Dragging the timeline scrubs. "Mark this frame" is shown only while the Clip is paused and the active moment-mark is not already on the frame being shown.
+
+Hang Time is worked out only by the Marking Assistant, to the nearest 0.1 s. The card shows the sentence until both Impact Timing and Landing Moment are marked and Landing Moment is after Impact Timing. Then it shows the number, such as "2.4 s". If Landing Moment is before Impact Timing, or on the same frame, there is no number, the sentence stays, and the editor shows "Landing Moment is before Impact Timing in this Clip."
+
+The Clip plays from `media/clip.mp4` when that file is present. For this proof the frame rate is 120000/1001 and there are 1382 frames. The file is not committed. If it is missing, the Clip window shows the same still as before and there is no video. The tests build a synthetic Clip while they run, check the burned-in frame code, and delete that file when they created it.
+
+Not on this screen: Token, Credit, Export, Traice, Metadata, Preview, Batch, detection, or a saved mark. State 5b is not built. T-02 and T-05 were not started.

@@ -1,10 +1,17 @@
 const { test, expect } = require('@playwright/test');
-const { readFileSync } = require('node:fs');
+const { readFileSync, existsSync, renameSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
 
+// T-03 amended this list (FLOWS: once marking is built, the controls and
+// status lines drawn for it are added). DOM order follows the frame:
+// the frame-step row sits after the Thumbnail and before the marks rail.
 const EDITOR_TEXT = [
   'TrAIcer',
   'Thumbnail',
+  '‹',
+  '›',
+  'Pause',
+  'Frame 1',
   'Marks',
   'By eye on this Clip',
   'Initial Ball Position',
@@ -39,6 +46,11 @@ async function loadFontsAndStills(page) {
     })));
   });
 }
+
+test.beforeAll(() => {
+  // This spec proves the no-Clip fallback. A Clip left by the marking spec is set aside.
+  if (existsSync('media/clip.mp4')) renameSync('media/clip.mp4', 'media/clip.mp4.hold');
+});
 
 test('S3-Editor and C1: UPLOAD shows the editor, no picker, no Token', async ({ page }) => {
   const requests = [];
@@ -123,20 +135,24 @@ test('S3-Editor and C1: UPLOAD shows the editor, no picker, no Token', async ({ 
   })));
   expect(lines.some((line) => line.y1 === '720' || line.y2 === '720')).toBe(false);
 
-  expect(await page.locator('input, form, video').count()).toBe(0);
-  expect(await page.getByRole('button').count()).toBe(0);
+  // T-03: no file input. A video element is added only when media/clip.mp4
+  // is present. This run has no Clip file, so the T-01 still stays.
+  expect(await page.locator('input, form').count()).toBe(0);
+  expect(await page.locator('video').count()).toBe(0);
+  // T-03: four rail rows, back, forward, the play triangle, and Pause.
+  expect(await page.getByRole('button').count()).toBe(8);
 
   await page.screenshot({
-    path: 'proof/editor-1280x800.png',
+    path: 'proof/t03/editor-state-1.png',
     fullPage: false,
     animations: 'disabled',
   });
-  const png = readFileSync('proof/editor-1280x800.png');
+  const png = readFileSync('proof/t03/editor-state-1.png');
   expect(png.readUInt32BE(16)).toBe(1280);
   expect(png.readUInt32BE(20)).toBe(800);
   const row = spawnSync('python3', ['-c', `
 from PIL import Image
-im = Image.open("proof/editor-1280x800.png").convert("RGB")
+im = Image.open("proof/t03/editor-state-1.png").convert("RGB")
 colors = {im.getpixel((x, 720)) for x in range(0, 1280, 1)}
 print(sorted(colors))
 assert colors == {(7, 21, 38)}
@@ -146,26 +162,12 @@ assert colors == {(7, 21, 38)}
   const domBefore = await page.locator('#screen-editor').innerHTML();
   const urlBefore = page.url();
   const requestCount = requests.length;
+  // T-03: rail rows, the play triangle, the playhead and the track are now
+  // marking controls, so they are no longer asserted here. The wordmark,
+  // the Thumbnail and the Hang Time card still change nothing.
   await page.locator('#editor-wordmark').click();
-  for (const mark of [
-    '#mark-initial-ball-position',
-    '#mark-impact-timing',
-    '#mark-landing-moment',
-    '#mark-landing-location',
-  ]) {
-    await page.locator(`${mark} circle`).click({ position: { x: 1, y: 6.5 } });
-    await page.locator(`${mark} text`).nth(0).click();
-    await page.locator(`${mark} text`).nth(1).click();
-  }
-  for (const target of [
-    '#timeline-play',
-    '#timeline-playhead',
-    '#timeline-track',
-    '#thumbnail-tile',
-    '#hang-time-title',
-  ]) {
-    await page.locator(target).click();
-  }
+  await page.locator('#thumbnail-tile').click();
+  await page.locator('#hang-time-title').click();
   await page.locator('#hang-time text').nth(1).click();
   expect(filePicker).toBe(false);
   expect(page.url()).toBe(urlBefore);

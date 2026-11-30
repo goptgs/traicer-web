@@ -75,6 +75,7 @@
     }
 
     #screen-editor {
+      position: relative;
       width: 1280px;
       height: 800px;
       background: #071526;
@@ -125,6 +126,7 @@
             <clipPath id="thumbnail-clip"><rect x="26" y="94" width="96" height="54" rx="6" ry="6"/></clipPath>
             <image href="media/s3_editor_jim_thumbnail.jpg" x="26" y="94" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip)"/>
             <rect x="26" y="94" width="96" height="54" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+            <circle id="thumbnail-pip" cx="113" cy="139" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1" display="none"/>
             <text id="thumbnail-label" x="26" y="164" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
           </g>
         </g>
@@ -132,56 +134,105 @@
           <rect x="152" y="88" width="768" height="432" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
           <clipPath id="clip-still-clip"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
           <image id="clip-still" href="media/s3_editor_jim_clip_still_880x495.jpg" x="152" y="88" width="768" height="432" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-still-clip)"/>
+          <g id="clip-video-slot"></g>
+          <rect id="picture-hit" x="152" y="88" width="768" height="432" fill="#071526" fill-opacity="0"/>
+          <g id="place-marks"></g>
+          <g id="crosshair" display="none" pointer-events="none"></g>
         </g>
         <g id="timeline">
           <rect x="152" y="530" width="768" height="52" fill="#0A1C2E" rx="8" ry="8"/>
-          <polygon id="timeline-play" points="169,548 184,556 169,564" fill="#E8F4FA"/>
+          <polygon id="timeline-play" role="button" points="169,548 184,556 169,564" fill="#E8F4FA"/>
           <rect id="timeline-track" x="196" y="554" width="712" height="4" fill="#16344A" rx="2" ry="2"/>
+          <rect id="play-fill" x="196" y="554" width="0" height="4" fill="#2EE8FF" rx="2" ry="2" display="none"/>
+          <g id="moment-ticks"></g>
           <circle id="timeline-playhead" cx="204" cy="556" r="6" fill="#2EE8FF"/>
+        </g>
+        <g id="frame-step">
+          <g id="step-back" role="button">
+            <rect x="152" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
+            <text x="166" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">‹</text>
+          </g>
+          <g id="step-forward" role="button">
+            <rect x="186" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
+            <text x="200" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">›</text>
+          </g>
+          <text id="play-state" role="button" x="224" y="611" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA">Pause</text>
+          <g id="mark-this-frame" role="button" display="none">
+            <rect x="280" y="592" width="148" height="28" fill="#0A1C2E" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+          </g>
+          <text id="frame-indicator" x="920" y="611" text-anchor="end" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3">Frame 1</text>
         </g>
         <g id="marks-rail">
           <rect x="940" y="88" width="300" height="557" fill="#0A1C2E" rx="10" ry="10"/>
+          <rect id="row-highlight" x="950" y="146" width="280" height="54" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6" display="none"/>
           <text id="marks-title" x="958" y="116" font-family="Rajdhani" font-size="18" font-weight="700" fill="#2EE8FF" text-anchor="start" letter-spacing="0.4">Marks</text>
           <text id="marks-sub" x="958" y="136" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">By eye on this Clip</text>
-          <g id="mark-initial-ball-position">
+          <g id="mark-initial-ball-position" role="button">
+            <rect x="950" y="146" width="280" height="54" fill="#071526" fill-opacity="0"/>
             <circle cx="972" cy="176" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
             <text x="988" y="172" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Initial Ball Position</text>
-            <text x="988" y="190" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+            <text id="status-initial-ball-position" x="988" y="190" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
             <rect x="958" y="204" width="264" height="1" fill="#16344A"/>
           </g>
-          <g id="mark-impact-timing">
+          <g id="mark-impact-timing" role="button">
+            <rect x="950" y="204" width="280" height="54" fill="#071526" fill-opacity="0"/>
             <circle cx="972" cy="234" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
             <text x="988" y="230" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Impact Timing</text>
-            <text x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+            <text id="status-impact-timing" x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
             <rect x="958" y="262" width="264" height="1" fill="#16344A"/>
           </g>
-          <g id="mark-landing-moment">
+          <g id="mark-landing-moment" role="button">
+            <rect x="950" y="262" width="280" height="54" fill="#071526" fill-opacity="0"/>
             <circle cx="972" cy="292" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
             <text x="988" y="288" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Moment</text>
-            <text x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+            <text id="status-landing-moment" x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
             <rect x="958" y="320" width="264" height="1" fill="#16344A"/>
           </g>
-          <g id="mark-landing-location">
+          <g id="mark-landing-location" role="button">
+            <rect x="950" y="320" width="280" height="54" fill="#071526" fill-opacity="0"/>
             <circle cx="972" cy="350" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
             <text x="988" y="346" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Location</text>
-            <text x="988" y="364" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+            <text id="status-landing-location" x="988" y="364" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
             <rect x="958" y="378" width="264" height="1" fill="#16344A"/>
           </g>
           <g id="hang-time">
             <rect x="952" y="513" width="276" height="116" fill="#0D2438" rx="8" ry="8"/>
             <text id="hang-time-title" x="968" y="539" font-family="Rajdhani" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0.3">Hang Time</text>
-            <text x="968" y="563" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Worked out from Impact Timing</text>
-            <text x="968" y="581" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">and Landing Moment when both</text>
-            <text x="968" y="599" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">are marked.</text>
+            <text id="hang-line-1" x="968" y="563" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Worked out from Impact Timing</text>
+            <text id="hang-line-2" x="968" y="581" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">and Landing Moment when both</text>
+            <text id="hang-line-3" x="968" y="599" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">are marked.</text>
           </g>
+        </g>
+        <g id="selection-ui"></g>
+        <g id="message-5a" display="none">
+          <rect x="152" y="628" width="768" height="36" fill="#0D2438" stroke="#FFD60A" stroke-width="1" rx="8" ry="8"/>
         </g>
       </svg>
     </main>
   </template>
   <script>
+    function loadLocalScript(url) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, false);
+      xhr.send(null);
+      if (xhr.status !== 200) {
+        throw new Error("Could not load " + url);
+      }
+      (0, eval)(xhr.responseText);
+    }
+    loadLocalScript("src/marking-assistant.js");
+    loadLocalScript("src/editor-ui.js");
+    var clipFileReady = false;
+    (function () {
+      var xhr = new XMLHttpRequest();
+      xhr.open("HEAD", "media/clip.mp4", false);
+      xhr.send(null);
+      clipFileReady = xhr.status === 200;
+    })();
     document.getElementById("upload").addEventListener("click", function () {
       if (!document.getElementById("screen-editor")) {
         document.body.appendChild(document.getElementById("editor-template").content.cloneNode(true));
+        window.startMarkingEditor(clipFileReady);
       }
       document.getElementById("screen-a").hidden = true;
     });
