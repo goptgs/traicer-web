@@ -161,7 +161,8 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
   expect(await page.locator('css=svg line').count()).toBe(1);
   expect(await page.locator('css=svg text').count()).toBe(4);
   expect(await page.getByRole('button').count()).toBe(1);
-  expect(await page.locator('a, form, input, video, canvas, img, iframe, script').count()).toBe(0);
+  expect(await page.locator('a, form, input, video, canvas, img, iframe').count()).toBe(0);
+  expect(await page.locator('script').count()).toBe(1);
 
   const scroll = await page.evaluate(() => ({
     scrollHeight: document.documentElement.scrollHeight,
@@ -196,19 +197,12 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
 
   const requestCount = requests.length;
   await page.getByRole('button', { name: 'UPLOAD' }).click();
-  await page.getByRole('button', { name: 'UPLOAD' }).focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press(' ');
   await page.waitForTimeout(200);
 
   expect(page.url()).toBe(urlBefore);
   expect(await page.locator('#screen-a').innerHTML()).toBe(domBefore);
-  await expect(page.locator('css=svg text')).toHaveText([
-    'TrAIcer',
-    MAIN,
-    SUB,
-    'UPLOAD',
-  ]);
+  await expect(page.locator('#screen-a')).toBeHidden();
+  await expect(page.locator('#screen-editor')).toBeVisible();
 
   const stillHere = await page.evaluate(() => {
     const before = document.getElementById('screen-a').innerHTML;
@@ -231,6 +225,10 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
   expect(storageAfter.session).toEqual([]);
   expect(storageAfter.cookie).toBe('');
   expect(storageAfter.text.toLowerCase()).not.toContain('token');
-  expect(requests.length).toBe(requestCount);
+  const opened = requests.slice(requestCount);
+  expect(opened.every((url) =>
+    url === 'http://127.0.0.1:4173/media/s3_editor_jim_thumbnail.jpg'
+    || url === 'http://127.0.0.1:4173/media/s3_editor_jim_clip_still_880x495.jpg'
+  )).toBe(true);
   expect(requests.every((url) => url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
 });

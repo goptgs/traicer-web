@@ -108,3 +108,19 @@ Playwright proof vs the previous proof: the only changed pixels are rows y=719 a
 Test E1: pass for this empty state, with the y=720 design guide not drawn. Test C1 for this state: pass (no Token collected).
 
 Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started. PR remains open and unmerged.
+
+### T-01 — Editor after UPLOAD
+
+On first load the Customer still sees Screen A. Activating the existing UPLOAD control (click, Enter, or Space) shows the editor. It does not open a file picker. Reloading the page shows Screen A again. Nothing is stored. The drawn UPLOAD control is the same, and Screen A pixels are unchanged (`proof/screen-a-1280x800.png` is the same file, 0 differing pixels).
+
+What the Customer sees on the editor, as drawn: the TrAIcer wordmark; one Thumbnail in a column left of the Clip, labelled Thumbnail; Jim's Amelia Hole 1 Shot 1 still in the Clip window, as a stand-in only, with the ball and club left in the picture; a timeline with a play mark and a playhead, and no timecode; the four marks, each with an empty ring and "Not marked yet"; and Hang Time with the sentence "Worked out from Impact Timing and Landing Moment when both are marked." Layout and on-screen copy are as drawn. They are still proposed and cheap to iterate. They are not locked product UI.
+
+Clicks on the wordmark, the marks, the rings, the timeline, the playhead, the Thumbnail, and Hang Time do not place a mark, play, seek, or change the screen.
+
+Not built: a file input, a file picker, a drop zone, the Importer's check, Metadata, placing a mark, playback, seeking, a timecode, a Hang Time number, a slider, Token, Export, screen B, screen C, a back button, or a place that keeps the Clip. T-02 was not started. The check is not treated as already run.
+
+Playwright at 1280×800 in Chrome: 2 passed (`tests/screen-a.spec.js` and `tests/editor.spec.js`, about 1.9s). Test E1 still passes for the empty state on first load. There is no y=720 line. UPLOAD does not open a file picker. Test S3-Editor passes for the editor after UPLOAD: the live strings are only the ones on the frame, one Thumbnail and not Preview, four empty rings, the Hang Time sentence with no number and no slider. Test C1 for this state passes. No Token is collected. The editor proof is `proof/editor-1280x800.png`.
+
+Versus `s3_editor_app.png`, the y=720 design guide is not drawn. That row is Night `#071526`. The sheet's rx=10 window rounding and window stroke are not drawn. The corners are Night. Those are sheet chrome, left off on purpose. After ignoring that guide and those corners, Night areas match. The still and the Thumbnail differ by small amounts, often 1 to 8 in the channel sum, which is JPEG rasterization. Live text differs in antialiasing from the crop the same way this Chrome's drawing differs from the design-tool PNG.
+
+Versus this Chrome drawing the product SVG itself: 1,022,294 of 1,024,000 pixels match. 1,280 of the rest are the guide line, which the app does not draw. 132 are the outer window rounding. 294 interior pixels differ by at most 10, on the scroll thumb, the empty rings, and the playhead edge.
