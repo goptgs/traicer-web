@@ -90,3 +90,21 @@ Copy, button, icon, dashed hand-in target, type, wordmark, colours, coordinates,
 Playwright was re-run at 1280×800. Result: 1 passed (`tests/screen-a.spec.js`, about 1.3s). The test asserts `#viewport-rule` is absent and that no line is drawn at y=720. `proof/screen-a-1280x800.png` was replaced. The row at y=720 is Night `#071526` (7, 21, 38), with no Ice dash. Against the previous proof, the only changed pixels are that line: rows y=719 and y=720, where the 1px stroke had been centred. Wordmark, copy, button, icon, and hand-in target pixels are unchanged.
 
 Test C1 for this state still passes. No Token is collected.
+
+### Live browser check after the design guide was removed (30 Nov 2026, 9:13 AM ET)
+
+The same app (commit a51019a, served from the PR files at http://127.0.0.1:4173/) was opened in Google Chrome on the desktop. A tab that was still showing the previous page still had the y=720 line until the address was loaded fresh. After a fresh load of http://127.0.0.1:4173/, that line was gone.
+
+The desktop capture was 1920×1200. Under the Chrome chrome (page top at capture y=87), the page is the fixed 1280×800 Screen A at 1:1 (page x=0–1279). Extra Night around it is the body background, not app layout. No rounded window frame and no drop shadow were drawn.
+
+Page rows y=719, y=720 and y=721, x=0–1279, are uniform Night. In the capture that Night reads about (6, 22, 37), which is the capture rounding of `#071526` (7, 21, 38). Capture rows 804–811 across the page width are the same, with no Ice dash. The approved crop still shows the guide at y=720 because that crop includes the design sheet; the app does not draw it.
+
+Live text exactly: wordmark TrAIcer (Tr and cer white, AI Ice); main "Load up your shot clip(s) to start traicing"; subtext "It's most optimal to just load videos of your trimmed shot(s)"; button UPLOAD. Upload icon and dashed hand-in target present. No other controls, Clip, Traicer, Token, Credit, Export, editor, or file picker on load.
+
+Clicked the wordmark, then UPLOAD, then the dashed target away from the button. After each click the URL stayed http://127.0.0.1:4173/, still one tab, no file picker, screen unchanged except the mouse cursor. No Token, Credit, or Export text appeared.
+
+Playwright proof vs the previous proof: the only changed pixels are rows y=719 and y=720, now Night `#071526`. Copy, button, icon, and target pixels are unchanged.
+
+Test E1: pass for this empty state, with the y=720 design guide not drawn. Test C1 for this state: pass (no Token collected).
+
+Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started. PR remains open and unmerged.
