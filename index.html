@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1280">
+  <title>TrAIcer</title>
+  <style>
+    @font-face {
+      font-family: "Rajdhani";
+      font-style: normal;
+      font-weight: 700;
+      font-display: block;
+      src: url("fonts/Rajdhani-Bold.ttf") format("truetype");
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: block;
+      src: url("fonts/Inter-Variable.ttf") format("truetype");
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: #071526;
+      overflow: hidden;
+    }
+
+    #screen-a {
+      position: relative;
+      width: 1280px;
+      height: 800px;
+      background: #071526;
+      overflow: hidden;
+    }
+
+    #screen-a > svg {
+      display: block;
+      width: 1280px;
+      height: 800px;
+    }
+
+    svg text {
+      text-rendering: geometricPrecision;
+    }
+
+    /*
+      T-01a: the drawn UPLOAD is the control. It must not navigate,
+      open a file picker, or leave Screen A. Nothing is handed in.
+    */
+    #upload {
+      position: absolute;
+      left: 566px;
+      top: 468px;
+      width: 148px;
+      height: 48px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      appearance: none;
+      cursor: pointer;
+      font-size: 0;
+      line-height: 0;
+      color: transparent;
+    }
+
+    #upload:focus,
+    #upload:focus-visible {
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="screen-a">
+    <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+      <rect id="night" x="0" y="0" width="1280" height="800" fill="#071526"/>
+      <rect id="topbar" x="0" y="0" width="1280" height="56" fill="#071526"/>
+      <rect id="topbar-rule" x="0" y="55" width="1280" height="1" fill="#16344A"/>
+      <text id="wordmark" x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+      <rect id="hand-in-target" x="120" y="138" width="1040" height="500" rx="16" ry="16" fill="rgba(46,232,255,0.04)" stroke="#1AD6F5" stroke-width="1.75" stroke-dasharray="10 9" pointer-events="none"/>
+      <g id="upload-icon" fill="none" stroke="#2EE8FF" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M618,306 L618,318 L662,318 L662,306"/>
+        <line x1="640" y1="306" x2="640" y2="278"/>
+        <path d="M628,290 L640,274 L652,290"/>
+      </g>
+      <text id="message-main" x="640" y="396" text-anchor="middle" font-family="Rajdhani" font-size="36" font-weight="700" fill="#FFFFFF" letter-spacing="0.2">Load up your shot clip(s) to start traicing</text>
+      <text id="message-sub" x="640" y="424" text-anchor="middle" font-family="Inter" font-size="16" font-weight="300" fill="#E8F4FA">It's most optimal to just load videos of your trimmed shot(s)</text>
+      <g id="upload-visual">
+        <rect x="566" y="468" width="148" height="48" rx="8" ry="8" fill="#2EE8FF"/>
+        <text id="upload-label" x="640" y="499" text-anchor="middle" font-family="Rajdhani" font-size="18" font-weight="700" fill="#0A1A2C" letter-spacing="0.8">UPLOAD</text>
+      </g>
+      <line id="viewport-rule" x1="0" y1="720" x2="1280" y2="720" stroke="#2EE8FF" stroke-width="1" stroke-dasharray="5 5" opacity="0.35"/>
+    </svg>
+    <button type="button" id="upload" aria-label="UPLOAD"></button>
+  </main>
+</body>
+</html>

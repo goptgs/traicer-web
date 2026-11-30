@@ -1,0 +1,66 @@
+# Changelog
+
+## T-01a — Empty state (Screen A)
+
+### What this added
+
+Screen A of Shot TrAIcer, the customer-facing web app. It is the empty state: the Customer has not handed in a Clip or a Batch. The page is a fixed 1280×800 Night surface (`#071526`) with no page scroll.
+
+What the Customer sees, and nothing else:
+
+- The TrAIcer wordmark, live text, in the top bar. "Tr" and "cer" are white. "AI" is `#2EE8FF`. It is not a link and it is not a button.
+- A 1px rule under the top bar, `#16344A`.
+- A dashed hand-in target. It is drawn only. It does not take a drop and it does not open a file picker.
+- The upload icon, in `#2EE8FF`.
+- The main line: "Load up your shot clip(s) to start traicing".
+- The smaller, lighter subtext: "It's most optimal to just load videos of your trimmed shot(s)".
+- A button labelled UPLOAD.
+- The faint dashed line across the screen at y=720. It is not labelled.
+
+Rajdhani Bold and the Inter variable font are self-hosted in `fonts/` (SIL Open Font License). The page does not load fonts from the network.
+
+### What was deliberately not built
+
+UPLOAD does not navigate, does not open a file picker, and does not change the screen. The next screen is the editor. That screen is not drawn and not approved, so it is not here.
+
+Also not built: screen B, screen C, handing a Clip in, drag-and-drop, the Importer's check, Metadata, mark order, a Batch, Tokens UI, Export, auth, and a backend. There is no script on the page. Nothing collects a Token.
+
+### Test E1 and Test C1
+
+Command, from the repo root, with Google Chrome installed:
+
+```
+npm install
+npx playwright test
+```
+
+Result: 1 passed (`tests/screen-a.spec.js`, about 2.8s). The test opens the app at exactly 1280×800 and checks:
+
+- The only live strings are the wordmark "TrAIcer", the main line, the subtext, and "UPLOAD". The subtext apostrophe is the straight quote.
+- The wordmark is one text node with three spans, and it is not a link or a button. Clicking it stays on Screen A.
+- The target, icon, type, and the y=720 line use the approved coordinates and colours.
+- There is one button, UPLOAD. Clicking it, and pressing Enter and Space on it, does not change the URL or the Screen A markup. No file picker opens. A drop on the dashed target does not change the markup.
+- No Token is collected. localStorage, sessionStorage, and cookies stay empty. The page text does not contain "token". Clicking UPLOAD sends no request. There is no script, form, file input, or video.
+- The screenshot written to `proof/screen-a-1280x800.png` is 1280×800.
+
+That is the E1 proof (Screen A as drawn, and the locked message) and the C1 proof for this state (no Token collected).
+
+### Comparison with the approved PNG
+
+`proof/screen-a-1280x800.png` was compared, pixel for pixel, with the approved crop `s3_f01_A_upload.png`. The copy matches. There is no wrong word, and the button says UPLOAD.
+
+These measured bounds match the PNG:
+
+- The top rule is the single row y=55, colour `#16344A`.
+- The upload icon's painted bounds are x=617–662, y=273–318.
+- The main line's white-pixel bounds are x=336–943, y=371–401.
+- The button bounds are x=566–713, y=468–515 (148×48).
+- The dashed line at y=720 uses a 5-on, 5-off pattern in the same phase as the PNG.
+
+Three differences, and why they are there:
+
+1. Below the top bar, the PNG's night colour measures (13, 22, 38), not `#071526` (7, 21, 38). The same shift appears when this Chrome draws the original design-sheet SVG, and it comes from that sheet's window drop shadow. The ticket says not to add that shadow. The app uses Night `#071526`. The hand-in fill follows from that: the PNG's interior is about (13, 30, 47), and the app's is about (8, 29, 46), which is `rgba(46,232,255,0.04)` over `#071526`.
+2. The PNG's outer corners and bottom edge include the design-sheet window stroke (rounded, `#16344A`). The app is the flat 1280×800 Night surface, so that frame is not drawn.
+3. Antialiasing of the live text and of the 1.75px dashed stroke differs from the PNG in the same way this Chrome's own drawing of the original SVG differs from the PNG. A fully covered dash pixel in the app is `#1AD6F5` (26, 214, 245). The same pixel in the PNG is about (25, 189, 218). Headline, icon, and button geometry still match.
+
+Against this Chrome's drawing of the original panel, the app differs only by the omitted window frame and the shadow tint. No line of copy is different, and no control was added that the frame does not show.

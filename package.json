@@ -1,0 +1,12 @@
+{
+  "name": "traicer-web",
+  "private": true,
+  "description": "Shot TrAIcer customer web app. Screen A is the empty state.",
+  "scripts": {
+    "start": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
+  }
+}
