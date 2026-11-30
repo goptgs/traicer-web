@@ -138,3 +138,15 @@ Then each of these was clicked once: the wordmark, the four mark names, the four
 The page row y=720 was uniform Night on both screens, so the design guide is not drawn. Versus the Playwright proofs, the live page showed the same layout. The only differences were text antialiasing, compression of the capture, and the mouse cursor.
 
 Test S3-Editor: pass. Test C1: pass, no Token collected. Test E1 still passes on first load. T-02 was not started. The PR stays open and unmerged.
+
+### T-04 — Marking Assistant works out Hang Time
+
+The Marking Assistant works out Hang Time for one Clip and records it on that Clip, in memory only. Hang Time is the time from the Impact Timing frame to the Landing Moment frame. Frame 1 is the first frame and its time is 0. The Clip's frame timing is an input: a frame rate as a rational, such as 120000/1001, or the time of each frame. The Clip's video is not modified. Nothing is stored after the page is gone, and nothing is sent on.
+
+The spec says round to the nearest 0.1 s. A true halfway value, .x5, goes up. That half-up choice is noted because the spec only says "nearest". The rounding is done with integer arithmetic so a halfway value is not lost to floating point. At 120 frames per second, a 30-frame gap of 0.25 s becomes 0.3 s, and a 6-frame gap of 0.05 s becomes 0.1 s. A gap above 10 s is kept as worked out. There is no 10 s cap and no extra 0.1 s step.
+
+Hang Time is not worked out until both Impact Timing and Landing Moment are on that Clip. Initial Ball Position and Landing Location do not change it. Moving either timing mark works it out again. Clearing either leaves no Hang Time. If Landing Moment is at or before Impact Timing, there is no Hang Time.
+
+This is not on screen yet. T-03 is what shows marking. The editor and Screen A are unchanged.
+
+Tests: `node --test test/marking-assistant.test.js` — 13 passed, 0 failed. `npx playwright test` — 2 passed, 0 failed. S3-H3, U8, the marking rule, and C1 are in that node run. Screen A and the editor still pass.
