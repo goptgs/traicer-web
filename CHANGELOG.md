@@ -1,0 +1,140 @@
+# Changelog
+
+## T-01a — Empty state (Screen A)
+
+### What this added
+
+Screen A of Shot TrAIcer, the customer-facing web app. It is the empty state: the Customer has not handed in a Clip or a Batch. The page is a fixed 1280×800 Night surface (`#071526`) with no page scroll.
+
+What the Customer sees, and nothing else:
+
+- The TrAIcer wordmark, live text, in the top bar. "Tr" and "cer" are white. "AI" is `#2EE8FF`. It is not a link and it is not a button.
+- A 1px rule under the top bar, `#16344A`.
+- A dashed hand-in target. It is drawn only. It does not take a drop and it does not open a file picker.
+- The upload icon, in `#2EE8FF`.
+- The main line: "Load up your shot clip(s) to start traicing".
+- The smaller, lighter subtext: "It's most optimal to just load videos of your trimmed shot(s)".
+- A button labelled UPLOAD.
+
+Rajdhani Bold and the Inter variable font are self-hosted in `fonts/` (SIL Open Font License). The page does not load fonts from the network.
+
+### What was deliberately not built
+
+UPLOAD does not navigate, does not open a file picker, and does not change the screen. The next screen is the editor. That screen is not drawn and not approved, so it is not here.
+
+Also not built: screen B, screen C, handing a Clip in, drag-and-drop, the Importer's check, Metadata, mark order, a Batch, Tokens UI, Export, auth, and a backend. There is no script on the page. Nothing collects a Token.
+
+### Test E1 and Test C1
+
+Command, from the repo root, with Google Chrome installed:
+
+```
+npm install
+npx playwright test
+```
+
+Result: 1 passed (`tests/screen-a.spec.js`, about 2.8s). The test opens the app at exactly 1280×800 and checks:
+
+- The only live strings are the wordmark "TrAIcer", the main line, the subtext, and "UPLOAD". The subtext apostrophe is the straight quote.
+- The wordmark is one text node with three spans, and it is not a link or a button. Clicking it stays on Screen A.
+- The target, icon, and type use the approved coordinates and colours.
+- There is one button, UPLOAD. Clicking it, and pressing Enter and Space on it, does not change the URL or the Screen A markup. No file picker opens. A drop on the dashed target does not change the markup.
+- No Token is collected. localStorage, sessionStorage, and cookies stay empty. The page text does not contain "token". Clicking UPLOAD sends no request. There is no script, form, file input, or video.
+- The screenshot written to `proof/screen-a-1280x800.png` is 1280×800.
+
+That is the E1 proof (Screen A as drawn, and the locked message) and the C1 proof for this state (no Token collected).
+
+### Comparison with the approved PNG
+
+`proof/screen-a-1280x800.png` was compared, pixel for pixel, with the approved crop `s3_f01_A_upload.png`. The copy matches. There is no wrong word, and the button says UPLOAD.
+
+These measured bounds match the PNG:
+
+- The top rule is the single row y=55, colour `#16344A`.
+- The upload icon's painted bounds are x=617–662, y=273–318.
+- The main line's white-pixel bounds are x=336–943, y=371–401.
+- The button bounds are x=566–713, y=468–515 (148×48).
+
+Three differences, and why they are there:
+
+1. Below the top bar, the PNG's night colour measures (13, 22, 38), not `#071526` (7, 21, 38). The same shift appears when this Chrome draws the original design-sheet SVG, and it comes from that sheet's window drop shadow. The ticket says not to add that shadow. The app uses Night `#071526`. The hand-in fill follows from that: the PNG's interior is about (13, 30, 47), and the app's is about (8, 29, 46), which is `rgba(46,232,255,0.04)` over `#071526`.
+2. The PNG's outer corners and bottom edge include the design-sheet window stroke (rounded, `#16344A`). The app is the flat 1280×800 Night surface, so that frame is not drawn.
+3. Antialiasing of the live text and of the 1.75px dashed stroke differs from the PNG in the same way this Chrome's own drawing of the original SVG differs from the PNG. A fully covered dash pixel in the app is `#1AD6F5` (26, 214, 245). The same pixel in the PNG is about (25, 189, 218). Headline, icon, and button geometry still match.
+
+Against this Chrome's drawing of the original panel, that comparison differed by the omitted window frame and the shadow tint. The line at y=720 was still drawn then. It is a design guide, not Customer UI, and it is removed in the note below. No line of copy is different, and no control was added that the frame does not show.
+
+### Live browser check (30 Nov 2026, 9:03 AM ET)
+
+The app was opened in Google Chrome on the desktop at http://127.0.0.1:4173/. The desktop capture was 1920×1200. Under the Chrome chrome, the page surface was measured as the fixed 1280×800 Screen A at 1:1 pixels (page top at y=87 in that capture, width x=0–1279). It does not scale down. Extra Night around it is the body background outside the 1280×800 app, because the window was larger than the app.
+
+Live text exactly: wordmark TrAIcer (AI in Ice); main "Load up your shot clip(s) to start traicing"; subtext "It's most optimal to just load videos of your trimmed shot(s)"; button UPLOAD. No other text, controls, Clip, Traicer, Token, Credit, or Export on screen.
+
+Measured on the live page vs the approved SVG coordinates: top rule y=55, x=0–1279, #16344A. Dashed target top dash y=137, bottom y=637–638, x about 121–1159. Button fill about x=567–712, y=469–513 (approved rect x=566 y=468 w=148 h=48). Upload icon present at the approved place.
+
+Clicked the wordmark: URL stayed http://127.0.0.1:4173/, no new page or tab, screen unchanged, pointer was a text cursor. Clicked UPLOAD once: URL unchanged, no file picker, screen unchanged, no new text, no Token/Credit/Export. Clicked the dashed target away from the button: nothing changed, no file picker.
+
+Pixel compare of the live 1280×800 crop to the proof at that time was the same drawing. Versus s3_f01_A_upload.png, the only differences at that check were the three already listed: design-sheet window drop shadow tint, design-sheet rounded window stroke, and text/dash antialiasing. The line at y=720 was still on the screen then. No layout was added.
+
+Test E1: pass for this empty state. Test C1 for this state: pass (no Token collected).
+
+Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started.
+
+### Design guide removed from Screen A
+
+The faint dashed line at y=720 was removed. FLOWS.md Test E1, updated 30 Nov, says it is not Customer UI and is not part of this test. The Designer notes (NOTES.md and gen_s3_f01.py) say it is a design guide: nothing in the product UI sits below that line, and the label lives outside the app window. In the design SVG it is `minimum-viewport-guide-a`.
+
+The window drop shadow and the rounded window stroke `#16344A` were not added. They are sheet chrome. The Night surface is unchanged: `#071526` at a flat 1280×800.
+
+Copy, button, icon, dashed hand-in target, type, wordmark, colours, coordinates, and behaviour are unchanged. UPLOAD is still an inert button and does not navigate.
+
+Playwright was re-run at 1280×800. Result: 1 passed (`tests/screen-a.spec.js`, about 1.3s). The test asserts `#viewport-rule` is absent and that no line is drawn at y=720. `proof/screen-a-1280x800.png` was replaced. The row at y=720 is Night `#071526` (7, 21, 38), with no Ice dash. Against the previous proof, the only changed pixels are that line: rows y=719 and y=720, where the 1px stroke had been centred. Wordmark, copy, button, icon, and hand-in target pixels are unchanged.
+
+Test C1 for this state still passes. No Token is collected.
+
+### Live browser check after the design guide was removed (30 Nov 2026, 9:13 AM ET)
+
+The same app (commit a51019a, served from the PR files at http://127.0.0.1:4173/) was opened in Google Chrome on the desktop. A tab that was still showing the previous page still had the y=720 line until the address was loaded fresh. After a fresh load of http://127.0.0.1:4173/, that line was gone.
+
+The desktop capture was 1920×1200. Under the Chrome chrome (page top at capture y=87), the page is the fixed 1280×800 Screen A at 1:1 (page x=0–1279). Extra Night around it is the body background, not app layout. No rounded window frame and no drop shadow were drawn.
+
+Page rows y=719, y=720 and y=721, x=0–1279, are uniform Night. In the capture that Night reads about (6, 22, 37), which is the capture rounding of `#071526` (7, 21, 38). Capture rows 804–811 across the page width are the same, with no Ice dash. The approved crop still shows the guide at y=720 because that crop includes the design sheet; the app does not draw it.
+
+Live text exactly: wordmark TrAIcer (Tr and cer white, AI Ice); main "Load up your shot clip(s) to start traicing"; subtext "It's most optimal to just load videos of your trimmed shot(s)"; button UPLOAD. Upload icon and dashed hand-in target present. No other controls, Clip, Traicer, Token, Credit, Export, editor, or file picker on load.
+
+Clicked the wordmark, then UPLOAD, then the dashed target away from the button. After each click the URL stayed http://127.0.0.1:4173/, still one tab, no file picker, screen unchanged except the mouse cursor. No Token, Credit, or Export text appeared.
+
+Playwright proof vs the previous proof: the only changed pixels are rows y=719 and y=720, now Night `#071526`. Copy, button, icon, and target pixels are unchanged.
+
+Test E1: pass for this empty state, with the y=720 design guide not drawn. Test C1 for this state: pass (no Token collected).
+
+Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started. PR remains open and unmerged.
+
+### T-01 — Editor after UPLOAD
+
+On first load the Customer still sees Screen A. Activating the existing UPLOAD control (click, Enter, or Space) shows the editor. It does not open a file picker. Reloading the page shows Screen A again. Nothing is stored. The drawn UPLOAD control is the same, and Screen A pixels are unchanged (`proof/screen-a-1280x800.png` is the same file, 0 differing pixels).
+
+What the Customer sees on the editor, as drawn: the TrAIcer wordmark; one Thumbnail in a column left of the Clip, labelled Thumbnail; Jim's Amelia Hole 1 Shot 1 still in the Clip window, as a stand-in only, with the ball and club left in the picture; a timeline with a play mark and a playhead, and no timecode; the four marks, each with an empty ring and "Not marked yet"; and Hang Time with the sentence "Worked out from Impact Timing and Landing Moment when both are marked." Layout and on-screen copy are as drawn. They are still proposed and cheap to iterate. They are not locked product UI.
+
+Clicks on the wordmark, the marks, the rings, the timeline, the playhead, the Thumbnail, and Hang Time do not place a mark, play, seek, or change the screen.
+
+Not built: a file input, a file picker, a drop zone, the Importer's check, Metadata, placing a mark, playback, seeking, a timecode, a Hang Time number, a slider, Token, Export, screen B, screen C, a back button, or a place that keeps the Clip. T-02 was not started. The check is not treated as already run.
+
+Playwright at 1280×800 in Chrome: 2 passed (`tests/screen-a.spec.js` and `tests/editor.spec.js`, about 1.9s). Test E1 still passes for the empty state on first load. There is no y=720 line. UPLOAD does not open a file picker. Test S3-Editor passes for the editor after UPLOAD: the live strings are only the ones on the frame, one Thumbnail and not Preview, four empty rings, the Hang Time sentence with no number and no slider. Test C1 for this state passes. No Token is collected. The editor proof is `proof/editor-1280x800.png`.
+
+Versus `s3_editor_app.png`, the y=720 design guide is not drawn. That row is Night `#071526`. The sheet's rx=10 window rounding and window stroke are not drawn. The corners are Night. Those are sheet chrome, left off on purpose. After ignoring that guide and those corners, Night areas match. The still and the Thumbnail differ by small amounts, often 1 to 8 in the channel sum, which is JPEG rasterization. Live text differs in antialiasing from the crop the same way this Chrome's drawing differs from the design-tool PNG.
+
+Versus this Chrome drawing the product SVG itself: 1,022,294 of 1,024,000 pixels match. 1,280 of the rest are the guide line, which the app does not draw. 132 are the outer window rounding. 294 interior pixels differ by at most 10, on the scroll thumb, the empty rings, and the playhead edge.
+
+### Live browser check of T-01 (30 Nov 2026, 11:54 AM ET)
+
+The app at commit 32d3209 was served from the PR files at http://127.0.0.1:4173/ and opened fresh in Google Chrome on the desktop. The desktop capture was 1920×1200. The page sat at 1:1 under the Chrome toolbar (page top at capture y=87, page x=0–1279). Extra Night around it is the body background outside the 1280×800 app.
+
+On first load the Customer saw Screen A only, with the exact copy: "Load up your shot clip(s) to start traicing", "It's most optimal to just load videos of your trimmed shot(s)", and UPLOAD. There was no editor and no file picker.
+
+One click on UPLOAD showed the editor. No file picker opened and the URL stayed http://127.0.0.1:4173/. The live text was exactly: TrAIcer, Thumbnail, Marks, By eye on this Clip, Initial Ball Position, Impact Timing, Landing Moment, Landing Location, Not marked yet (four times), Hang Time, and "Worked out from Impact Timing / and Landing Moment when both / are marked." There was one Thumbnail in the column left of the Clip, with Jim's Amelia still as a stand-in in the Clip window. The timeline had a play mark and a playhead and no timecode. There were four empty rings, no Hang Time number, and no slider. No Token, Credit, Export, or Preview appeared.
+
+Then each of these was clicked once: the wordmark, the four mark names, the four rings, the play mark, the playhead, the timeline track, the Thumbnail, and the Hang Time title. After every click the editor was unchanged. No mark was placed, nothing played, the playhead did not move, the URL did not change, and no file picker opened. A fresh reload returned to Screen A.
+
+The page row y=720 was uniform Night on both screens, so the design guide is not drawn. Versus the Playwright proofs, the live page showed the same layout. The only differences were text antialiasing, compression of the capture, and the mouse cursor.
+
+Test S3-Editor: pass. Test C1: pass, no Token collected. Test E1 still passes on first load. T-02 was not started. The PR stays open and unmerged.
