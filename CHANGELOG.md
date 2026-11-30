@@ -64,3 +64,19 @@ Three differences, and why they are there:
 3. Antialiasing of the live text and of the 1.75px dashed stroke differs from the PNG in the same way this Chrome's own drawing of the original SVG differs from the PNG. A fully covered dash pixel in the app is `#1AD6F5` (26, 214, 245). The same pixel in the PNG is about (25, 189, 218). Headline, icon, and button geometry still match.
 
 Against this Chrome's drawing of the original panel, the app differs only by the omitted window frame and the shadow tint. No line of copy is different, and no control was added that the frame does not show.
+
+### Live browser check (30 Nov 2026, 9:03 AM ET)
+
+The app was opened in Google Chrome on the desktop at http://127.0.0.1:4173/. The desktop capture was 1920×1200. Under the Chrome chrome, the page surface was measured as the fixed 1280×800 Screen A at 1:1 pixels (page top at y=87 in that capture, width x=0–1279). It does not scale down. Extra Night around it is the body background outside the 1280×800 app, because the window was larger than the app.
+
+Live text exactly: wordmark TrAIcer (AI in Ice); main "Load up your shot clip(s) to start traicing"; subtext "It's most optimal to just load videos of your trimmed shot(s)"; button UPLOAD. No other text, controls, Clip, Traicer, Token, Credit, or Export on screen.
+
+Measured on the live page vs the approved SVG coordinates: top rule y=55, x=0–1279, #16344A. Dashed target top dash y=137, bottom y=637–638, x about 121–1159. Button fill about x=567–712, y=469–513 (approved rect x=566 y=468 w=148 h=48). Upload icon present at the approved place.
+
+Clicked the wordmark: URL stayed http://127.0.0.1:4173/, no new page or tab, screen unchanged, pointer was a text cursor. Clicked UPLOAD once: URL unchanged, no file picker, screen unchanged, no new text, no Token/Credit/Export. Clicked the dashed target away from the button: nothing changed, no file picker.
+
+Pixel compare of the live 1280×800 crop to proof/screen-a-1280x800.png is the same drawing. Versus s3_f01_A_upload.png, the only differences remain the three already listed: design-sheet window drop shadow tint, design-sheet rounded window stroke, and text/dash antialiasing. No layout was added.
+
+Test E1: pass for this empty state. Test C1 for this state: pass (no Token collected).
+
+Not built, still: anything after UPLOAD, the editor, screen B, screen C. T-01 was not started.
