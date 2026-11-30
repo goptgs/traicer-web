@@ -1,0 +1,969 @@
+/*
+ * T-03 marking on the editor. Hang Time comes only from the Marking Assistant.
+ * Frame rate is fixed for this proof Clip (FLOWS: 120000/1001). The frame
+ * count is 1382. Reading the rate from the file is not done here.
+ */
+(function () {
+  "use strict";
+
+  var FRAME_RATE = { numerator: 120000, denominator: 1001 };
+  var FRAME_COUNT = 1382;
+  var CLIP_X = 152;
+  var CLIP_Y = 88;
+  var CLIP_W = 768;
+  var CLIP_H = 432;
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var XHTML_NS = "http://www.w3.org/1999/xhtml";
+
+  var ROWS = {
+    "Initial Ball Position": { id: "mark-initial-ball-position", status: "status-initial-ball-position", top: 146, kind: "place" },
+    "Impact Timing": { id: "mark-impact-timing", status: "status-impact-timing", top: 204, kind: "moment" },
+    "Landing Moment": { id: "mark-landing-moment", status: "status-landing-moment", top: 262, kind: "moment" },
+    "Landing Location": { id: "mark-landing-location", status: "status-landing-location", top: 320, kind: "place" }
+  };
+
+  var state = null;
+  var seekChain = null;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function clamp(value, lo, hi) {
+    return Math.min(hi, Math.max(lo, value));
+  }
+
+  function frameToX(frame) {
+    return 196 + 712 * (frame - 1) / (FRAME_COUNT - 1);
+  }
+
+  function xToFrame(x) {
+    var span = FRAME_COUNT - 1;
+    if (x <= 196) return 1;
+    if (x >= 196 + 712) return FRAME_COUNT;
+    var raw = (x - 196) / 712 * span;
+    var lower = clamp(Math.floor(raw) + 1, 1, FRAME_COUNT);
+    var upper = clamp(lower + 1, 1, FRAME_COUNT);
+    var lowerDist = Math.abs(frameToX(lower) - x);
+    var upperDist = Math.abs(frameToX(upper) - x);
+    if (upperDist < lowerDist) return upper;
+    if (lowerDist < upperDist) return lower;
+    return upper;
+  }
+
+  function frameMediaTime(frame) {
+    return ((frame - 1) + 0.5) * FRAME_RATE.denominator / FRAME_RATE.numerator;
+  }
+
+  function frameFromMediaTime(mediaTime) {
+    return clamp(Math.floor(mediaTime * FRAME_RATE.numerator / FRAME_RATE.denominator + 1e-6) + 1, 1, FRAME_COUNT);
+  }
+
+  function svgPoint(event) {
+    var svg = $("screen-editor").querySelector("svg");
+    var point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    var matrix = svg.getScreenCTM();
+    if (!matrix) {
+      return { x: 0, y: 0 };
+    }
+    var local = point.matrixTransform(matrix.inverse());
+    return { x: local.x, y: local.y };
+  }
+
+  function el(name, attrs) {
+    var node = document.createElementNS(SVG_NS, name);
+    Object.keys(attrs || {}).forEach(function (key) {
+      node.setAttribute(key, attrs[key]);
+    });
+    return node;
+  }
+
+  function show(node, visible) {
+    if (visible) {
+      node.removeAttribute("display");
+    } else {
+      node.setAttribute("display", "none");
+    }
+  }
+
+  function isPlace(name) {
+    return ROWS[name] && ROWS[name].kind === "place";
+  }
+
+  function isMoment(name) {
+    return ROWS[name] && ROWS[name].kind === "moment";
+  }
+
+  function markRecord(name) {
+    return state.clip.marks[name];
+  }
+
+  function paused() {
+    return !state.playing && !state.scrubbing;
+  }
+
+  function setHangLines(mode, numberText) {
+    var line1 = $("hang-line-1");
+    var line2 = $("hang-line-2");
+    var line3 = $("hang-line-3");
+    if (mode === "number") {
+      line1.setAttribute("x", "968");
+      line1.setAttribute("y", "563");
+      line1.setAttribute("font-family", "Rajdhani");
+      line1.setAttribute("font-size", "16");
+      line1.setAttribute("font-weight", "700");
+      line1.setAttribute("fill", "#2EE8FF");
+      line1.setAttribute("letter-spacing", "0.2");
+      line1.textContent = numberText;
+      line2.setAttribute("y", "585");
+      line2.textContent = "Worked out from Impact Timing";
+      line3.setAttribute("y", "601");
+      line3.textContent = "and Landing Moment.";
+      show(line3, true);
+    } else {
+      line1.setAttribute("y", "563");
+      line1.setAttribute("font-family", "Inter");
+      line1.setAttribute("font-size", "12");
+      line1.setAttribute("font-weight", "400");
+      line1.setAttribute("fill", "#C9D8E3");
+      line1.removeAttribute("letter-spacing");
+      line1.textContent = "Worked out from Impact Timing";
+      line2.setAttribute("y", "581");
+      line2.textContent = "and Landing Moment when both";
+      line3.setAttribute("y", "599");
+      line3.textContent = "are marked.";
+      show(line3, true);
+    }
+  }
+
+  function paintRail() {
+    var any = false;
+    Object.keys(ROWS).forEach(function (name) {
+      var row = ROWS[name];
+      var record = markRecord(name);
+      var circle = $(row.id).querySelector("circle");
+      var status = $(row.status);
+      if (record) {
+        any = true;
+        circle.setAttribute("fill", "#2EE8FF");
+        circle.setAttribute("stroke", "#2EE8FF");
+        status.textContent = isPlace(name) ? "On the picture" : "Frame " + record.frame;
+      } else {
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", "#007A94");
+        status.textContent = "Not marked yet";
+      }
+    });
+    show($("thumbnail-pip"), any);
+    if (state.active && ROWS[state.active]) {
+      $("row-highlight").setAttribute("y", String(ROWS[state.active].top));
+      show($("row-highlight"), true);
+    } else {
+      show($("row-highlight"), false);
+    }
+  }
+
+  function ensureText(parent, id, attrs, value) {
+    var node = $(id);
+    if (!node) {
+      node = el("text", attrs);
+      node.setAttribute("id", id);
+      parent.appendChild(node);
+    }
+    Object.keys(attrs).forEach(function (key) {
+      node.setAttribute(key, attrs[key]);
+    });
+    node.textContent = value;
+    return node;
+  }
+
+  function paintHang() {
+    var impact = markRecord("Impact Timing");
+    var landing = markRecord("Landing Moment");
+    var both = !!(impact && landing);
+    var hang = state.clip.hangTime;
+    var bar = $("message-5a");
+    if (hang) {
+      setHangLines("number", (hang.tenths / 10).toFixed(1) + " s");
+    } else {
+      setHangLines("sentence");
+    }
+    var showBar = both && hang === null;
+    show(bar, showBar);
+    var message = $("message-5a-text");
+    if (showBar) {
+      ensureText(bar, "message-5a-text", {
+        x: 166, y: 658, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
+      }, "Landing Moment is before Impact Timing in this Clip.");
+    } else if (message) {
+      message.remove();
+    }
+  }
+
+  function paintTransport() {
+    var word = $("play-state");
+    if (paused()) {
+      word.textContent = "Pause";
+      word.setAttribute("fill", "#E8F4FA");
+      show($("play-fill"), false);
+    } else {
+      word.textContent = "Play";
+      word.setAttribute("fill", "#2EE8FF");
+      if (state.playing) {
+        var width = Math.max(0, frameToX(state.frame) - 196);
+        $("play-fill").setAttribute("width", String(width));
+        show($("play-fill"), true);
+      } else {
+        show($("play-fill"), false);
+      }
+    }
+    $("frame-indicator").textContent = "Frame " + state.frame;
+    $("timeline-playhead").setAttribute("cx", String(frameToX(state.frame)));
+    var momentActive = state.active && isMoment(state.active);
+    var record = momentActive ? markRecord(state.active) : null;
+    var showMark = paused() && momentActive && (!record || record.frame !== state.frame);
+    var markButton = $("mark-this-frame");
+    show(markButton, showMark);
+    var markLabel = $("mark-this-frame-text");
+    if (showMark) {
+      ensureText(markButton, "mark-this-frame-text", {
+        x: 354, y: 611, "text-anchor": "middle", "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
+      }, "Mark this frame");
+    } else if (markLabel) {
+      markLabel.remove();
+    }
+  }
+
+  function boxesIntersect(a, b) {
+    return a.x < b.x2 && a.x2 > b.x && a.y < b.y2 && a.y2 > b.y;
+  }
+
+  function fits(box) {
+    return box.x >= 0 && box.y >= 0 && box.x2 <= 1280 && box.y2 <= 720;
+  }
+
+  function clampBox(current) {
+    if (current.x < 0) current.x = 0;
+    if (current.y < 0) current.y = 0;
+    if (current.x + current.w > 1280) current.x = 1280 - current.w;
+    if (current.y + current.h > 720) current.y = 720 - current.h;
+    current.x2 = current.x + current.w;
+    current.y2 = current.y + current.h;
+  }
+
+  function nudge(box, obstacles) {
+    function at(x, y) {
+      return { x: x, y: y, w: box.w, h: box.h, x2: x + box.w, y2: y + box.h };
+    }
+    function overlapCount(candidate) {
+      if (!fits(candidate)) return 100;
+      var count = 0;
+      var index;
+      for (index = 0; index < obstacles.length; index += 1) {
+        if (boxesIntersect(candidate, obstacles[index])) count += 1;
+      }
+      return count;
+    }
+    var current = at(box.x, box.y);
+    var step;
+    for (step = 0; step < 16; step += 1) {
+      clampBox(current);
+      if (overlapCount(current) === 0 && fits(current)) return current;
+      var hit = null;
+      var index;
+      for (index = 0; index < obstacles.length; index += 1) {
+        if (boxesIntersect(current, obstacles[index])) {
+          hit = obstacles[index];
+          break;
+        }
+      }
+      if (!hit) break;
+      var options = [
+        at(hit.x - box.w, current.y),
+        at(hit.x2, current.y),
+        at(current.x, hit.y - box.h),
+        at(current.x, hit.y2)
+      ];
+      var best = null;
+      var bestCount = 100;
+      var bestDist = Infinity;
+      options.forEach(function (candidate) {
+        if (candidate.x < 0 || candidate.y < 0 || candidate.x2 > 1280 || candidate.y2 > 720) return;
+        var count = overlapCount(candidate);
+        var dist = Math.abs(candidate.x - box.x) + Math.abs(candidate.y - box.y);
+        if (count < bestCount || (count === bestCount && dist < bestDist)) {
+          best = candidate;
+          bestCount = count;
+          bestDist = dist;
+        }
+      });
+      if (!best) break;
+      if (bestCount === 0) return best;
+      if (best.x === current.x && best.y === current.y) break;
+      current = best;
+    }
+    clampBox(current);
+    return current;
+  }
+
+  function fixedObstacles() {
+    var list = [
+      { x: 20, y: 88, w: 116, h: 432 },
+      { x: 152, y: 530, w: 768, h: 52 },
+      { x: 940, y: 88, w: 300, h: 557 },
+      { x: 152, y: 592, w: 28, h: 28 },
+      { x: 186, y: 592, w: 28, h: 28 },
+      { x: 224, y: 596, w: 48, h: 18 },
+      { x: 760, y: 596, w: 160, h: 18 }
+    ];
+    if ($("mark-this-frame").getAttribute("display") !== "none") {
+      list.push({ x: 280, y: 592, w: 148, h: 28 });
+    }
+    if ($("message-5a").getAttribute("display") !== "none") {
+      list.push({ x: 152, y: 628, w: 768, h: 36 });
+    }
+    list.forEach(function (item) {
+      item.x2 = item.x + item.w;
+      item.y2 = item.y + item.h;
+    });
+    return list;
+  }
+
+  function paintPlaceMarks() {
+    var host = $("place-marks");
+    while (host.firstChild) host.removeChild(host.firstChild);
+    var obstacles = fixedObstacles();
+    var marks = [];
+    ["Initial Ball Position", "Landing Location"].forEach(function (name) {
+      var record = markRecord(name);
+      if (!record) return;
+      var cx = CLIP_X + record.x * CLIP_W;
+      var cy = CLIP_Y + record.y * CLIP_H;
+      var selected = state.selected === name;
+      var radius = selected ? 13 : 11;
+      var labelX = cx + (selected ? 21 : 19);
+      var ring = { x: cx - radius, y: cy - radius, w: radius * 2, h: radius * 2 };
+      ring.x2 = ring.x + ring.w;
+      ring.y2 = ring.y + ring.h;
+      obstacles.push(ring);
+      marks.push(ring);
+      var group = el("g", { "data-mark": name });
+      group.appendChild(el("circle", { cx: cx, cy: cy, r: radius, fill: "none", stroke: "#2EE8FF", "stroke-width": "2" }));
+      group.appendChild(el("circle", { cx: cx, cy: cy, r: "2.5", fill: "#2EE8FF" }));
+      var label = el("text", {
+        x: labelX,
+        y: cy + 4,
+        "font-family": "Inter",
+        "font-size": "12",
+        "font-weight": "500",
+        fill: "#FFFFFF"
+      });
+      label.textContent = name;
+      group.appendChild(label);
+      host.appendChild(group);
+      var width = label.getComputedTextLength();
+      var labelBox = { x: labelX, y: cy + 4 - 12, w: width, h: 14 };
+      var moved = nudge(labelBox, obstacles);
+      label.setAttribute("x", String(moved.x));
+      obstacles.push({ x: moved.x, y: moved.y, w: moved.w, h: moved.h, x2: moved.x2, y2: moved.y2 });
+      marks.push({ x: moved.x, y: moved.y, w: moved.w, h: moved.h, x2: moved.x2, y2: moved.y2 });
+      group.addEventListener("click", function (event) {
+        event.stopPropagation();
+        state.active = name;
+        state.selected = name;
+        render();
+      });
+    });
+    return marks;
+  }
+
+  function paintTicks() {
+    var host = $("moment-ticks");
+    while (host.firstChild) host.removeChild(host.firstChild);
+    var marks = [];
+    ["Impact Timing", "Landing Moment"].forEach(function (name) {
+      var record = markRecord(name);
+      if (!record) return;
+      var x = frameToX(record.frame);
+      var group = el("g", { "data-mark": name, role: "button" });
+      group.setAttribute("aria-label", name);
+      if (state.selected === name) {
+        group.appendChild(el("circle", {
+          cx: x, cy: 556, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "1.5"
+        }));
+      }
+      group.appendChild(el("polygon", {
+        points: [x, 548, x + 6, 556, x, 564, x - 6, 556].join(" "),
+        fill: "#2EE8FF"
+      }));
+      var tickBox = state.selected === name
+        ? { x: x - 11, y: 545, w: 22, h: 22 }
+        : { x: x - 6, y: 548, w: 12, h: 16 };
+      tickBox.x2 = tickBox.x + tickBox.w;
+      tickBox.y2 = tickBox.y + tickBox.h;
+      marks.push(tickBox);
+      host.appendChild(group);
+      group.addEventListener("pointerdown", function (event) {
+        event.stopPropagation();
+        event.preventDefault();
+        state.active = name;
+        state.selected = name;
+        render();
+      });
+    });
+    return marks;
+  }
+
+  function paintSelection(markObstacles) {
+    var host = $("selection-ui");
+    while (host.firstChild) host.removeChild(host.firstChild);
+    if (!state.selected || !markRecord(state.selected)) return;
+    var name = state.selected;
+    var obstacles = fixedObstacles().concat(markObstacles || []);
+    if (isPlace(name)) {
+      var record = markRecord(name);
+      var cx = CLIP_X + record.x * CLIP_W;
+      var cy = CLIP_Y + record.y * CLIP_H;
+      var box = nudge({ x: cx + 148, y: cy - 28, w: 88, h: 50 }, obstacles);
+      var dx = box.x - (cx + 148);
+      var dy = box.y - (cy - 28);
+      var group = el("g", {});
+      group.appendChild(el("rect", {
+        x: box.x, y: box.y, width: 88, height: 50, rx: 8, ry: 8, fill: "#0D2438", stroke: "#2EE8FF", "stroke-width": "1"
+      }));
+      var move = el("text", {
+        x: cx + 160 + dx, y: cy - 8 + dy, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
+      });
+      move.textContent = "Move";
+      var clear = el("text", {
+        x: cx + 160 + dx, y: cy + 12 + dy, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
+      });
+      clear.textContent = "Clear";
+      group.appendChild(move);
+      group.appendChild(clear);
+      host.appendChild(group);
+      move.addEventListener("click", function (event) {
+        event.stopPropagation();
+        state.active = name;
+        state.selected = null;
+        render();
+      });
+      clear.addEventListener("click", function (event) {
+        event.stopPropagation();
+        clearMark(name);
+      });
+    } else {
+      var x = frameToX(markRecord(name).frame);
+      var momentBox = nudge({ x: x + 16, y: 592, w: 88, h: 28 }, obstacles);
+      var shiftX = momentBox.x - (x + 16);
+      var shiftY = momentBox.y - 592;
+      var groupMoment = el("g", {});
+      groupMoment.appendChild(el("rect", {
+        x: momentBox.x, y: momentBox.y, width: 88, height: 28, rx: 6, ry: 6, fill: "#0D2438", stroke: "#2EE8FF", "stroke-width": "1"
+      }));
+      var moveMoment = el("text", {
+        x: x + 28 + shiftX, y: 611 + shiftY, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
+      });
+      moveMoment.textContent = "Move";
+      var clearMoment = el("text", {
+        x: x + 68 + shiftX, y: 611 + shiftY, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
+      });
+      clearMoment.textContent = "Clear";
+      groupMoment.appendChild(moveMoment);
+      groupMoment.appendChild(clearMoment);
+      host.appendChild(groupMoment);
+      moveMoment.addEventListener("click", function (event) {
+        event.stopPropagation();
+        state.active = name;
+        state.selected = null;
+        render();
+      });
+      clearMoment.addEventListener("click", function (event) {
+        event.stopPropagation();
+        clearMark(name);
+      });
+    }
+  }
+
+  function paintHint(pointer) {
+    var cross = $("crosshair");
+    var svg = $("screen-editor").querySelector("svg");
+    var hint = $("place-hint");
+    var showHint = state.active && isPlace(state.active) && pointer;
+    if (!showHint) {
+      if (hint) hint.remove();
+      show(cross, false);
+      return;
+    }
+    var hintY = 660;
+    if ($("message-5a").getAttribute("display") !== "none") hintY = 620;
+    var copy = state.active === "Landing Location"
+      ? "Click on the picture to place Landing Location."
+      : "Click on the picture to place Initial Ball Position.";
+    ensureText(svg, "place-hint", {
+      x: 152, y: hintY, "font-family": "Inter", "font-size": "12", "font-weight": "400", fill: "#C9D8E3"
+    }, copy);
+    cross.setAttribute("transform", "translate(" + pointer.x + " " + pointer.y + ")");
+    show(cross, true);
+  }
+
+  function render() {
+    paintRail();
+    paintHang();
+    paintTransport();
+    var placed = paintPlaceMarks();
+    var ticks = paintTicks();
+    paintSelection(placed.concat(ticks));
+    if (!state.pointer) paintHint(null);
+    else paintHint(state.pointer);
+  }
+
+  function placeMark(name, x, y) {
+    var value = { x: (x - CLIP_X) / CLIP_W, y: (y - CLIP_Y) / CLIP_H };
+    if (name === "Initial Ball Position") {
+      window.MarkingAssistant.markInitialBallPosition(state.clip, value);
+    } else {
+      window.MarkingAssistant.markLandingLocation(state.clip, value);
+    }
+    state.selected = null;
+    render();
+  }
+
+  function setMoment(name, frame) {
+    if (name === "Impact Timing") {
+      window.MarkingAssistant.markImpactTiming(state.clip, frame);
+    } else {
+      window.MarkingAssistant.markLandingMoment(state.clip, frame);
+    }
+    render();
+  }
+
+  function clearMark(name) {
+    if (name === "Initial Ball Position") window.MarkingAssistant.clearInitialBallPosition(state.clip);
+    else if (name === "Landing Location") window.MarkingAssistant.clearLandingLocation(state.clip);
+    else if (name === "Impact Timing") window.MarkingAssistant.clearImpactTiming(state.clip);
+    else window.MarkingAssistant.clearLandingMoment(state.clip);
+    state.selected = null;
+    render();
+  }
+
+  function onRow(name) {
+    if (state.active === name) return;
+    state.active = name;
+    state.selected = markRecord(name) ? name : null;
+    render();
+  }
+
+  function stopOnLast() {
+    state.playing = false;
+    state.scrubbing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    if (state.video) {
+      state.video.loop = false;
+      state.video.pause();
+    }
+    state.targetFrame = FRAME_COUNT;
+    state.frame = FRAME_COUNT;
+    ensureSeek();
+    render();
+  }
+
+  function assignTime(video, target) {
+    try {
+      video.currentTime = target;
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function seekOnce(frame) {
+    return new Promise(function (resolve) {
+      var video = state.video;
+      if (!video) {
+        resolve();
+        return;
+      }
+      var target = frameMediaTime(frame);
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        video.removeEventListener("seeked", onSeeked);
+        video.removeEventListener("loadedmetadata", trySeek);
+        video.removeEventListener("progress", trySeek);
+        video.removeEventListener("canplay", trySeek);
+        window.__seekDebug = {
+          frame: frame,
+          time: video.currentTime,
+          ready: video.readyState,
+          target: target
+        };
+        resolve();
+      }
+      function afterPresented() {
+        if (video.requestVideoFrameCallback) {
+          video.requestVideoFrameCallback(function () { finish(); });
+        } else {
+          finish();
+        }
+      }
+      function onSeeked() {
+        if (Math.abs(video.currentTime - target) > 0.004) {
+          trySeek();
+          return;
+        }
+        afterPresented();
+      }
+      function trySeek() {
+        if (settled || !state || state.video !== video) return;
+        if (video.readyState < 1) return;
+        var range = video.seekable;
+        var seekable = false;
+        var index;
+        for (index = 0; index < range.length; index += 1) {
+          if (range.start(index) - 0.001 <= target && target <= range.end(index) + 0.001) seekable = true;
+        }
+        if (!seekable) return;
+        if (!video.seeking && Math.abs(video.currentTime - target) <= 0.004) {
+          finish();
+          return;
+        }
+        if (video.seeking) return;
+        if (!assignTime(video, target)) finish();
+      }
+      video.addEventListener("seeked", onSeeked);
+      video.addEventListener("loadedmetadata", trySeek);
+      video.addEventListener("progress", trySeek);
+      video.addEventListener("canplay", trySeek);
+      trySeek();
+      setTimeout(finish, 4000);
+    });
+  }
+
+  function pump() {
+    var frame = state.targetFrame;
+    return seekOnce(frame).then(function () {
+      if (!state || !state.video) {
+        if (state) state.shownFrame = state.targetFrame;
+        return;
+      }
+      if (state.targetFrame !== frame) return pump();
+      state.shownFrame = frame;
+      render();
+    });
+  }
+
+  function ensureSeek() {
+    if (!state.video) {
+      state.shownFrame = state.targetFrame;
+      window.__frameReady = Promise.resolve(state.targetFrame);
+      render();
+      return window.__frameReady;
+    }
+    if (!seekChain) {
+      seekChain = pump().then(function () {
+        seekChain = null;
+        if (state && state.shownFrame !== state.targetFrame) return ensureSeek();
+        return state ? state.targetFrame : 1;
+      });
+    }
+    window.__frameReady = seekChain.then(function () {
+      return state ? state.targetFrame : 1;
+    });
+    return window.__frameReady;
+  }
+
+  function showFrame(frame) {
+    state.playing = false;
+    state.scrubbing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    if (state.video) {
+      state.video.loop = false;
+      state.video.pause();
+    }
+    state.targetFrame = clamp(Math.round(frame), 1, FRAME_COUNT);
+    state.frame = state.targetFrame;
+    render();
+    ensureSeek();
+  }
+
+  function stepBy(delta) {
+    showFrame(state.targetFrame + delta);
+  }
+
+  function watchPlay(now, metadata) {
+    if (!state || !state.playing || !state.video) return;
+    var mediaTime = metadata && metadata.mediaTime != null ? metadata.mediaTime : state.video.currentTime;
+    var next = frameFromMediaTime(mediaTime);
+    if (next >= FRAME_COUNT || state.video.ended) {
+      stopOnLast();
+      return;
+    }
+    state.targetFrame = next;
+    state.frame = next;
+    state.shownFrame = next;
+    render();
+    if (state.playing && state.video.requestVideoFrameCallback) {
+      state.video.requestVideoFrameCallback(watchPlay);
+    }
+  }
+
+  function beginPlayback() {
+    var video = state.video;
+    if (!video || !state.playing) return;
+    video.loop = false;
+    var pending = video.play();
+    if (pending && pending.catch) pending.catch(function () {});
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(watchPlay);
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      showFrame(state.targetFrame);
+      return;
+    }
+    state.playing = true;
+    state.scrubbing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    render();
+    if (state.video) {
+      var video = state.video;
+      video.loop = false;
+      if (video.ended) {
+        if (assignTime(video, frameMediaTime(clamp(state.targetFrame, 1, FRAME_COUNT)))) {
+          video.addEventListener("seeked", function once() {
+            video.removeEventListener("seeked", once);
+            beginPlayback();
+          });
+          return;
+        }
+      }
+      beginPlayback();
+      return;
+    }
+    var gap = 1000 * FRAME_RATE.denominator / FRAME_RATE.numerator;
+    state.playTimer = setInterval(function () {
+      if (!state.playing) return;
+      if (state.targetFrame >= FRAME_COUNT) {
+        stopOnLast();
+        return;
+      }
+      state.targetFrame += 1;
+      state.frame = state.targetFrame;
+      state.shownFrame = state.targetFrame;
+      render();
+    }, gap);
+  }
+
+  function scrubTo(x) {
+    state.scrubbing = true;
+    state.playing = false;
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = null;
+    }
+    if (state.video) {
+      state.video.loop = false;
+      state.video.pause();
+    }
+    state.targetFrame = xToFrame(x);
+    state.frame = state.targetFrame;
+    render();
+    ensureSeek();
+  }
+
+  function buildCrosshair() {
+    var host = $("crosshair");
+    host.appendChild(el("circle", { cx: 0, cy: 0, r: 12, fill: "none", stroke: "#2EE8FF", "stroke-width": "1.5" }));
+    [[-16, 0, -5, 0], [5, 0, 16, 0], [0, -16, 0, -5], [0, 5, 0, 16]].forEach(function (seg) {
+      host.appendChild(el("line", {
+        x1: seg[0], y1: seg[1], x2: seg[2], y2: seg[3], stroke: "#2EE8FF", "stroke-width": "1.5"
+      }));
+    });
+  }
+
+  function attachVideo() {
+    var video = document.createElement("video");
+    video.setAttribute("id", "clip-video");
+    video.muted = true;
+    video.loop = false;
+    video.removeAttribute("loop");
+    video.setAttribute("muted", "");
+    video.setAttribute("playsinline", "");
+    video.setAttribute("preload", "auto");
+    video.style.position = "absolute";
+    video.style.left = "152px";
+    video.style.top = "88px";
+    video.style.width = "768px";
+    video.style.height = "432px";
+    video.style.objectFit = "cover";
+    video.style.borderRadius = "8px";
+    video.style.pointerEvents = "none";
+    video.style.zIndex = "1";
+    video.style.background = "#071526";
+    var overlay = el("svg", { id: "editor-overlay", width: "1280", height: "800" });
+    overlay.style.position = "absolute";
+    overlay.style.left = "0";
+    overlay.style.top = "0";
+    overlay.style.zIndex = "2";
+    overlay.style.pointerEvents = "none";
+    var editor = $("screen-editor");
+    editor.appendChild(video);
+    editor.appendChild(overlay);
+    ["picture-hit", "place-marks", "crosshair", "selection-ui"].forEach(function (id) {
+      var node = $(id);
+      if (id !== "crosshair") node.style.pointerEvents = "auto";
+      overlay.appendChild(node);
+    });
+    $("clip-still").setAttribute("display", "none");
+    video.addEventListener("ended", function () {
+      if (!state || state.video !== video || !state.playing) return;
+      video.loop = false;
+      stopOnLast();
+    });
+    video.addEventListener("timeupdate", function () {
+      if (!state || state.video !== video || !state.playing) return;
+      if (video.ended || frameFromMediaTime(video.currentTime) >= FRAME_COUNT) stopOnLast();
+    });
+    video.src = "media/clip.mp4";
+    video.addEventListener("error", function () {
+      video.remove();
+      overlay.remove();
+      $("clip-still").removeAttribute("display");
+      state.video = null;
+    });
+    return video;
+  }
+
+  function bind() {
+    Object.keys(ROWS).forEach(function (name) {
+      $(ROWS[name].id).addEventListener("click", function (event) {
+        event.stopPropagation();
+        onRow(name);
+      });
+    });
+    $("step-back").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepBy(-1);
+    });
+    $("step-forward").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepBy(1);
+    });
+    $("play-state").addEventListener("click", function (event) {
+      event.stopPropagation();
+      togglePlay();
+    });
+    $("timeline-play").addEventListener("click", function (event) {
+      event.stopPropagation();
+      togglePlay();
+    });
+    $("mark-this-frame").addEventListener("click", function (event) {
+      event.stopPropagation();
+      if (state.active && isMoment(state.active) && paused()) {
+        setMoment(state.active, state.frame);
+      }
+    });
+    $("picture-hit").addEventListener("pointermove", function (event) {
+      if (!(state.active && isPlace(state.active))) {
+        state.pointer = null;
+        paintHint(null);
+        return;
+      }
+      var point = svgPoint(event);
+      state.pointer = point;
+      paintHint(point);
+    });
+    $("picture-hit").addEventListener("pointerleave", function () {
+      state.pointer = null;
+      paintHint(null);
+    });
+    $("picture-hit").addEventListener("click", function (event) {
+      event.stopPropagation();
+      var point = svgPoint(event);
+      if (state.active && isPlace(state.active)) {
+        placeMark(state.active, point.x, point.y);
+        return;
+      }
+      state.selected = null;
+      render();
+    });
+    function beginScrub(event) {
+      event.stopPropagation();
+      var point = svgPoint(event);
+      scrubTo(point.x);
+      function move(next) {
+        scrubTo(svgPoint(next).x);
+      }
+      function up() {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        state.scrubbing = false;
+        showFrame(state.frame);
+      }
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    }
+    $("timeline-track").addEventListener("pointerdown", beginScrub);
+    $("timeline-playhead").addEventListener("pointerdown", beginScrub);
+    $("timeline").addEventListener("pointerdown", function (event) {
+      if (event.target === $("timeline-play") || event.target === $("timeline-playhead") || event.target === $("timeline-track")) return;
+      if (event.target.closest && event.target.closest("#moment-ticks")) return;
+      var point = svgPoint(event);
+      if (point.x >= 196) beginScrub(event);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && state && state.selected) {
+        state.selected = null;
+        render();
+      }
+    });
+    document.addEventListener("click", function (event) {
+      if (!state || !state.selected) return;
+      var node = event.target;
+      if (node.closest && (node.closest("#selection-ui") || node.closest("[data-mark]") || node.closest("#" + ROWS[state.selected].id))) {
+        return;
+      }
+      state.selected = null;
+      render();
+    });
+  }
+
+  window.startMarkingEditor = function (clipFileReady) {
+    state = {
+      frame: 1,
+      playing: false,
+      scrubbing: false,
+      active: null,
+      selected: null,
+      pointer: null,
+      playTimer: null,
+      video: null,
+      targetFrame: 1,
+      shownFrame: 0,
+      clip: window.MarkingAssistant.createClip({ frameRate: FRAME_RATE })
+    };
+    window.MarkingClip = state.clip;
+    buildCrosshair();
+    if (clipFileReady) state.video = attachVideo();
+    bind();
+    showFrame(1);
+    window.__testingShowFrame = showFrame;
+    window.__frameToX = frameToX;
+    window.__xToFrame = xToFrame;
+  };
+  window.__frameToX = frameToX;
+  window.__xToFrame = xToFrame;
+}());

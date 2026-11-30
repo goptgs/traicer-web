@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- step-3a, app origin on sheet s3_marking_flow.svg = (72,2208); all coords app-relative. Sheet title: 3A  ·  Play or scrub near the moment -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+  <g id="product-ui-marking-flow-3a">
+    <rect x="0" y="0" width="1280.0" height="800.0" fill="#071526" stroke="none" rx="10" ry="10"/>
+    <clipPath id="editor-app-clip-3a"><rect x="0" y="0" width="1280" height="800" rx="10" ry="10"/></clipPath>
+    <g clip-path="url(#editor-app-clip-3a)">
+    <g id="app-chrome-topbar-3a">
+      <rect x="0" y="0" width="1280.0" height="56.0" fill="#071526" stroke="none"/>
+      <rect x="0" y="55" width="1280.0" height="1.0" fill="#16344A" stroke="none"/>
+      <g id="wordmark-traicer-3a">
+        <text x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+      </g>
+    </g>
+    <g id="proposed-thumbnail-column-3a">
+      <rect x="20" y="88" width="116.0" height="432.0" fill="#0A1C2E" stroke="none" rx="8" ry="8"/>
+      <rect x="126" y="94" width="3.0" height="420.0" fill="#16344A" stroke="none" rx="1.5" ry="1.5"/>
+      <rect x="126" y="94" width="3.0" height="72.0" fill="#007A94" stroke="none" rx="1.5" ry="1.5"/>
+      <g id="proposed-thumbnail-3a">
+        <clipPath id="thumbnail-clip-3a"><rect x="26" y="94" width="96" height="54" rx="6" ry="6"/></clipPath>
+        <image x="26" y="94" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip-3a)" href="media/s3_editor_jim_thumbnail.jpg"/>
+        <rect x="26" y="94" width="96.0" height="54.0" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+        <text x="26" y="164" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
+        <circle cx="113" cy="139" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1"/>
+      </g>
+    </g>
+    <g id="clip-in-front-of-customer-3a">
+      <rect x="152" y="88" width="768.0" height="432.0" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+      <g id="clip-stand-in-3a">
+        <clipPath id="editor-clip-surface-3a"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
+        <image x="152" y="88" width="768" height="432" preserveAspectRatio="xMidYMid slice" clip-path="url(#editor-clip-surface-3a)" href="media/s3_editor_jim_clip_still_880x495.jpg"/>
+      </g>
+      <clipPath id="editor-clip-ui-3a"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
+      <g clip-path="url(#editor-clip-ui-3a)">
+        <g id="proposed-place-mark-initial-ball-position-3a">
+          <circle cx="501.1" cy="336.3" r="11" fill="none" stroke="#2EE8FF" stroke-width="2"/>
+          <circle cx="501.1" cy="336.3" r="2.5" fill="#2EE8FF"/>
+          <text x="520.1" y="340.3" font-family="Inter" font-size="12" font-weight="500" fill="#FFFFFF" text-anchor="start">Initial Ball Position</text>
+        </g>
+      </g>
+    </g>
+
+    <g id="proposed-timeline-3a">
+      <rect x="152" y="530" width="768.0" height="52.0" fill="#0A1C2E" stroke="none" rx="8" ry="8"/>
+      <polygon points="169,548 184,556 169,564" fill="#E8F4FA"/>
+      <rect x="196" y="554" width="712.0" height="4.0" fill="#16344A" stroke="none" rx="2" ry="2"/>
+      <rect x="196" y="554" width="53.2" height="4.0" fill="#2EE8FF" stroke="none" rx="2" ry="2"/>
+      <circle cx="249.2" cy="556" r="6" fill="#2EE8FF"/>
+    </g>
+    <g id="proposed-frame-step-3a">
+      <rect x="152" y="592" width="28.0" height="28.0" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
+      <text x="166" y="611" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA" text-anchor="middle">‹</text>
+      <rect x="186" y="592" width="28.0" height="28.0" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
+      <text x="200" y="611" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA" text-anchor="middle">›</text>
+      <text x="224" y="611" font-family="Inter" font-size="12" font-weight="500" fill="#2EE8FF" text-anchor="start">Play</text>
+      <text x="920" y="611" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="end">Frame 180</text>
+    </g>
+
+    <g id="proposed-marks-rail-3a">
+      <rect x="940" y="88" width="300.0" height="557.0" fill="#0A1C2E" stroke="none" rx="10" ry="10"/>
+      <text x="958" y="116" font-family="Rajdhani" font-size="18" font-weight="700" fill="#2EE8FF" text-anchor="start" letter-spacing="0.4">Marks</text>
+      <text x="958" y="136" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">By eye on this Clip</text>
+      <g id="mark-initial-ball-position-3a">
+        <circle cx="972" cy="176" r="6.5" fill="#2EE8FF" stroke="#2EE8FF" stroke-width="1.5"/>
+        <text x="988" y="172" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Initial Ball Position</text>
+        <text x="988" y="190" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">On the picture</text>
+        <rect x="958" y="204" width="264.0" height="1.0" fill="#16344A" stroke="none"/>
+      </g>
+      <rect x="950" y="204" width="280.0" height="54.0" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+      <g id="mark-impact-timing-3a">
+        <circle cx="972" cy="234" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
+        <text x="988" y="230" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Impact Timing</text>
+        <text x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+        <rect x="958" y="262" width="264.0" height="1.0" fill="#16344A" stroke="none"/>
+      </g>
+      <g id="mark-landing-moment-3a">
+        <circle cx="972" cy="292" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
+        <text x="988" y="288" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Moment</text>
+        <text x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+        <rect x="958" y="320" width="264.0" height="1.0" fill="#16344A" stroke="none"/>
+      </g>
+      <g id="mark-landing-location-3a">
+        <circle cx="972" cy="350" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
+        <text x="988" y="346" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Location</text>
+        <text x="988" y="364" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
+        <rect x="958" y="378" width="264.0" height="1.0" fill="#16344A" stroke="none"/>
+      </g>
+      <g id="hang-time-3a">
+        <rect x="952" y="513" width="276.0" height="116.0" fill="#0D2438" stroke="none" rx="8" ry="8"/>
+        <text x="968" y="539" font-family="Rajdhani" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0.3">Hang Time</text>
+        <text x="968" y="563" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Worked out from Impact Timing</text>
+        <text x="968" y="581" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">and Landing Moment when both</text>
+        <text x="968" y="599" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">are marked.</text>
+      </g>
+    </g>
+
+    </g>
+  </g>
+</svg>

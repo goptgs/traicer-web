@@ -138,3 +138,31 @@ Then each of these was clicked once: the wordmark, the four mark names, the four
 The page row y=720 was uniform Night on both screens, so the design guide is not drawn. Versus the Playwright proofs, the live page showed the same layout. The only differences were text antialiasing, compression of the capture, and the mouse cursor.
 
 Test S3-Editor: pass. Test C1: pass, no Token collected. Test E1 still passes on first load. T-02 was not started. The PR stays open and unmerged.
+
+### T-04 — Marking Assistant works out Hang Time
+
+The Marking Assistant works out Hang Time for one Clip and records it on that Clip, in memory only. Hang Time is the time from the Impact Timing frame to the Landing Moment frame. Frame 1 is the first frame and its time is 0. The Clip's frame timing is an input: a frame rate as a rational, such as 120000/1001, or the time of each frame. The Clip's video is not modified. Nothing is stored after the page is gone, and nothing is sent on.
+
+The spec says round to the nearest 0.1 s. A true halfway value, .x5, goes up. That half-up choice is noted because the spec only says "nearest". The rounding is done with integer arithmetic so a halfway value is not lost to floating point. At 120 frames per second, a 30-frame gap of 0.25 s becomes 0.3 s, and a 6-frame gap of 0.05 s becomes 0.1 s. A gap above 10 s is kept as worked out. There is no 10 s cap and no extra 0.1 s step.
+
+Hang Time is not worked out until both Impact Timing and Landing Moment are on that Clip. Initial Ball Position and Landing Location do not change it. Moving either timing mark works it out again. Clearing either leaves no Hang Time. If Landing Moment is at or before Impact Timing, there is no Hang Time.
+
+This is not on screen yet. T-03 is what shows marking. The editor and Screen A are unchanged.
+
+Tests: `node --test test/marking-assistant.test.js` — 13 passed, 0 failed. `npx playwright test` — 2 passed, 0 failed. S3-H3, U8, the marking rule, and C1 are in that node run. Screen A and the editor still pass.
+
+### T-03 — Marking the four marks on one Clip
+
+The Customer marks one Clip by eye. UPLOAD still opens the editor and still does not open a file picker. A reload returns to Screen A. Nothing is stored.
+
+The four marks are Initial Ball Position, Impact Timing, Landing Moment, and Landing Location. Initial Ball Position and Landing Location are points on the picture. Each one stays drawn on every frame. Impact Timing and Landing Moment are frames, counted from Frame 1. The Customer can mark them in any order. Placing a mark again, or Move, puts that mark in the new spot. Clear removes it. Escape, or a click away from the selected mark, ends the selection. Clicking the row that is already active changes nothing.
+
+The play triangle and the Pause/Play word both play and pause the Clip. The sound is muted. Playback stops on the last frame. Dragging the timeline scrubs. "Mark this frame" is shown only while the Clip is paused and the active moment-mark is not already on the frame being shown.
+
+Hang Time is worked out only by the Marking Assistant, to the nearest 0.1 s. The card shows the sentence until both Impact Timing and Landing Moment are marked and Landing Moment is after Impact Timing. Then it shows the number, such as "2.4 s". If Landing Moment is before Impact Timing, or on the same frame, there is no number, the sentence stays, and the editor shows "Landing Moment is before Impact Timing in this Clip."
+
+The Clip plays from `media/clip.mp4` when that file is present. For this proof the frame rate is 120000/1001 and there are 1382 frames. The file is not committed. If it is missing, the Clip window shows the same still as before and there is no video. The tests build a synthetic Clip while they run, check the burned-in frame code, and delete that file when they created it.
+
+Not on this screen: Token, Credit, Export, Traice, Metadata, Preview, Batch, detection, or a saved mark. State 5b is not built. T-02 and T-05 were not started.
+
+A live check found six holes, now closed. Clicking a moment-mark's diamond selects it and leaves the frame where it was; the timeline no longer treats that click as a scrub. Escape or a click away ends the selection. The diamond is a button only while that mark is on the timeline. Every frame's place on the timeline maps back to that same frame. Playback stops on the last frame, paused, and does not start over. After a scrub, a step, or Mark this frame, the picture catches up to the frame in the indicator, and a burst of › or ‹ clicks moves one frame per click from the frame asked for, not from wherever the picture still is. One click on UPLOAD opens the editor even while the Clip is still loading.

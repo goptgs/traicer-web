@@ -1,0 +1,56 @@
+===== state-1.app.svg
+[product-ui-marking-s1]
+  rect x=0 y=0 width=1280.0 height=800.0 fill=#071526 rx=10 ry=10
+  []
+    [proposed-thumbnail-column-s1]
+      rect x=20 y=88 width=116.0 height=432.0 fill=#0A1C2E rx=8 ry=8
+      rect x=126 y=94 width=3.0 height=420.0 fill=#16344A rx=1.5 ry=1.5
+      rect x=126 y=94 width=3.0 height=72.0 fill=#007A94 rx=1.5 ry=1.5
+      [proposed-thumbnail-s1]
+        rect x=26 y=94 width=96.0 height=54.0 fill=none stroke=#2EE8FF stroke-width=1.5 rx=6 ry=6
+        text x=26 y=164 font-size=12 font-weight=500 fill=#E8F4FA  "Thumbnail"
+    [clip-in-front-of-customer-s1]
+      rect x=152 y=88 width=768.0 height=432.0 fill=#071526 stroke=#16344A stroke-width=1 rx=8 ry=8
+      [clip-stand-in-s1]
+    [proposed-timeline-s1]
+      rect x=152 y=530 width=768.0 height=52.0 fill=#0A1C2E rx=8 ry=8
+      polygon points=169,548 184,556 169,564 fill=#E8F4FA
+      rect x=196 y=554 width=712.0 height=4.0 fill=#16344A rx=2 ry=2
+      circle cx=204 cy=556 r=6 fill=#2EE8FF
+    [proposed-frame-step-s1]
+      rect x=152 y=592 width=28.0 height=28.0 fill=#0A1C2E stroke=#16344A stroke-width=1 rx=6 ry=6
+      text x=166 y=611 font-size=16 font-weight=500 fill=#E8F4FA text-anchor=middle  "‹"
+      rect x=186 y=592 width=28.0 height=28.0 fill=#0A1C2E stroke=#16344A stroke-width=1 rx=6 ry=6
+      text x=200 y=611 font-size=16 font-weight=500 fill=#E8F4FA text-anchor=middle  "›"
+      text x=224 y=611 font-size=12 font-weight=500 fill=#E8F4FA  "Pause"
+      text x=920 y=611 font-size=12 font-weight=400 fill=#C9D8E3 text-anchor=end  "Frame 27   ·   example data"
+    [proposed-marks-rail-s1]
+      rect x=940 y=88 width=300.0 height=557.0 fill=#0A1C2E rx=10 ry=10
+      text x=958 y=116 font-family=Rajdhani font-size=18 font-weight=700 fill=#2EE8FF letter-spacing=0.4  "Marks"
+      text x=958 y=136 font-size=12 font-weight=400 fill=#C9D8E3  "By eye on this Clip"
+      [mark-initial-ball-position-s1]
+        circle cx=972 cy=176 r=6.5 fill=none stroke=#007A94 stroke-width=1.5
+        text x=988 y=172 font-size=14 font-weight=500 fill=#FFFFFF  "Initial Ball Position"
+        text x=988 y=190 font-size=12 font-weight=400 fill=#C9D8E3  "Not marked yet"
+        rect x=958 y=204 width=264.0 height=1.0 fill=#16344A
+      [mark-impact-timing-s1]
+        circle cx=972 cy=234 r=6.5 fill=none stroke=#007A94 stroke-width=1.5
+        text x=988 y=230 font-size=14 font-weight=500 fill=#FFFFFF  "Impact Timing"
+        text x=988 y=248 font-size=12 font-weight=400 fill=#C9D8E3  "Not marked yet"
+        rect x=958 y=262 width=264.0 height=1.0 fill=#16344A
+      [mark-landing-moment-s1]
+        circle cx=972 cy=292 r=6.5 fill=none stroke=#007A94 stroke-width=1.5
+        text x=988 y=288 font-size=14 font-weight=500 fill=#FFFFFF  "Landing Moment"
+        text x=988 y=306 font-size=12 font-weight=400 fill=#C9D8E3  "Not marked yet"
+        rect x=958 y=320 width=264.0 height=1.0 fill=#16344A
+      [mark-landing-location-s1]
+        circle cx=972 cy=350 r=6.5 fill=none stroke=#007A94 stroke-width=1.5
+        text x=988 y=346 font-size=14 font-weight=500 fill=#FFFFFF  "Landing Location"
+        text x=988 y=364 font-size=12 font-weight=400 fill=#C9D8E3  "Not marked yet"
+        rect x=958 y=378 width=264.0 height=1.0 fill=#16344A
+      [hang-time-s1]
+        rect x=952 y=513 width=276.0 height=116.0 fill=#0D2438 rx=8 ry=8
+        text x=968 y=539 font-family=Rajdhani font-size=16 font-weight=700 fill=#FFFFFF letter-spacing=0.3  "Hang Time"
+        text x=968 y=563 font-size=12 font-weight=400 fill=#C9D8E3  "Worked out from Impact Timing"
+        text x=968 y=581 font-size=12 font-weight=400 fill=#C9D8E3  "and Landing Moment when both"
+        text x=968 y=599 font-size=12 font-weight=400 fill=#C9D8E3  "are marked."

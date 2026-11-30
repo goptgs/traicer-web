@@ -3,7 +3,7 @@
   "private": true,
   "description": "Shot TrAIcer customer web app. Screen A is the empty state.",
   "scripts": {
-    "start": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "start": "node tools/static-server.js",
     "test": "playwright test"
   },
   "devDependencies": {
