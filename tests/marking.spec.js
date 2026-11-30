@@ -239,9 +239,14 @@ test('M5 M6 M7 Hang Time follows the marks, including 5a', async ({ page }) => {
   await expect(page.locator('#hang-line-1')).toHaveText('2.4 s');
   const shown = await page.evaluate(() => {
     const hang = window.MarkingClip.hangTime;
-    return { text: document.getElementById('hang-line-1').textContent, tenths: hang.tenths };
+    return {
+      text: document.getElementById('hang-line-1').textContent,
+      tenths: window.MarkingAssistant.tenthsShown(hang),
+      seconds: hang.seconds,
+    };
   });
   expect(shown.text).toBe((shown.tenths / 10).toFixed(1) + ' s');
+  expect(shown.seconds).toBeCloseTo(2.4024, 6);
   await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 201);
   await page.locator('#mark-this-frame').click();

@@ -1,0 +1,177 @@
+[
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.5740740740740741
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Moment": {
+      "frame": 477
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.4024,
+      "exact": {
+        "numerator": 3003,
+        "denominator": 1250
+      }
+    },
+    "Clip": {
+      "src": "media/clip.mp4",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Moment": {
+      "frame": 477
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.4024,
+      "exact": {
+        "numerator": 3003,
+        "denominator": 1250
+      }
+    },
+    "Clip": {
+      "src": "media/clip.mp4",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Moment": {
+      "frame": 400
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 1.7600916666666666,
+      "exact": {
+        "numerator": 211211,
+        "denominator": 120000
+      }
+    },
+    "Clip": {
+      "src": "media/clip.mp4",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 201
+    },
+    "Landing Moment": {
+      "frame": 400
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 1.6599916666666668,
+      "exact": {
+        "numerator": 199199,
+        "denominator": 120000
+      }
+    },
+    "Clip": {
+      "src": "media/clip.mp4",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 201
+    },
+    "Landing Moment": {
+      "frame": 400
+    },
+    "Landing Location": {
+      "x": 0.6484375,
+      "y": 0.4444444444444444
+    },
+    "Hang Time": {
+      "seconds": 1.6599916666666668,
+      "exact": {
+        "numerator": 199199,
+        "denominator": 120000
+      }
+    },
+    "Clip": {
+      "src": "media/clip.mp4",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  }
+]

@@ -19,7 +19,7 @@ function clipAt120() {
 }
 
 function tenths(clip) {
-  return clip.hangTime === null ? null : clip.hangTime.tenths;
+  return clip.hangTime === null ? null : marking.tenthsShown(clip.hangTime);
 }
 
 test("S3-H3: both marks set gives Hang Time from those two only, recorded on that Clip", () => {
@@ -27,9 +27,10 @@ test("S3-H3: both marks set gives Hang Time from those two only, recorded on tha
   const clip = createClip({ frameRate: { numerator: 120, denominator: 1 } }, video);
   markImpactTiming(clip, 100);
   markLandingMoment(clip, 130);
-  // 30 frames at 120 fps = 30/120 = 0.25 s, half-up to 0.3 s.
+  // 30 frames at 120 fps = 30/120 = 0.25 s, kept unrounded. The shown number is half-up to 0.3 s.
   assert.equal(tenths(clip), 3);
-  assert.equal(clip.hangTime.seconds, 0.3);
+  assert.equal(clip.hangTime.seconds, 0.25);
+  assert.deepEqual(clip.hangTime.exact, { numerator: 1, denominator: 4 });
   assert.equal(clip.video, video);
 
   markInitialBallPosition(clip, { x: 10, y: 20 });
@@ -163,7 +164,8 @@ test("S3-Marking rule: 119.88 fps checked against the exact rational", () => {
   markImpactTiming(oneSecond, 1);
   markLandingMoment(oneSecond, 121);
   assert.equal(tenths(oneSecond), 10);
-  assert.equal(oneSecond.hangTime.seconds, 1);
+  assert.equal(oneSecond.hangTime.seconds, 1.001);
+  assert.deepEqual(oneSecond.hangTime.exact, { numerator: 1001, denominator: 1000 });
 
   const justBelow = createClip(rate);
   markImpactTiming(justBelow, 1);
@@ -174,7 +176,8 @@ test("S3-Marking rule: 119.88 fps checked against the exact rational", () => {
   markImpactTiming(exactHalf, 1);
   markLandingMoment(exactHalf, 6001);
   assert.equal(tenths(exactHalf), 501);
-  assert.equal(exactHalf.hangTime.seconds, 50.1);
+  assert.equal(exactHalf.hangTime.seconds, 50.05);
+  assert.deepEqual(exactHalf.hangTime.exact, { numerator: 1001, denominator: 20 });
 });
 
 test("S3-Marking rule: a long gap above 10 s is not capped", () => {
@@ -184,6 +187,7 @@ test("S3-Marking rule: a long gap above 10 s is not capped", () => {
   markLandingMoment(clip, 1501);
   assert.equal(tenths(clip), 125);
   assert.equal(clip.hangTime.seconds, 12.5);
+  assert.deepEqual(clip.hangTime.exact, { numerator: 25, denominator: 2 });
 });
 
 test("S3-Marking rule: no 0.1 s step snapping beyond the final rounding", () => {
@@ -222,6 +226,17 @@ test("S3-Marking rule: frame times are used when a rate is not given", () => {
   markLandingMoment(clip, 2);
   assert.equal(tenths(clip), 3);
   assert.throws(() => markLandingMoment(clip, 3), /frame times/);
+});
+
+test("S3-Marking rule, PM 2:50 PM ET: the stored Hang Time is unrounded; only the shown number is rounded", () => {
+  const clip = clipAt120();
+  markImpactTiming(clip, 1);
+  markLandingMoment(clip, 3);
+  assert.equal(clip.hangTime.seconds, 1 / 60);
+  assert.deepEqual(clip.hangTime.exact, { numerator: 1, denominator: 60 });
+  assert.equal(marking.tenthsShown(clip.hangTime), 0);
+  assert.equal(Object.hasOwn(clip.hangTime, "tenths"), false);
+  assert.throws(() => marking.tenthsShown(null));
 });
 
 test("C1: the module has no Token concept", () => {

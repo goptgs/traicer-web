@@ -186,7 +186,7 @@
     var hang = state.clip.hangTime;
     var bar = $("message-5a");
     if (hang) {
-      setHangLines("number", (hang.tenths / 10).toFixed(1) + " s");
+      setHangLines("number", (window.MarkingAssistant.tenthsShown(hang) / 10).toFixed(1) + " s");
     } else {
       setHangLines("sentence");
     }
@@ -529,6 +529,7 @@
     }
     state.selected = null;
     render();
+    afterMarksChange();
   }
 
   function setMoment(name, frame) {
@@ -538,6 +539,7 @@
       window.MarkingAssistant.markLandingMoment(state.clip, frame);
     }
     render();
+    afterMarksChange();
   }
 
   function clearMark(name) {
@@ -547,6 +549,36 @@
     else window.MarkingAssistant.clearLandingMoment(state.clip);
     state.selected = null;
     render();
+    afterMarksChange();
+  }
+
+  function marksBlockHandOff() {
+    var marks = state.clip.marks;
+    if (!marks["Initial Ball Position"] || !marks["Impact Timing"] || !marks["Landing Moment"] || !marks["Landing Location"]) {
+      return true;
+    }
+    return !state.clip.hangTime;
+  }
+
+  function clipReference() {
+    var video = state.video;
+    if (!video || video.readyState < 1 || !video.videoWidth || !video.videoHeight) return null;
+    return {
+      src: "media/clip.mp4",
+      frameRate: { numerator: FRAME_RATE.numerator, denominator: FRAME_RATE.denominator },
+      frameCount: FRAME_COUNT,
+      pictureSize: { width: video.videoWidth, height: video.videoHeight },
+    };
+  }
+
+  function afterMarksChange() {
+    var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
+    if (!record) {
+      if (marksBlockHandOff()) state.lastSent = null;
+      return;
+    }
+    if (state.lastSent && window.MarkingHandOff.sameRecord(state.lastSent, record)) return;
+    state.lastSent = window.FlightModeller.receive(record);
   }
 
   function onRow(name) {
@@ -837,6 +869,10 @@
       if (!state || state.video !== video || !state.playing) return;
       if (video.ended || frameFromMediaTime(video.currentTime) >= FRAME_COUNT) stopOnLast();
     });
+    video.addEventListener("loadedmetadata", function () {
+      if (!state || state.video !== video) return;
+      afterMarksChange();
+    });
     video.src = "media/clip.mp4";
     video.addEventListener("error", function () {
       video.remove();
@@ -953,11 +989,13 @@
       video: null,
       targetFrame: 1,
       shownFrame: 0,
+      lastSent: null,
       clip: window.MarkingAssistant.createClip({ frameRate: FRAME_RATE })
     };
     window.MarkingClip = state.clip;
     buildCrosshair();
     if (clipFileReady) state.video = attachVideo();
+    if (state.video && state.video.readyState >= 1) afterMarksChange();
     bind();
     showFrame(1);
     window.__testingShowFrame = showFrame;
