@@ -1,0 +1,327 @@
+const { test, expect } = require("@playwright/test");
+const { execFileSync, spawnSync } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const { openWithClip, isLocalRequest } = require("./helpers/clip");
+const drive = require("../tools/lib/drive");
+
+const ARC = "test-clips/ball-arc.mp4";
+const NAMED = "test-clips/2026.09.26 Test Hole 1 Shot 1 CLIP.mp4";
+const PORTRAIT = "test-clips/portrait-ball.mp4";
+const LANDSCAPE = { width: 1280, height: 720 };
+const PORTRAIT_SIZE = { width: 360, height: 640 };
+const USES = "Export uses 1 Token.";
+const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const FILENAME = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4";
+
+test.describe.configure({ mode: "serial", timeout: 180000 });
+
+let namedSha = "";
+
+function buildArc() {
+  fs.mkdirSync("test-clips", { recursive: true });
+  execFileSync("ffmpeg", [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-f", "lavfi", "-i", "color=c=0x2f5d2a:s=1280x720:r=60,format=yuv420p,noise=alls=10:allf=t,drawbox=x=420:y=420:w=40:h=70:color=white@1:t=fill",
+    "-f", "lavfi", "-i", "color=c=white:s=10x10:r=60,format=yuva420p,geq=lum=235:cb=128:cr=128:a='if(lte(hypot(X-4.5\\,Y-4.5)\\,4.6)\\,255\\,0)'",
+    "-f", "lavfi", "-i", "color=c=0x202020:s=60x14:r=60,format=yuva420p",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+    "-filter_complex", "[0][2]overlay=x='300+(n-18)*14':y=512:enable='between(n,18,40)':eval=frame[a];[a][1]overlay=eval=frame:enable='lt(n,121)':x='480+120*max(0,(n-31)/60)-8*pow(max(0,(n-31)/60),2)-5':y='520-300*max(0,(n-31)/60)+75*pow(max(0,(n-31)/60),2)-5'[v]",
+    "-map", "[v]", "-map", "3:a",
+    "-frames:v", "240", "-t", "4",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "30",
+    "-c:a", "aac", "-shortest", "-movflags", "+faststart",
+    ARC,
+  ], { stdio: "inherit" });
+  fs.copyFileSync(ARC, NAMED);
+}
+
+function buildPortrait() {
+  execFileSync("ffmpeg", [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-f", "lavfi", "-i", "color=c=0x2f5d2a:s=360x640:r=60,format=yuv420p,noise=alls=10:allf=t",
+    "-f", "lavfi", "-i", "color=c=white:s=6x6:r=60,format=yuva420p,geq=lum=235:cb=128:cr=128:a='if(lte(hypot(X-2.5\\,Y-2.5)\\,2.8)\\,255\\,0)'",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+    "-filter_complex", "[0][1]overlay=eval=frame:enable='lt(n,91)':x='180+30*max(0,(n-30)/60)-2*pow(max(0,(n-30)/60),2)-3':y='400-200*max(0,(n-30)/60)+70*pow(max(0,(n-30)/60),2)-3'[v]",
+    "-map", "[v]", "-map", "2:a",
+    "-frames:v", "180", "-t", "3",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "30",
+    "-c:a", "aac", "-shortest", "-movflags", "+faststart",
+    PORTRAIT,
+  ], { stdio: "inherit" });
+}
+
+function sha256(file) {
+  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+function probe(file) {
+  return JSON.parse(execFileSync("ffprobe", [
+    "-v", "error",
+    "-count_frames",
+    "-show_format",
+    "-show_streams",
+    "-of", "json",
+    file,
+  ], { encoding: "utf8" }));
+}
+
+function framePng(file, seconds, dest) {
+  execFileSync("ffmpeg", [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-i", file,
+    "-ss", String(seconds),
+    "-frames:v", "1",
+    dest,
+  ], { stdio: "inherit" });
+}
+
+function pixel(png, x, y) {
+  const row = spawnSync("python3", ["-c", `
+from PIL import Image
+im = Image.open(${JSON.stringify(png)}).convert("RGB")
+x = min(max(0, ${x}), im.size[0] - 1)
+y = min(max(0, ${y}), im.size[1] - 1)
+print("%d %d %d" % im.getpixel((x, y)))
+`], { encoding: "utf8" });
+  expect(row.status, row.stderr).toBe(0);
+  return row.stdout.trim().split(" ").map(Number);
+}
+
+function cyanOrWhite(channels) {
+  return channels[2] > 190 && channels[1] > 170;
+}
+
+function ratioWithin(width, height, expected) {
+  const ratio = width / height;
+  expect(Math.abs(ratio - expected) / expected).toBeLessThanOrEqual(0.005);
+}
+
+test.beforeAll(() => {
+  fs.mkdirSync("proof/t10", { recursive: true });
+  buildArc();
+  buildPortrait();
+  namedSha = sha256(NAMED);
+});
+
+async function ready(page) {
+  await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
+}
+
+async function markLandscape(page) {
+  await openWithClip(page, NAMED);
+  await drive.placeMarks(page, {
+    ibp: drive.appPoint(480, 520, LANDSCAPE),
+    ll: drive.appPoint(768, 295, LANDSCAPE),
+    it: 31,
+    lm: 211,
+    frameCount: 240,
+  });
+}
+
+async function markPortrait(page) {
+  await openWithClip(page, PORTRAIT);
+  await drive.placeMarks(page, {
+    ibp: drive.appPoint(180, 400, PORTRAIT_SIZE),
+    ll: drive.appPoint(232, 280, PORTRAIT_SIZE),
+    it: 31,
+    lm: 151,
+    frameCount: 180,
+  });
+}
+
+function watchConsole(page) {
+  const logs = [];
+  page.on("console", (message) => logs.push(message.type() + " " + message.text()));
+  page.on("pageerror", (error) => logs.push("pageerror " + error.message));
+  return logs;
+}
+
+test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ page }) => {
+  await openWithClip(page, NAMED);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#export-helper")).toHaveCount(0);
+
+  await drive.placeMarks(page, {
+    ibp: drive.appPoint(480, 520, LANDSCAPE),
+    ll: drive.appPoint(768, 295, LANDSCAPE),
+    it: 31,
+    lm: 211,
+    frameCount: 240,
+  });
+  await ready(page);
+  await page.mouse.move(30, 760);
+  const helper = page.locator("#export-helper");
+  await expect(helper).toHaveText(USES);
+  const described = await helper.evaluate((node) => ({
+    x: node.getAttribute("x"),
+    y: node.getAttribute("y"),
+    fontFamily: node.getAttribute("font-family"),
+    fontSize: node.getAttribute("font-size"),
+    fontWeight: node.getAttribute("font-weight"),
+    fill: node.getAttribute("fill"),
+  }));
+  expect(described).toEqual({
+    x: "152",
+    y: "658",
+    fontFamily: "Inter",
+    fontSize: "13",
+    fontWeight: "400",
+    fill: "#C9D8E3",
+  });
+  const paused = await helper.textContent();
+  const frameBefore = await page.locator("#frame-indicator").textContent();
+  await page.mouse.click(174, 556);
+  await page.waitForFunction((start) => {
+    const label = document.getElementById("frame-indicator");
+    return !!(label && label.textContent !== start);
+  }, frameBefore);
+  const playing = await helper.textContent();
+  await page.mouse.click(174, 556);
+  await expect(page.locator("#play-state")).toHaveText("Pause");
+  const pausedAgain = await helper.textContent();
+  expect(playing).toBe(paused);
+  expect(pausedAgain).toBe(paused);
+  expect(playing).toBe(USES);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  const cursor = await page.locator("#export").evaluate((node) => getComputedStyle(node).cursor);
+  expect(cursor).toBe("pointer");
+  await page.screenshot({ path: "proof/t10/A-ready.png", animations: "disabled" });
+});
+
+test("T10-C1 no Token is collected before an Export", async ({ page }) => {
+  const downloads = [];
+  page.on("download", (item) => downloads.push(item.suggestedFilename()));
+  await markLandscape(page);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await ready(page);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await page.mouse.click(drive.frameToX(120, 240), 556);
+  await expect(page.locator("#frame-indicator")).toHaveText("Frame 120");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await page.mouse.click(174, 556);
+  await page.waitForFunction(() => {
+    const label = document.getElementById("frame-indicator");
+    const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
+    return frame > 40;
+  }, null, { timeout: 20000 });
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await page.mouse.click(174, 556);
+  expect(downloads).toEqual([]);
+});
+
+test("T10-D Export one Traicer and collect one Token", async ({ page }) => {
+  const logs = watchConsole(page);
+  const supported = await page.goto("/").then(() => page.evaluate(() => {
+    const types = [
+      "video/mp4;codecs=avc1.640033,mp4a.40.2",
+      "video/mp4;codecs=avc1,mp4a.40.2",
+      "video/mp4;codecs=avc1,opus",
+      "video/mp4",
+    ];
+    return types.find((type) => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || "";
+  }));
+  expect(supported, "mp4-unsupported").not.toBe("");
+
+  await markLandscape(page);
+  await ready(page);
+  await page.mouse.move(30, 760);
+  const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+  await page.mouse.click(1206, 28);
+  let download;
+  try {
+    download = await downloadPromise;
+  } catch (err) {
+    throw new Error(err.message + "\n" + logs.join("\n"));
+  }
+  expect(download.suggestedFilename()).toBe(FILENAME);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
+  await page.screenshot({ path: "proof/t10/D-exported.png", animations: "disabled" });
+
+  const saved = "test-clips/t10-download.mp4";
+  await download.saveAs(saved);
+  const info = probe(saved);
+  const video = info.streams.find((stream) => stream.codec_type === "video");
+  const audio = info.streams.find((stream) => stream.codec_type === "audio");
+  expect(info.format.format_name).toMatch(/mp4|mov/);
+  expect(video.codec_name).toMatch(/h264|avc/);
+  ratioWithin(video.width, video.height, 16 / 9);
+  const duration = Number(info.format.duration);
+  expect(Math.abs(duration - 4)).toBeLessThanOrEqual(0.3);
+  const frames = Number(video.nb_read_frames || video.nb_frames);
+  expect(frames).toBeGreaterThanOrEqual(0.8 * duration * 60);
+  expect(audio).toBeTruthy();
+
+  const spots = await page.evaluate(() => {
+    const fit = window.Renderer.currentTraicer().flightFit;
+    const at = fit.points.find((point) => point.frame === 150);
+    const landing = fit.points[fit.points.length - 1];
+    return {
+      at: { x: at.x, y: at.y, frame: at.frame },
+      ll: { x: landing.x, y: landing.y, frame: landing.frame },
+    };
+  });
+  framePng(saved, 3.8, "proof/t10/traicer-frame-3.8s.png");
+  const late = pixel("proof/t10/traicer-frame-3.8s.png", Math.round(spots.at.x * video.width), Math.round(spots.at.y * video.height));
+  const landingPx = pixel("proof/t10/traicer-frame-3.8s.png", Math.round(spots.ll.x * video.width), Math.round(spots.ll.y * video.height));
+  expect(cyanOrWhite(late), late.join(",")).toBe(true);
+  expect(cyanOrWhite(landingPx), landingPx.join(",")).toBe(true);
+  framePng(saved, 0.2, "test-clips/t10-frame-0.2.png");
+  const early = pixel("test-clips/t10-frame-0.2.png", Math.round(spots.at.x * video.width), Math.round(spots.at.y * video.height));
+  expect(cyanOrWhite(early), early.join(",")).toBe(false);
+
+  fs.writeFileSync("proof/t10/download.json", JSON.stringify({
+    filename: download.suggestedFilename(),
+    sha256: sha256(saved),
+    ffprobe: {
+      format_name: info.format.format_name,
+      duration: duration,
+      frames: frames,
+      video: { codec: video.codec_name, width: video.width, height: video.height },
+      audio: { codec: audio.codec_name },
+    },
+  }, null, 2) + "\n");
+});
+
+test("T10-38 9:16 keeps the Clip's picture shape", async ({ page }) => {
+  const logs = watchConsole(page);
+  await markPortrait(page);
+  await ready(page);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+  await page.mouse.click(1206, 28);
+  let download;
+  try {
+    download = await downloadPromise;
+  } catch (err) {
+    throw new Error(err.message + "\n" + logs.join("\n"));
+  }
+  const saved = "test-clips/t10-portrait.mp4";
+  await download.saveAs(saved);
+  const info = probe(saved);
+  const video = info.streams.find((stream) => stream.codec_type === "video");
+  expect(video.height).toBeGreaterThan(video.width);
+  ratioWithin(video.width, video.height, 9 / 16);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+});
+
+test("T10-Clip unchanged", async ({ page }) => {
+  const logs = watchConsole(page);
+  const urls = [];
+  page.on("request", (request) => urls.push(request.url()));
+  const before = sha256(NAMED);
+  expect(before).toBe(namedSha);
+  await markLandscape(page);
+  await ready(page);
+  const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+  await page.mouse.click(1206, 28);
+  try {
+    await downloadPromise;
+  } catch (err) {
+    throw new Error(err.message + "\n" + logs.join("\n"));
+  }
+  expect(sha256(NAMED)).toBe(before);
+  const outside = urls.filter((url) => !isLocalRequest(url));
+  expect(outside).toEqual([]);
+});

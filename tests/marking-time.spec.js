@@ -362,6 +362,8 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
       if (traice) while (traice.firstChild) traice.removeChild(traice.firstChild);
       const chip = root.querySelector("#waiting-chip");
       if (chip) chip.remove();
+      const helper = root.querySelector("#export-helper");
+      if (helper) helper.remove();
       const button = root.querySelector("#export");
       if (button) {
         button.setAttribute("aria-disabled", "true");
@@ -374,7 +376,9 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
         }
         if (label) label.setAttribute("fill", "#C9D8E3");
       }
-      const text = node.innerText.split("\n").map((line) => line.trim()).filter((line) => line && line !== chipText).join("\n");
+      const helperText = "Export uses 1 Token.";
+      const unchangedText = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+      const text = node.innerText.split("\n").map((line) => line.trim()).filter((line) => line && line !== chipText && line !== helperText && line !== unchangedText).join("\n");
       return { text: text, html: root.outerHTML };
     });
   }
@@ -556,10 +560,13 @@ async function editorSnapshot(page) {
       while (traice.firstChild) traice.removeChild(traice.firstChild);
     });
     root.querySelectorAll('#waiting-chip').forEach((chip) => chip.remove());
+    root.querySelectorAll('#export-helper').forEach((helper) => helper.remove());
     const exportText = [...root.querySelectorAll('#export text')].map((item) => item.textContent);
     const tokenText = [...root.querySelectorAll('#token-balance')].map((item) => item.textContent);
     root.querySelectorAll('#export, #token-balance').forEach((item) => item.remove());
-    const text = node.innerText.split('\n').map((line) => line.trim()).filter((line) => line && line !== chipText).join('\n');
+    const helperText = 'Export uses 1 Token.';
+    const unchangedText = 'Exported. Another copy of this Traicer, unchanged, does not use a Token.';
+    const text = node.innerText.split('\n').map((line) => line.trim()).filter((line) => line && line !== chipText && line !== helperText && line !== unchangedText).join('\n');
     return {
       text: text,
       html: root.outerHTML,

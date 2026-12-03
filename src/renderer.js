@@ -291,9 +291,8 @@
       rect.setAttribute("stroke-width", "1");
       label.setAttribute("fill", "#C9D8E3");
     }
-    var balance = root.document.getElementById("token-balance");
-    balance.textContent = tokenText(EXAMPLE_TOKENS);
-    balance.setAttribute("fill", tokenFill(EXAMPLE_TOKENS));
+    // The balance belongs to the Cashier. Writing it here would put back
+    // the starting number after a Token has been collected.
   }
 
   function ensureChrome() {

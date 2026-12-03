@@ -235,8 +235,15 @@ test("T07-no pick", async ({ page }) => {
   const removed = diff.split("\n").filter((line) => line.startsWith("-") && !line.startsWith("---"));
   expect(removed).toEqual([]);
   expect(added).toEqual([
+    '+',
+    '+    #export[aria-disabled="false"] {',
+    '+      cursor: pointer;',
+    '+    }',
     '+    loadLocalScript("src/style.js");',
     '+    loadLocalScript("src/renderer.js");',
+    '+    loadLocalScript("src/cashier.js");',
+    '+    loadLocalScript("src/export-rules.js");',
+    '+    loadLocalScript("src/exporter.js");',
   ]);
   expect(diff.includes("editor-template")).toBe(false);
   expect(diff.includes("id=\"screen-a\"")).toBe(false);

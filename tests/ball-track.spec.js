@@ -65,6 +65,8 @@ function editorWithoutTraice(page) {
     if (traice) while (traice.firstChild) traice.removeChild(traice.firstChild);
     const chip = root.querySelector("#waiting-chip");
     if (chip) chip.remove();
+    const helper = root.querySelector("#export-helper");
+    if (helper) helper.remove();
     const button = root.querySelector("#export");
     if (button) {
       button.setAttribute("aria-disabled", "true");

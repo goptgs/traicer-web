@@ -260,3 +260,17 @@ The count is still only the time from the first mark, while the page is visible 
 The read is still started, counting, and milliseconds. After the end, counting is false and milliseconds stays at the settled value.
 
 `node --test test/*.test.js`: 60 passed, 0 failed. `npx playwright test`: 85 passed, 0 failed. Screen A on first load is unchanged. The new checks extend `test/marking-time.test.js` and `tests/marking-time.spec.js`. Proof from the synthetic Clip is in `proof/t09b/`. No video file is committed.
+
+### T-10 — Export one Traicer; the Cashier collects a Token
+
+Export is an action on the Traicer. It is not a second work object. When the Customer chooses Export, the Exporter records that Traicer in the browser and the browser downloads the .mp4. The Clip file is not modified. Nothing is stored. Nothing leaves the browser except that download.
+
+The Traicer keeps the Clip's own picture shape. A 16:9 Clip comes out 16:9, and a 9:16 Clip comes out 9:16. There is no crop. The long side is at most 1920. It also keeps the Clip's own sound. The sound is recorded, and it is not played aloud. After Landing Moment the complete Traice stays to the end of the Clip.
+
+The filename is the Clip name, then " TrAIcer vN.mp4". For `2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4` the first Export is `2026.09.26 Amelia Hole 1 Shot 1 TrAIcer v1.mp4`.
+
+The balance starts at 10 Tokens each time the page loads. There are no accounts. The Cashier collects 1 Token when the Traicer is handed over, and the balance shows the new number straight away. A failed Export collects nothing and downloads nothing. Buying Tokens is not built. The balance of 0, and a second copy of an unchanged Traicer, are later tickets.
+
+One helper line sits under the frame-step row. It is the same whether the Clip is playing or paused. Before there is a Traicer, it is not shown. When there is a Traicer that has not been Exported, it reads "Export uses 1 Token." After that Export, it reads "Exported. Another copy of this Traicer, unchanged, does not use a Token."
+
+`node --test test/*.test.js`: 66 passed, 0 failed. `npx playwright test`: 90 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/cashier.test.js`, `test/export-rules.test.js`, and `tests/export.spec.js`. Proof from the synthetic Clip is in `proof/t10/`. No video file is committed.

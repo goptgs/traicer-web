@@ -368,6 +368,8 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
     cookie: document.cookie,
     text: document.getElementById('screen-editor').innerText
       .replace(/TrAIcer/g, '')
+      .replace(/Export uses 1 Token\./g, '')
+      .replace(/Exported\. Another copy of this Traicer, unchanged, does not use a Token\./g, '')
       .replace(/10 Tokens/g, '')
       .replace(/\bExport\b/g, '')
       .replace(/Working out your Traice\u2026/g, ''),
