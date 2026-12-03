@@ -172,3 +172,13 @@ A live check found six holes, now closed. Clicking a moment-mark's diamond selec
 When Initial Ball Position, Impact Timing, Landing Moment and Landing Location are all on the Clip, the Marking Assistant sends one hand-off to the Flight Modeller. A spot goes as fractions of the picture. A moment goes as a frame number, counted from Frame 1. Nothing is sent as seconds. The Clip goes as a reference to `media/clip.mp4`, not as a copy, and the Clip is not modified. Hang Time goes unrounded. The number on the card is still rounded to the nearest 0.1 s when it is shown.
 
 Nothing is sent while any mark is missing, while Landing Moment is at or before Impact Timing, or while the Clip file is not there. A later change sends one new record. Clear does not take back a record already sent. The Flight Modeller only keeps what it receives, in memory, for this page. The Customer sees no new control, word or message. A reload still returns to Screen A.
+
+### T-09a — Marking Time for a Clip
+
+Marking Time is recorded with the Clip. It is the Customer's aggregate time on that same Clip, from the first mark placed on it. That first mark may be Initial Ball Position, Impact Timing, Landing Moment or Landing Location. No mark is first by rule.
+
+It counts only while that Clip is in front of the Customer and the TrAIcer page is visible. It does not count while the tab is hidden or the window is minimised. Clearing a mark, or clearing every mark, keeps the start, and the count goes on while the page is visible. The record is for the session only. A reload returns to Screen A, and UPLOAD again starts afresh. It does not include upload. Upload belongs to Intake. It has no target. It does not end on this ticket. The end at the first Render is T-09b.
+
+Nothing is shown to the Customer. No control, word, number or message was added. Marking Time is not sent to the Flight Modeller and it is not written to the console.
+
+`node --test test/*.test.js`: 28 passed, 0 failed. `npx playwright test`: 48 passed, 0 failed. The new checks are `test/marking-time.test.js` and `tests/marking-time.spec.js`. Screen A, the editor, marking and the hand-off still pass. Proof is in `proof/t09a/`.

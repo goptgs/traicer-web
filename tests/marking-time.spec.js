@@ -1,0 +1,492 @@
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FRAME_COUNT = 1382;
+const IBP = { x: 501, y: 336 };
+const LL = { x: 623, y: 294 };
+const IBP2 = { x: 501, y: 384 };
+let createdClip = false;
+
+test.describe.configure({ mode: 'serial', timeout: 120000 });
+test.use({ actionTimeout: 8000 });
+
+test.beforeAll(() => {
+  fs.mkdirSync('proof/t09a', { recursive: true });
+  const held = path.join('media', 'clip.mp4.hold');
+  const file = path.join('media', 'clip.mp4');
+  if (fs.existsSync(held) && !fs.existsSync(file)) {
+    fs.renameSync(held, file);
+    createdClip = true;
+  }
+  if (!fs.existsSync(file)) {
+    execFileSync('ffmpeg', [
+      '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=120000/1001',
+      '-vf', "format=yuv420p,geq=lum='if(lt(Y,640),lum(X,Y),if(lt(X,768),255*mod(floor((N+1)/pow(2,floor(X/64))),2),16))':cb='if(lt(Y,640),cb(X,Y),128)':cr='if(lt(Y,640),cr(X,Y),128)',drawtext=text='%{eif\\:n+1\\:d}':fontsize=160:fontcolor=white:box=1:boxcolor=black@0.8:x=40:y=40",
+      '-frames:v', '1382', '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+      '-g', '12', '-keyint_min', '12', '-sc_threshold', '0', '-an', '-write_tmcd', '0',
+      '-movflags', '+faststart', file,
+    ], { stdio: 'inherit' });
+    createdClip = true;
+  }
+  const probe = execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-select_streams', 'v:0',
+    '-show_entries', 'stream=nb_read_frames,r_frame_rate', '-of', 'csv=p=0', file,
+  ], { encoding: 'utf8' }).trim();
+  if (probe !== '120000/1001,1382') throw new Error('Synthetic Clip probe was ' + probe);
+});
+
+test.afterAll(() => {
+  const file = path.join('media', 'clip.mp4');
+  if (createdClip && fs.existsSync(file)) fs.unlinkSync(file);
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    let v = 'visible';
+    Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return v; } });
+    Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return v === 'hidden'; } });
+    window.__setVisibility = (s) => { v = s; document.dispatchEvent(new Event('visibilitychange')); };
+  });
+});
+
+function frameX(frame) {
+  return 196 + 712 * (frame - 1) / (FRAME_COUNT - 1);
+}
+
+function writeJson(name, value) {
+  fs.writeFileSync(path.join('proof/t09a', name), JSON.stringify(value, null, 2) + '\n');
+}
+
+async function openEditor(page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'UPLOAD' }).click();
+  await expect(page.locator('#screen-editor')).toBeVisible();
+  await expect(page.locator('#clip-video')).toBeVisible();
+  await page.evaluate(() => window.__frameReady);
+  await page.waitForFunction(() => document.getElementById('clip-video').videoWidth > 0);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
+}
+
+async function toFrame(page, n) {
+  await page.mouse.click(frameX(n), 556);
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + n);
+}
+
+async function place(page, rowId, x, y) {
+  await page.locator(rowId).click();
+  await page.mouse.click(x, y);
+}
+
+async function markFrame(page, rowId, n) {
+  await page.locator(rowId).click();
+  await toFrame(page, n);
+  await page.locator('#mark-this-frame').click();
+}
+
+async function mt(page) {
+  return page.evaluate(() => window.__markingTime());
+}
+
+async function hide(page) {
+  await page.evaluate(() => window.__setVisibility('hidden'));
+}
+
+async function show(page) {
+  await page.evaluate(() => window.__setVisibility('visible'));
+}
+
+async function clickWord(page, word) {
+  await page.locator('#selection-ui text').filter({ hasText: word }).click();
+}
+
+async function selectTick(page, frame) {
+  const showing = await page.locator('#frame-indicator').textContent();
+  const y = showing === 'Frame ' + frame ? 549 : 556;
+  await page.mouse.click(frameX(frame), y);
+}
+
+async function nonMarking(page) {
+  await page.locator('#mark-initial-ball-position').click();
+  await page.locator('#timeline-play').click();
+  await page.waitForTimeout(500);
+  await page.locator('#timeline-play').click();
+  await toFrame(page, 121);
+  await page.keyboard.press('Escape');
+  const reading = await mt(page);
+  expect(reading).toEqual({ started: false, counting: false, milliseconds: 0 });
+  return reading;
+}
+
+async function assertLaidOut(page) {
+  const boxes = await page.evaluate(() => {
+    const pick = [];
+    const consider = (node) => {
+      if (!node || node.getAttribute('display') === 'none') return;
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      pick.push({
+        name: node.id || (node.textContent || '').slice(0, 32),
+        x: rect.x,
+        y: rect.y,
+        r: rect.right,
+        b: rect.bottom,
+      });
+    };
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'mark-this-frame', 'message-5a', 'place-hint'].forEach((id) => {
+      consider(document.getElementById(id));
+    });
+    document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
+    return pick;
+  });
+  expect(boxes.length).toBeGreaterThan(4);
+  for (const box of boxes) {
+    expect(box.x, box.name).toBeGreaterThanOrEqual(-0.5);
+    expect(box.y, box.name).toBeGreaterThanOrEqual(-0.5);
+    expect(box.r, box.name).toBeLessThanOrEqual(1280.5);
+    expect(box.b, box.name).toBeLessThanOrEqual(720.5);
+  }
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const hit = a.x < b.r - 0.5 && a.r > b.x + 0.5 && a.y < b.b - 0.5 && a.b > b.y + 0.5;
+      expect(hit, a.name + ' overlaps ' + b.name).toBe(false);
+    }
+  }
+}
+
+test('T09a-S3-H8 upload and the time before the first mark are not counted', async ({ page }) => {
+  const reads = [];
+  await openEditor(page);
+  await page.waitForTimeout(1500);
+  const before = await mt(page);
+  reads.push({ step: 'openEditor, then wait 1500 ms', markingTime: before });
+  expect(before).toEqual({ started: false, counting: false, milliseconds: 0 });
+
+  await page.locator('#mark-landing-location').click();
+  await page.waitForTimeout(500);
+  const rowOnly = await mt(page);
+  reads.push({ step: 'click Landing Location row, then wait 500 ms', markingTime: rowOnly });
+  expect(rowOnly).toEqual({ started: false, counting: false, milliseconds: 0 });
+
+  await page.mouse.click(LL.x, LL.y);
+  const started = await mt(page);
+  reads.push({ step: 'page.mouse.click Landing Location at (623, 294)', markingTime: started });
+  expect(started.started).toBe(true);
+  expect(started.counting).toBe(true);
+  expect(started.milliseconds).toBeLessThan(300);
+  writeJson('mt1-start.json', { reads });
+});
+
+test('T09a-F305 the first mark starts it, whichever of the four', async ({ page }) => {
+  const cases = [];
+
+  await openEditor(page);
+  const initialBefore = await nonMarking(page);
+  await page.locator('#mark-initial-ball-position').click();
+  await page.mouse.click(IBP.x, IBP.y);
+  const initialAfter = await mt(page);
+  expect(initialAfter.started).toBe(true);
+  expect(initialAfter.counting).toBe(true);
+  expect(initialAfter.milliseconds).toBeLessThan(300);
+  cases.push({
+    mark: 'Initial Ball Position',
+    afterNonMarking: initialBefore,
+    afterMark: initialAfter,
+  });
+
+  await openEditor(page);
+  const impactBefore = await nonMarking(page);
+  await toFrame(page, 1);
+  const impactAtFrame1 = await mt(page);
+  expect(impactAtFrame1).toEqual({ started: false, counting: false, milliseconds: 0 });
+  await page.locator('#mark-impact-timing').click();
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
+  await page.locator('#mark-this-frame').click();
+  const impactAfter = await mt(page);
+  expect(impactAfter.started).toBe(true);
+  expect(impactAfter.counting).toBe(true);
+  expect(impactAfter.milliseconds).toBeLessThan(300);
+  cases.push({
+    mark: 'Impact Timing',
+    afterNonMarking: impactBefore,
+    afterReturnToFrame1: impactAtFrame1,
+    afterMark: impactAfter,
+  });
+
+  await openEditor(page);
+  const momentBefore = await nonMarking(page);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 121');
+  await page.locator('#mark-landing-moment').click();
+  await page.locator('#mark-this-frame').click();
+  const momentAfter = await mt(page);
+  expect(momentAfter.started).toBe(true);
+  expect(momentAfter.counting).toBe(true);
+  expect(momentAfter.milliseconds).toBeLessThan(300);
+  cases.push({
+    mark: 'Landing Moment',
+    afterNonMarking: momentBefore,
+    afterMark: momentAfter,
+  });
+
+  await openEditor(page);
+  const locationBefore = await nonMarking(page);
+  await page.locator('#mark-landing-location').click();
+  await page.mouse.click(LL.x, LL.y);
+  const locationAfter = await mt(page);
+  expect(locationAfter.started).toBe(true);
+  expect(locationAfter.counting).toBe(true);
+  expect(locationAfter.milliseconds).toBeLessThan(300);
+  cases.push({
+    mark: 'Landing Location',
+    afterNonMarking: locationBefore,
+    afterMark: locationAfter,
+  });
+
+  writeJson('mt2-whichever.json', { cases });
+});
+
+test('T09a-S3-H8 aggregate time keeps counting while visible', async ({ page }) => {
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await page.waitForTimeout(1000);
+  const earlier = await mt(page);
+  expect(earlier.counting).toBe(true);
+  expect(earlier.milliseconds).toBeGreaterThanOrEqual(950);
+  expect(earlier.milliseconds).toBeLessThanOrEqual(1600);
+
+  await markFrame(page, '#mark-impact-timing', 189);
+  await markFrame(page, '#mark-landing-moment', 477);
+  await place(page, '#mark-landing-location', LL.x, LL.y);
+  const later = await mt(page);
+  expect(later.started).toBe(true);
+  expect(later.counting).toBe(true);
+  expect(later.milliseconds).toBeGreaterThanOrEqual(earlier.milliseconds);
+});
+
+test('T09a-T396 a hidden page does not count', async ({ page }) => {
+  const reads = [];
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await page.waitForTimeout(500);
+  await hide(page);
+  const hidden = await mt(page);
+  reads.push({ step: 'place Initial Ball Position, wait 500 ms, hide', markingTime: hidden });
+  expect(hidden.counting).toBe(false);
+
+  await page.waitForTimeout(1500);
+  const stillHidden = await mt(page);
+  reads.push({ step: 'wait 1500 ms while hidden', markingTime: stillHidden });
+  expect(stillHidden.milliseconds - hidden.milliseconds).toBeLessThan(100);
+
+  await show(page);
+  await page.waitForTimeout(500);
+  const visible = await mt(page);
+  reads.push({ step: 'show, then wait 500 ms', markingTime: visible });
+  expect(visible.counting).toBe(true);
+  const shownStretch = visible.milliseconds - stillHidden.milliseconds;
+  expect(shownStretch).toBeGreaterThanOrEqual(450);
+  expect(shownStretch).toBeLessThanOrEqual(1100);
+
+  await hide(page);
+  await hide(page);
+  await page.waitForTimeout(500);
+  await show(page);
+  await show(page);
+  await page.waitForTimeout(300);
+  const doubled = await mt(page);
+  reads.push({ step: 'hide, hide, wait 500 ms, show, show, wait 300 ms', markingTime: doubled });
+  const grown = doubled.milliseconds - visible.milliseconds;
+  expect(grown).toBeGreaterThanOrEqual(300);
+  expect(grown).toBeLessThanOrEqual(900);
+  writeJson('mt4-hidden.json', { reads });
+});
+
+test('T09a-T397 every Clear keeps the start', async ({ page }) => {
+  const reads = [];
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await place(page, '#mark-landing-location', LL.x, LL.y);
+  await markFrame(page, '#mark-impact-timing', 189);
+  await page.waitForTimeout(600);
+  const beforeClear = await mt(page);
+  reads.push({ step: 'place Initial Ball Position, Landing Location and Impact Timing at 189, wait 600 ms', markingTime: beforeClear });
+
+  await page.mouse.click(IBP.x, IBP.y);
+  await clickWord(page, 'Clear');
+  await page.mouse.click(LL.x, LL.y);
+  await clickWord(page, 'Clear');
+  await selectTick(page, 189);
+  await clickWord(page, 'Clear');
+  await expect(page.locator('#status-initial-ball-position')).toHaveText('Not marked yet');
+  await expect(page.locator('#status-landing-location')).toHaveText('Not marked yet');
+  await expect(page.locator('#status-impact-timing')).toHaveText('Not marked yet');
+  const afterClear = await mt(page);
+  reads.push({ step: 'Clear Initial Ball Position, Landing Location and Impact Timing', markingTime: afterClear });
+  expect(afterClear.started).toBe(true);
+  expect(afterClear.counting).toBe(true);
+  expect(afterClear.milliseconds).toBeGreaterThanOrEqual(beforeClear.milliseconds);
+
+  await page.waitForTimeout(500);
+  const stillGrowing = await mt(page);
+  reads.push({ step: 'wait 500 ms after every Clear', markingTime: stillGrowing });
+  expect(stillGrowing.started).toBe(true);
+  expect(stillGrowing.counting).toBe(true);
+  expect(stillGrowing.milliseconds).toBeGreaterThan(afterClear.milliseconds);
+
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  const replaced = await mt(page);
+  reads.push({ step: 'place Initial Ball Position again at (501, 336)', markingTime: replaced });
+  expect(replaced.milliseconds).toBeGreaterThanOrEqual(stillGrowing.milliseconds);
+  writeJson('mt5-clear.json', { reads });
+});
+
+test('T09a-Move does not restart it', async ({ page }) => {
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await page.waitForTimeout(800);
+  const beforeMove = await mt(page);
+
+  await page.mouse.click(IBP.x, IBP.y);
+  await clickWord(page, 'Move');
+  await page.mouse.click(IBP2.x, IBP2.y);
+  const afterPlaceMove = await mt(page);
+  expect(afterPlaceMove.milliseconds).toBeGreaterThanOrEqual(beforeMove.milliseconds);
+  expect(afterPlaceMove.started).toBe(true);
+
+  await markFrame(page, '#mark-landing-moment', 477);
+  const afterMoment = await mt(page);
+  expect(afterMoment.milliseconds).toBeGreaterThanOrEqual(afterPlaceMove.milliseconds);
+  await selectTick(page, 477);
+  await clickWord(page, 'Move');
+  await toFrame(page, 121);
+  await page.locator('#mark-this-frame').click();
+  const afterMomentMove = await mt(page);
+  expect(afterMomentMove.milliseconds).toBeGreaterThanOrEqual(afterMoment.milliseconds);
+  expect(afterMomentMove.started).toBe(true);
+  expect(afterMomentMove.counting).toBe(true);
+});
+
+test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
+  const logs = [];
+  page.on('console', (message) => logs.push(message.text()));
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await markFrame(page, '#mark-impact-timing', 189);
+  await markFrame(page, '#mark-landing-moment', 477);
+  await place(page, '#mark-landing-location', LL.x, LL.y);
+  // The place hint follows the pointer. Leave the picture so that hint is gone before the snapshot.
+  await page.mouse.move(30, 760);
+  const first = await page.locator('#screen-editor').evaluate((node) => ({
+    text: node.innerText,
+    html: node.outerHTML,
+  }));
+
+  await page.waitForTimeout(1200);
+  await hide(page);
+  await show(page);
+  const second = await page.locator('#screen-editor').evaluate((node) => ({
+    text: node.innerText,
+    html: node.outerHTML,
+  }));
+  expect(second.text).toBe(first.text);
+  expect(second.html).toBe(first.html);
+
+  for (const word of ['marking time', 'ms', '0:0', 'sec']) {
+    expect(new RegExp('\\b' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(first.text), word).toBe(false);
+  }
+
+  const markedUp = await page.evaluate(() => {
+    const re = /marking-?time|timer|clock/i;
+    const hits = [];
+    document.querySelectorAll('*').forEach((node) => {
+      const className = typeof node.className === 'string'
+        ? node.className
+        : (node.className && node.className.baseVal) || '';
+      const data = [...node.attributes]
+        .filter((attr) => attr.name.startsWith('data-'))
+        .map((attr) => attr.name + '=' + attr.value)
+        .join(' ');
+      if (re.test(node.id || '') || re.test(className) || re.test(data)) {
+        hits.push(node.id || node.tagName);
+      }
+    });
+    return hits;
+  });
+  expect(markedUp).toEqual([]);
+
+  const sent = await page.evaluate(() => window.FlightModeller.received.map((record) => Object.keys(record).sort()));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toEqual([
+    'Clip', 'Hang Time', 'Impact Timing', 'Initial Ball Position', 'Landing Location', 'Landing Moment',
+  ]);
+  const consoleText = logs.join('\n');
+  expect(consoleText.includes('Marking Time')).toBe(false);
+  expect(consoleText.includes('markingTime')).toBe(false);
+  await assertLaidOut(page);
+  await page.screenshot({ path: 'proof/t09a/mt7-not-shown.png' });
+});
+
+test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
+  const requests = [];
+  page.on('request', (request) => requests.push({ url: request.url(), method: request.method() }));
+  await openEditor(page);
+  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await markFrame(page, '#mark-impact-timing', 189);
+  await markFrame(page, '#mark-landing-moment', 477);
+  await place(page, '#mark-landing-location', LL.x, LL.y);
+  await page.waitForTimeout(400);
+  await hide(page);
+  await show(page);
+
+  expect(requests.every((item) => item.url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
+  expect(requests.some((item) => item.method === 'POST' || item.method === 'PUT')).toBe(false);
+  const storage = await page.evaluate(async () => ({
+    local: Object.keys(localStorage),
+    session: Object.keys(sessionStorage),
+    cookie: document.cookie,
+    databases: await indexedDB.databases(),
+  }));
+  expect(storage.local).toEqual([]);
+  expect(storage.session).toEqual([]);
+  expect(storage.cookie).toBe('');
+  expect(storage.databases).toEqual([]);
+
+  await page.reload();
+  await expect(page.locator('#screen-a')).toBeVisible();
+  await expect(page.locator('#screen-editor')).toHaveCount(0);
+  await expect(page.locator('css=svg text')).toHaveText([
+    'TrAIcer',
+    'Load up your shot clip(s) to start traicing',
+    "It's most optimal to just load videos of your trimmed shot(s)",
+    'UPLOAD',
+  ]);
+
+  await page.getByRole('button', { name: 'UPLOAD' }).click();
+  await expect(page.locator('#screen-editor')).toBeVisible();
+  expect(await mt(page)).toEqual({ started: false, counting: false, milliseconds: 0 });
+});
+
+test('T09a-R9 the T-01 still: Marking Time still starts', async ({ page }) => {
+  const file = path.join('media', 'clip.mp4');
+  const held = path.join('media', 'clip.mp4.t09a');
+  fs.renameSync(file, held);
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'UPLOAD' }).click();
+    await expect(page.locator('#screen-editor')).toBeVisible();
+    await expect(page.locator('#clip-still')).toBeVisible();
+    await expect(page.locator('#clip-video')).toHaveCount(0);
+    expect(await mt(page)).toEqual({ started: false, counting: false, milliseconds: 0 });
+    await page.locator('#mark-initial-ball-position').click();
+    await page.mouse.click(IBP.x, IBP.y);
+    const started = await mt(page);
+    expect(started.started).toBe(true);
+    expect(started.counting).toBe(true);
+  } finally {
+    if (fs.existsSync(held)) fs.renameSync(held, file);
+  }
+});
