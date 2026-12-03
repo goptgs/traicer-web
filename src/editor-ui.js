@@ -1199,8 +1199,10 @@
       return;
     }
     pending.then(function (blob) {
-      var downloadName = window.ExportRules.filename(clipName, 1);
-      lastExport = { key: key, n: 1, filename: downloadName, blob: blob };
+      // The next iteration. Copies of it keep this N (the path above).
+      var n = window.ExportRules.versionFor(lastExport, true);
+      var downloadName = window.ExportRules.filename(clipName, n);
+      lastExport = { key: key, n: n, filename: downloadName, blob: blob };
       cashier.collect();
       paintBalance();
       paintHelper();

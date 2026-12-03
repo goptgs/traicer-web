@@ -13,6 +13,12 @@
  * collected. No Traicer cannot be Exported. A Traicer unchanged since
  * the last Export can, and it collects nothing, at any balance including
  * 0. Any other Traicer collects one Token, and at 0 it cannot be Exported.
+ * Unchanged is only the last Export. Marks that match an earlier Export
+ * and not the last one are another iteration.
+ *
+ * versionFor is the N in the filename. A paid Export (collects) uses one
+ * more than the last Export, or 1 when this page has not Exported. A copy
+ * keeps the last N.
  *
  * Usable from Node (require) and from a browser script tag
  * (global ExportRules).
@@ -68,6 +74,13 @@
     return stemOf(clipName) + " TrAIcer v" + n + ".mp4";
   }
 
+  // Paid Export: n = lastExport ? lastExport.n + 1 : 1.
+  // A copy keeps the last N.
+  function versionFor(lastExport, collects) {
+    if (collects) return lastExport ? lastExport.n + 1 : 1;
+    return lastExport ? lastExport.n : 1;
+  }
+
   function helper(state) {
     var traicer = state && state.traicer;
     var lastExport = state && state.lastExport;
@@ -112,6 +125,7 @@
     NO_TOKEN: NO_TOKEN,
     traicerKey: traicerKey,
     filename: filename,
+    versionFor: versionFor,
     helper: helper,
     balanceText: balanceText,
     availability: availability,

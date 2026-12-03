@@ -82,10 +82,20 @@ async function placeMarks(page, marks) {
   await markFrame(page, 1090, 289, marks.lm, marks.frameCount);
 }
 
+// Move, then a click. The editor places a spot that way.
+async function movePlace(page, from, to) {
+  await page.mouse.click(from[0], from[1]);
+  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
+  if (!move) throw new Error("Move is not on screen.");
+  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+  await page.mouse.click(to[0], to[1]);
+}
+
 module.exports = {
   startServer,
   openWithClip,
   appPoint,
   placeMarks,
+  movePlace,
   frameToX,
 };
