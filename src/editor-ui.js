@@ -23,6 +23,7 @@
 
   var state = null;
   var seekChain = null;
+  var markingTimeStopsAtFirstRender = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -1026,6 +1027,15 @@
       style: window.TraiceStyle.DEFAULT
     };
     window.MarkingClip = state.clip;
+    // Once per page. The listener reads the current Clip. A later Render,
+    // including a re-traice, does not change Marking Time.
+    if (!markingTimeStopsAtFirstRender) {
+      markingTimeStopsAtFirstRender = true;
+      window.Renderer.onFirstRender(function () {
+        if (!state || !state.markingTime) return;
+        window.MarkingTime.noteFirstRender(state.markingTime, performance.now());
+      });
+    }
     buildCrosshair();
     state.video = attachVideo();
     var picture = state.metadata && state.metadata.pictureSize;
