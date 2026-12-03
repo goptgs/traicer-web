@@ -296,3 +296,15 @@ Unchanged means the same hand-off items and the same Clip and Style as the last 
 Moving Landing Location after that makes a new Traicer. At 0 Tokens, Export is dimmed again, the helper reads "Export uses 1 Token.", and choosing Export shows "You have no Token, so this Traicer cannot be Exported." and downloads nothing. Taking the copy while the Clip is playing does the same thing. Play and pause do not change the helper.
 
 `node --test test/*.test.js`: 69 passed, 0 failed. `npx playwright test`: 99 passed, 0 failed. Screen A on first load is unchanged. The new checks are `tests/export-copy.spec.js`, and `test/export-rules.test.js` now covers a free copy at 0, 1 and 10. Proof from the synthetic Clip is in `proof/t12/`. No video file is committed.
+
+### T-13 — Another iteration collects another Token
+
+After a Traicer has been Exported, a change to any hand-off item, the Clip, or the Style is another iteration. Unchanged means the same hand-off items and the same Clip and Style as the last Export only. Marks that match an earlier Export, and not that last one, are another iteration too. N goes up, and 1 Token is collected.
+
+Choosing Export on that new Traicer records it. The filename is the Clip name, then " TrAIcer vN.mp4", and N is one more than the last Export, or 1 when this page has not Exported. The Cashier collects 1 Token when the recording is in hand, and the balance shows the new number straight away. `lastExport` is replaced with that Traicer. A later copy is a copy of that vN: the same bytes, the same filename, and no Token.
+
+A re-traice in the app after the change shows the waiting chip, then the new Traice. That collects no Token and downloads nothing. The helper reads "Export uses 1 Token." until the new Traicer is Exported. It reads the same while the Clip is playing and while it is paused. After that Export the helper is back on the copy line.
+
+`tools/e2e-amelia.js` is the one command for Jim's Amelia Clip. It hands the Clip in through the browser's own chooser, places the four marks with the mouse, and saves the waiting still, a still during playback past mid Hang Time, and the last frame. Run 1 starts at 10 Tokens, Exports v1, takes a free copy, moves Landing Location, and Exports v2. Run 2 is a new page at 1 Token. It Exports v1, takes a free copy at 0, moves Landing Location, and choosing Export shows "You have no Token, so this Traicer cannot be Exported." The Clip file is only read. Its sha256 is the same before and after.
+
+`node --test test/*.test.js`: 70 passed, 0 failed. `node --test test/`: exits 0. On this Node that command runs the directory through `test/index.js`, which runs the same 70. `npx playwright test`: 103 tests. 101 passed in the full run. `T07-no pick` failed only because this clone did not yet have `cursor/t-06b-flight-fit-f475`, and the next test in that file did not run. After that ref was fetched, those 2 passed. Screen A on first load is unchanged. The new checks are `tests/export-iteration.spec.js`, and `test/export-rules.test.js` now covers N. Proof from the synthetic Clip is in `proof/t13/`. No video file is committed.

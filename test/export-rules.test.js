@@ -113,6 +113,49 @@ test("availability for every traicer, balance and last Export", () => {
   assert.equal(seen.length, 18);
 });
 
+test("n increments only on a paid Export, a copy keeps n, and the v1 marks after v2 collect n 3", () => {
+  const v1 = sample();
+  const key1 = ExportRules.traicerKey(v1);
+  let decision = ExportRules.availability({ traicer: v1, balance: 10, lastExport: null });
+  assert.equal(decision.collects, true);
+  assert.equal(ExportRules.versionFor(null, decision.collects), 1);
+  let last = {
+    key: key1,
+    n: ExportRules.versionFor(null, true),
+    filename: ExportRules.filename(v1.clip.name, 1),
+  };
+
+  decision = ExportRules.availability({ traicer: v1, balance: 9, lastExport: last });
+  assert.equal(decision.available, true);
+  assert.equal(decision.collects, false);
+  assert.equal(ExportRules.versionFor(last, decision.collects), 1);
+  assert.equal(ExportRules.helper({ traicer: v1, lastExport: last }), ExportRules.UNCHANGED);
+
+  const moved = sample();
+  moved.handOff["Landing Location"] = { x: 0.8, y: 0.42 };
+  const key2 = ExportRules.traicerKey(moved);
+  assert.notEqual(key2, key1);
+  decision = ExportRules.availability({ traicer: moved, balance: 9, lastExport: last });
+  assert.equal(decision.collects, true);
+  assert.equal(ExportRules.versionFor(last, decision.collects), 2);
+  assert.equal(ExportRules.helper({ traicer: moved, lastExport: last }), ExportRules.USES_TOKEN);
+  last = {
+    key: key2,
+    n: 2,
+    filename: ExportRules.filename(moved.clip.name, 2),
+  };
+  decision = ExportRules.availability({ traicer: moved, balance: 8, lastExport: last });
+  assert.equal(decision.collects, false);
+  assert.equal(ExportRules.versionFor(last, decision.collects), 2);
+
+  decision = ExportRules.availability({ traicer: v1, balance: 8, lastExport: last });
+  assert.equal(decision.collects, true);
+  assert.equal(decision.available, true);
+  assert.equal(ExportRules.versionFor(last, decision.collects), 3);
+  assert.equal(ExportRules.helper({ traicer: v1, lastExport: last }), ExportRules.USES_TOKEN);
+  assert.equal(ExportRules.filename(v1.clip.name, 3), "Shot TrAIcer v3.mp4");
+});
+
 test("a free copy is available at 0, 1 and 10 when the key is equal", () => {
   const traicer = sample();
   const lastExport = {

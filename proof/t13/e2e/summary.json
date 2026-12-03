@@ -1,0 +1,197 @@
+{
+  "checks": {
+    "clipUnchanged": true,
+    "run1Waiting": true,
+    "run1PlayingPastMid": true,
+    "run1LastFrame": true,
+    "run1V1Balance": true,
+    "run1V1Filename": true,
+    "run1CopyName": true,
+    "run1CopySha": true,
+    "run1CopyBalance": true,
+    "run1CopyFast": true,
+    "run1RetraiceSeen": true,
+    "run1RetraiceBalance": true,
+    "run1V2Balance": true,
+    "run1V2Filename": true,
+    "run2V1Balance": true,
+    "run2V1Filename": true,
+    "run2CopyName": true,
+    "run2CopySha": true,
+    "run2CopyBalance": true,
+    "run2CopyFast": true,
+    "run2ExportAvailable": true,
+    "run2Open8": true,
+    "run2NoDownload": true,
+    "downloadsSaved": true,
+    "probeCodec": true,
+    "probeAspect": true,
+    "probeDuration": true,
+    "probeAudio": true,
+    "frameExtracted": true,
+    "noPageError": true
+  },
+  "values": {
+    "clip": "2026.09.26 Test Hole 1 Shot 1 CLIP.mp4",
+    "it": 31,
+    "lm": 211,
+    "ibp": [
+      440,
+      400
+    ],
+    "ll": [
+      612.8,
+      265
+    ],
+    "moveLl": [
+      6,
+      0
+    ],
+    "headed": false,
+    "sha256Before": "2b77ae0f5ce63c6033e32f3687e66e3d5f3e5a6b7079ef9f0da91093611cfb4d",
+    "clipProbe": {
+      "width": 1280,
+      "height": 720,
+      "duration": 4,
+      "codec": "h264"
+    },
+    "frameCount": 240,
+    "frameRate": {
+      "numerator": 60,
+      "denominator": 1
+    },
+    "playing": {
+      "frame": 122,
+      "paused": false,
+      "pastMid": true,
+      "state": "ready"
+    },
+    "run1V1": {
+      "before": "10 Tokens",
+      "after": "9 Tokens",
+      "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+      "sha256": "ebe6f2a86687fcab8b7a3375e680ac91c489ac4d880269d9fd18e76abbb33f3e"
+    },
+    "run1Copy": {
+      "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+      "sha256": "ebe6f2a86687fcab8b7a3375e680ac91c489ac4d880269d9fd18e76abbb33f3e",
+      "balance": "9 Tokens",
+      "helper": "Exported. Another copy of this Traicer, unchanged, does not use a Token.",
+      "elapsed": 17
+    },
+    "retraice": {
+      "waitingBalance": "9 Tokens",
+      "readyBalance": "9 Tokens"
+    },
+    "run1V2": {
+      "before": "9 Tokens",
+      "after": "8 Tokens",
+      "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v2.mp4",
+      "sha256": "3851bb3ff9a9c6509a154cd796846106b03054ea6ec34133329a7413cf371d02"
+    },
+    "run2V1": {
+      "before": "1 Token",
+      "after": "0 Tokens",
+      "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+      "sha256": "db169586b277552dba5db39c82226f5528b3b2ca6aeaf229bab37ca2ddddcb86"
+    },
+    "run2Copy": {
+      "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+      "sha256": "db169586b277552dba5db39c82226f5528b3b2ca6aeaf229bab37ca2ddddcb86",
+      "balance": "0 Tokens",
+      "elapsed": 18,
+      "export": {
+        "disabled": "false",
+        "fill": "#2EE8FF"
+      }
+    },
+    "open8": {
+      "line": "You have no Token, so this Traicer cannot be Exported.",
+      "downloads": [
+        "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+        "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4"
+      ]
+    },
+    "probes": [
+      {
+        "label": "run1-v1",
+        "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+        "sha256": "ebe6f2a86687fcab8b7a3375e680ac91c489ac4d880269d9fd18e76abbb33f3e",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration": 4.1528,
+        "audio": "opus",
+        "codecOk": true,
+        "aspectOk": true,
+        "durationOk": true,
+        "audioOk": true
+      },
+      {
+        "label": "run1-copy",
+        "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+        "sha256": "ebe6f2a86687fcab8b7a3375e680ac91c489ac4d880269d9fd18e76abbb33f3e",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration": 4.1528,
+        "audio": "opus",
+        "codecOk": true,
+        "aspectOk": true,
+        "durationOk": true,
+        "audioOk": true
+      },
+      {
+        "label": "run1-v2",
+        "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v2.mp4",
+        "sha256": "3851bb3ff9a9c6509a154cd796846106b03054ea6ec34133329a7413cf371d02",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration": 4.134867,
+        "audio": "opus",
+        "codecOk": true,
+        "aspectOk": true,
+        "durationOk": true,
+        "audioOk": true
+      },
+      {
+        "label": "run2-v1",
+        "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+        "sha256": "db169586b277552dba5db39c82226f5528b3b2ca6aeaf229bab37ca2ddddcb86",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration": 4.144967,
+        "audio": "opus",
+        "codecOk": true,
+        "aspectOk": true,
+        "durationOk": true,
+        "audioOk": true
+      },
+      {
+        "label": "run2-copy",
+        "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+        "sha256": "db169586b277552dba5db39c82226f5528b3b2ca6aeaf229bab37ca2ddddcb86",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration": 4.144967,
+        "audio": "opus",
+        "codecOk": true,
+        "aspectOk": true,
+        "durationOk": true,
+        "audioOk": true
+      }
+    ],
+    "frame": {
+      "requestedFrame": 241,
+      "seconds": 4,
+      "secondsUsed": 4,
+      "file": "5-traicer-frame.png",
+      "v1Duration": 4.1528
+    },
+    "sha256After": "2b77ae0f5ce63c6033e32f3687e66e3d5f3e5a6b7079ef9f0da91093611cfb4d",
+    "pageErrors": []
+  }
+}
