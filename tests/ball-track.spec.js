@@ -78,7 +78,7 @@ test("the Flight Modeller tracks the ball from the seed and does not move a mark
   }));
   expect(after.marks).toEqual(before.marks);
   expect(after.received).toBe(1);
-  expect(settled.status).toBe("tracked");
+  expect(settled.status).toBe("fitted");
   expect(settled.track.stopReason).toBe("not-visible");
   expect(Math.abs(settled.track.lastFrame - 121)).toBeLessThanOrEqual(1);
   const covered = new Set();
@@ -111,7 +111,7 @@ test("moving Initial Ball Position while tracking settles on the new seed", asyn
   await page.mouse.click(200, 148);
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   expect(settled.generation).toBe(2);
-  expect(settled.status).toBe("tracked");
+  expect(settled.status).toBe("fitted");
   expect(settled.track.seed.x).toBeCloseTo(80, 0);
   expect(settled.track.seed.y).toBeCloseTo(100, 0);
   expect(settled.track.points).toEqual([]);

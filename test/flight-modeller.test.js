@@ -77,7 +77,7 @@ test("a hand-off is kept and the track is in picture fractions", async () => {
   assert.equal(FlightModeller.received.length, before + 1);
   assert.equal(FlightModeller.current.status, "tracking");
   const settled = await FlightModeller.whenSettled();
-  assert.equal(settled.status, "tracked");
+  assert.equal(settled.status, "fitted");
   assert.equal(settled.generation, FlightModeller.current.generation);
   assert.equal(settled.track.pictureSize.width, 100);
   assert.equal(settled.track.pictureSize.height, 40);
@@ -111,7 +111,7 @@ test("a newer hand-off abandons the older run", async () => {
   release();
   const settled = await FlightModeller.whenSettled();
   assert.equal(settled.generation, generation + 1);
-  assert.equal(settled.status, "tracked");
+  assert.equal(settled.status, "fitted");
   assert.ok(Math.abs(settled.track.seed.x - 50) < 0.001);
   assert.equal(opened[0].closed(), true);
   assert.equal(opened[1].closed(), true);
