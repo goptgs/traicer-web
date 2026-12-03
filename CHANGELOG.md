@@ -216,3 +216,15 @@ If the ball is never visible after the seed, the track is empty. One missed fram
 Not built: the Flight Fit to the Landing Location, the Traice, the Renderer, or the Exporter.
 
 `node --test test/*.test.js`: 48 passed, 0 failed. `npx playwright test`: 67 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/ball-tracker.test.js`, `test/flight-modeller.test.js`, and `tests/ball-track.spec.js`. Proof is in `proof/t06a/`. No video file is committed.
+
+### T-06b — The Flight Modeller best-fits the Flight Fit
+
+When the ball track has settled, the Flight Modeller best-fits one Flight Fit for that Clip and records it with the Clip. The Flight Fit is one point on the picture per frame, from the Impact Timing frame through the Landing Moment frame. The first point is the Initial Ball Position. The last point is the Landing Location, on the Landing Moment frame. Between those, the curve rises and then falls as one smooth arc, with a single highest point. A longer Hang Time between the same two spots lifts that arc. Where the ball cannot be seen, the same curve carries the flight through to the Landing Location. There is no Customer shape input. The Customer sees nothing new. The four marks stay as the Customer marked them. Landing Location stays a Customer mark. The Clip is not modified.
+
+The Flight Fit replaces any earlier Flight Fit for that Clip. It is given to the Renderer through `onFlightFit`. A run that a newer hand-off has already replaced does not emit. Nothing new is written to the console.
+
+If the ball is not seen after Impact Timing, the Flight Fit is made from the hand-off alone: Initial Ball Position, Landing Location, Impact Timing, Landing Moment, and Hang Time.
+
+Not built: the Traice on the picture, the Renderer, or the Exporter.
+
+`node --test test/*.test.js`: 52 passed, 0 failed. `npx playwright test`: 70 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/flight-fit.test.js` and `tests/flight-fit.spec.js`. Proof is in `proof/t06b/`. No video file is committed.

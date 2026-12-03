@@ -2,10 +2,19 @@
  * Flight Modeller.
  *
  * receive keeps every complete hand-off, in memory, for this page.
- * It also asks the ball track to follow the ball from the Customer's
- * Initial Ball Position and Impact Timing. The track is the Flight
- * Modeller's own working data. It is not a mark, it is not shown, and
- * it does not change the Clip.
+ * It asks the ball track to follow the ball from the Customer's
+ * Initial Ball Position and Impact Timing, then best-fits a Flight Fit
+ * from that track to the Landing Location. The Flight Fit is recorded
+ * with this Clip and given to the Renderer through onFlightFit. A newer
+ * hand-off replaces the earlier Flight Fit. A stale run does not emit.
+ *
+ * The track and the Flight Fit are the Flight Modeller's own working
+ * data. They are not marks, they are not shown, and they do not change
+ * the Clip or the hand-off.
+ *
+ * window.__forceEmptyTrack is read once, when this script loads. A test
+ * may set it before load to skip the track and fit from the hand-off
+ * alone. It has no effect in normal use.
  *
  * Usable from Node (require) and from a browser script tag
  * (global FlightModeller). Node tests pass a reader through configure.
@@ -25,11 +34,15 @@
   var listeners = [];
   var waiters = [];
   var openReader = defaultOpen;
+  var fitListeners = [];
+  var forceEmptyTrack = false;
+  if (root && root.__forceEmptyTrack) forceEmptyTrack = true;
   var current = deepFreeze({
     generation: 0,
     record: null,
     status: "idle",
     track: null,
+    flightFit: null,
   });
 
   function deepFreeze(value) {
@@ -115,10 +128,77 @@
       record: record,
       status: "failed",
       track: null,
+      flightFit: null,
     });
   }
 
+  function flightFitModel() {
+    if (root && root.FlightFitModel) return root.FlightFitModel;
+    if (typeof require === "function") return require("./flight-fit");
+    throw new Error("FlightFitModel is not available.");
+  }
+
+  function emptyFractions(record) {
+    var picture = record.Clip.pictureSize;
+    var spot = record["Initial Ball Position"];
+    var itFrame = record["Impact Timing"].frame;
+    return {
+      startFrame: itFrame,
+      seed: { x: spot.x * picture.width, y: spot.y * picture.height },
+      pictureSize: { width: picture.width, height: picture.height },
+      points: [],
+      lastFrame: itFrame,
+      stopReason: "not-visible",
+    };
+  }
+
+  function emitFlightFit(flightFit, gen) {
+    var fns = fitListeners.slice();
+    var index;
+    for (index = 0; index < fns.length; index += 1) {
+      if (gen !== generation) return;
+      try {
+        fns[index](flightFit, gen);
+      } catch (err) {
+        /* a listener must not stop the hand-off */
+      }
+    }
+  }
+
+  function settleFit(record, gen, fractions) {
+    if (gen !== generation) return;
+    var flightFit;
+    try {
+      var picture = record.Clip.pictureSize;
+      flightFit = flightFitModel().fit({
+        ibp: record["Initial Ball Position"],
+        ll: record["Landing Location"],
+        itFrame: record["Impact Timing"].frame,
+        lmFrame: record["Landing Moment"].frame,
+        frameRate: record.Clip.frameRate,
+        pictureSize: { width: picture.width, height: picture.height },
+        track: fractions,
+      });
+    } catch (err) {
+      fail(record, gen);
+      return;
+    }
+    if (gen !== generation) return;
+    publish({
+      generation: gen,
+      record: record,
+      status: "fitted",
+      track: fractions,
+      flightFit: flightFit,
+    });
+    emitFlightFit(flightFit, gen);
+  }
+
   function model(record, gen) {
+    if (forceEmptyTrack) {
+      settleFit(record, gen, emptyFractions(record));
+      return;
+    }
     var reader = null;
     var opened;
     try {
@@ -162,12 +242,7 @@
       }
       closeReader(reader);
       reader = null;
-      publish({
-        generation: gen,
-        record: record,
-        status: "tracked",
-        track: toFractions(track, record.Clip.pictureSize),
-      });
+      settleFit(record, gen, toFractions(track, record.Clip.pictureSize));
     }).catch(function (err) {
       closeReader(reader);
       reader = null;
@@ -187,6 +262,7 @@
       record: frozen,
       status: "tracking",
       track: null,
+      flightFit: null,
     });
     model(frozen, gen);
     return frozen;
@@ -197,6 +273,14 @@
     return function unsubscribe() {
       var index = listeners.indexOf(fn);
       if (index >= 0) listeners.splice(index, 1);
+    };
+  }
+
+  function onFlightFit(fn) {
+    fitListeners.push(fn);
+    return function unsubscribe() {
+      var index = fitListeners.indexOf(fn);
+      if (index >= 0) fitListeners.splice(index, 1);
     };
   }
 
@@ -222,6 +306,7 @@
       return current;
     },
     onChange: onChange,
+    onFlightFit: onFlightFit,
     whenSettled: whenSettled,
     configure: configure,
   };
