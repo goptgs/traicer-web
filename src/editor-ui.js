@@ -517,6 +517,7 @@
     paintSelection(placed.concat(ticks));
     if (!state.pointer) paintHint(null);
     else paintHint(state.pointer);
+    if (window.Renderer) window.Renderer.frameShown(state.frame);
   }
 
   function placeMark(name, x, y) {
@@ -580,10 +581,13 @@
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) {
       if (marksBlockHandOff()) state.lastSent = null;
+      if (window.Renderer) window.Renderer.handOffChanged(null);
       return;
     }
-    if (state.lastSent && window.MarkingHandOff.sameRecord(state.lastSent, record)) return;
-    state.lastSent = window.FlightModeller.receive(record);
+    if (!(state.lastSent && window.MarkingHandOff.sameRecord(state.lastSent, record))) {
+      state.lastSent = window.FlightModeller.receive(record);
+    }
+    if (window.Renderer) window.Renderer.handOffChanged(record);
   }
 
   function onRow(name) {
@@ -1024,6 +1028,18 @@
     window.MarkingClip = state.clip;
     buildCrosshair();
     state.video = attachVideo();
+    var picture = state.metadata && state.metadata.pictureSize;
+    window.Renderer.attach({
+      overlay: $("editor-overlay"),
+      clip: {
+        src: state.src,
+        name: clipSource.name,
+        frameRate: { numerator: rate.numerator, denominator: rate.denominator },
+        frameCount: clipSource.frameCount,
+        pictureSize: { width: picture.width, height: picture.height }
+      },
+      style: state.style
+    });
     if (state.video && state.video.readyState >= 1) afterMarksChange();
     bind();
     showFrame(1);

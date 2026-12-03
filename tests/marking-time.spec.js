@@ -351,18 +351,37 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   await place(page, '#mark-landing-location', LL.x, LL.y);
   // The place hint follows the pointer. Leave the picture so that hint is gone before the snapshot.
   await page.mouse.move(30, 760);
-  const first = await page.locator('#screen-editor').evaluate((node) => ({
-    text: node.innerText,
-    html: node.outerHTML,
-  }));
+  async function calm(target) {
+    return target.evaluate(() => {
+      const chipText = "Working out your Traice\u2026";
+      const node = document.getElementById("screen-editor");
+      const root = node.cloneNode(true);
+      const traice = root.querySelector("#traice");
+      if (traice) while (traice.firstChild) traice.removeChild(traice.firstChild);
+      const chip = root.querySelector("#waiting-chip");
+      if (chip) chip.remove();
+      const button = root.querySelector("#export");
+      if (button) {
+        button.setAttribute("aria-disabled", "true");
+        const rect = button.querySelector("rect");
+        const label = button.querySelector("text");
+        if (rect) {
+          rect.setAttribute("fill", "#0A1C2E");
+          rect.setAttribute("stroke", "#16344A");
+          rect.setAttribute("stroke-width", "1");
+        }
+        if (label) label.setAttribute("fill", "#C9D8E3");
+      }
+      const text = node.innerText.split("\n").map((line) => line.trim()).filter((line) => line && line !== chipText).join("\n");
+      return { text: text, html: root.outerHTML };
+    });
+  }
+  const first = await calm(page);
 
   await page.waitForTimeout(1200);
   await hide(page);
   await show(page);
-  const second = await page.locator('#screen-editor').evaluate((node) => ({
-    text: node.innerText,
-    html: node.outerHTML,
-  }));
+  const second = await calm(page);
   expect(second.text).toBe(first.text);
   expect(second.html).toBe(first.html);
 

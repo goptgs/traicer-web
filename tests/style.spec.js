@@ -234,7 +234,10 @@ test("T07-no pick", async ({ page }) => {
   const added = diff.split("\n").filter((line) => line.startsWith("+") && !line.startsWith("+++"));
   const removed = diff.split("\n").filter((line) => line.startsWith("-") && !line.startsWith("---"));
   expect(removed).toEqual([]);
-  expect(added).toEqual(['+    loadLocalScript("src/style.js");']);
+  expect(added).toEqual([
+    '+    loadLocalScript("src/style.js");',
+    '+    loadLocalScript("src/renderer.js");',
+  ]);
   expect(diff.includes("editor-template")).toBe(false);
   expect(diff.includes("id=\"screen-a\"")).toBe(false);
 

@@ -238,3 +238,15 @@ The default Style is one solid line in the brand accent colour. It is drawn as t
 Not built: a Style control, a second Style, the Traice drawn on the editor picture, the Renderer, or the Exporter.
 
 `node --test test/*.test.js`: 55 passed, 0 failed. `npx playwright test`: 75 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/style.test.js` and `tests/style.spec.js`. Proof is in `proof/t07/`. No video file is committed.
+
+### T-08 — The Renderer shows the Traicer
+
+When the four marks are on the Clip, the Renderer draws the Traice on that Clip from the Flight Fit, in the Clip's default Style, and shows it while the Clip plays. The Traice is the line. The Traicer is the Clip with that line on it. The Clip file is not modified.
+
+The line is drawn only from Impact Timing onward, and only up to the frame on screen. Before Impact Timing the picture has no line. After Landing Moment the complete Traice stays through the last frame. Nothing new is written on the picture for that later part of the Clip. The Clip keeps its own sound. The editor still mutes it while the Customer is marking.
+
+While the Flight Modeller is working, the editor leaves the Clip and the marks as they are and shows a chip that reads "Working out your Traice…". Export is dimmed. The marks can still be moved. A change starts again: the chip, then the new Traice. That second drawing is free. Watching the Traicer is free. Nothing is downloaded, and nothing is stored.
+
+The top bar shows "10 Tokens" and an Export control. Export lights up only once a Traice is ready. A click does nothing on this ticket. The balance does not go down. If a mark is missing, or Landing Moment is before Impact Timing, there is no Traice and Export is dimmed again.
+
+`node --test test/*.test.js`: 57 passed, 0 failed. `npx playwright test`: 82 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/renderer.test.js` and `tests/traice-preview.spec.js`. Proof from the synthetic Clip is in `proof/t08/`. No video file is committed.

@@ -463,7 +463,7 @@ test('M14 C1 nothing kept and no collection', async ({ page }) => {
     local: Object.keys(localStorage),
     session: Object.keys(sessionStorage),
     cookie: document.cookie,
-    text: document.body.innerText.replace(/TrAIcer/g, ''),
+    text: document.body.innerText.replace(/TrAIcer/g, '').replace(/\bExport\b/g, ''),
   }));
   expect(storage.local).toEqual([]);
   expect(storage.session).toEqual([]);
