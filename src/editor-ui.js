@@ -1017,7 +1017,9 @@
         visible: document.visibilityState === "visible",
         inFront: true
       }),
-      clip: window.MarkingAssistant.createClip({ frameRate: rate })
+      clip: window.MarkingAssistant.createClip({ frameRate: rate }),
+      // The one default Style, recorded with this Clip. There is no pick.
+      style: window.TraiceStyle.DEFAULT
     };
     window.MarkingClip = state.clip;
     buildCrosshair();
@@ -1043,5 +1045,11 @@
   window.__clipMetadata = function () {
     if (!state || !state.metadata) return null;
     return state.metadata;
+  };
+  // Read-only view of the Style recorded with this Clip. Null before a Clip.
+  // A test may read it. Nothing on screen changes it.
+  window.__clipStyle = function () {
+    if (!state || !state.style) return null;
+    return state.style;
   };
 }());
