@@ -250,3 +250,13 @@ While the Flight Modeller is working, the editor leaves the Clip and the marks a
 The top bar shows "10 Tokens" and an Export control. Export lights up only once a Traice is ready. A click does nothing on this ticket. The balance does not go down. If a mark is missing, or Landing Moment is before Impact Timing, there is no Traice and Export is dimmed again.
 
 `node --test test/*.test.js`: 57 passed, 0 failed. `npx playwright test`: 82 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/renderer.test.js` and `tests/traice-preview.spec.js`. Proof from the synthetic Clip is in `proof/t08/`. No video file is committed.
+
+### T-09b — Marking Time stops at the first Render
+
+Marking Time for a Clip ends at that Clip's first Render. The first Render is the moment the Renderer first shows a Traicer of that Clip, which is the first time the Renderer is ready. The open stretch is settled then, and the count stops. Later Renders, including a re-traice after Landing Location moves, do not change it. Hiding and showing the page after that end does not change it either. Time while the page was hidden, before that first Render, is still left out. A Render before any mark does nothing. It cannot happen here, because a Render needs the four marks.
+
+The count is still only the time from the first mark, while the page is visible and the Clip is in front. It is recorded with the Clip for this session only. It is not shown to the Customer. Nothing is sent, nothing is written to the console, and no Token is collected. Upload is still not included. There is still no target.
+
+The read is still started, counting, and milliseconds. After the end, counting is false and milliseconds stays at the settled value.
+
+`node --test test/*.test.js`: 60 passed, 0 failed. `npx playwright test`: 85 passed, 0 failed. Screen A on first load is unchanged. The new checks extend `test/marking-time.test.js` and `tests/marking-time.spec.js`. Proof from the synthetic Clip is in `proof/t09b/`. No video file is committed.

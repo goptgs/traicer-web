@@ -1,8 +1,10 @@
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openWithClip, uploadChooser, isLocalRequest } = require('./helpers/clip');
 const { ensureC1382 } = require('../test/make-clips');
+const drive = require('../tools/lib/drive');
 
 const FRAME_COUNT = 1382;
 const IBP = { x: 501, y: 336 };
@@ -472,4 +474,244 @@ test('MT9 cancel the chooser: screen A stays, no editor, nothing sent, Marking T
   await expect(page.locator('#screen-editor')).toHaveCount(0);
   expect(requests.includes('POST') || requests.includes('PUT')).toBe(false);
   expect(await page.evaluate(() => window.__markingTime)).toBeUndefined();
+});
+
+const ARC = 'test-clips/ball-arc.mp4';
+const ARC_PICTURE = { width: 1280, height: 720 };
+const ARC_IBP = drive.appPoint(480, 520, ARC_PICTURE);
+const ARC_LL = drive.appPoint(768, 295, ARC_PICTURE);
+const ARC_IT = 31;
+const ARC_LM = 211;
+const ARC_FRAMES = 240;
+const CHIP_TEXT = 'Working out your Traice\u2026';
+const t09bProof = {};
+
+function buildArc() {
+  fs.mkdirSync('test-clips', { recursive: true });
+  // Same synthetic Clip as T-06a. ffmpeg 6.1.1 counts overlay n one ahead
+  // of the output frame. (n-31) puts the ball on the stated centre.
+  execFileSync('ffmpeg', [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=0x2f5d2a:s=1280x720:r=60,format=yuv420p,noise=alls=10:allf=t,drawbox=x=420:y=420:w=40:h=70:color=white@1:t=fill',
+    '-f', 'lavfi', '-i', 'color=c=white:s=10x10:r=60,format=yuva420p,geq=lum=235:cb=128:cr=128:a=\'if(lte(hypot(X-4.5\\,Y-4.5)\\,4.6)\\,255\\,0)\'',
+    '-f', 'lavfi', '-i', 'color=c=0x202020:s=60x14:r=60,format=yuva420p',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+    '-filter_complex', '[0][2]overlay=x=\'300+(n-18)*14\':y=512:enable=\'between(n,18,40)\':eval=frame[a];[a][1]overlay=eval=frame:enable=\'lt(n,121)\':x=\'480+120*max(0,(n-31)/60)-8*pow(max(0,(n-31)/60),2)-5\':y=\'520-300*max(0,(n-31)/60)+75*pow(max(0,(n-31)/60),2)-5\'[v]',
+    '-map', '[v]', '-map', '3:a',
+    '-frames:v', '240', '-t', '4',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '30',
+    '-c:a', 'aac', '-shortest', '-movflags', '+faststart',
+    ARC,
+  ], { stdio: 'inherit' });
+}
+
+function writeT09bProof() {
+  fs.mkdirSync('proof/t09b', { recursive: true });
+  fs.writeFileSync(path.join('proof/t09b', 'marking-time.json'), JSON.stringify(t09bProof, null, 2) + '\n');
+}
+
+function expectReading(reading) {
+  expect(Object.keys(reading).sort()).toEqual(['counting', 'milliseconds', 'started']);
+}
+
+async function armModelDelay(page) {
+  await page.addInitScript(() => {
+    window.__modelDelay = 1500;
+    window.__t09bFirstAt = null;
+    window.__t09bReadyAt = null;
+    const timer = setInterval(() => {
+      const api = window.MarkingTime;
+      if (!api || api.__t09bHooked) return;
+      api.__t09bHooked = true;
+      const noteFirstMark = api.noteFirstMark;
+      api.noteFirstMark = function (record, now) {
+        if (!record.started && window.__t09bFirstAt === null) window.__t09bFirstAt = now;
+        return noteFirstMark(record, now);
+      };
+      clearInterval(timer);
+    }, 10);
+  });
+}
+
+async function openArc(page) {
+  await openWithClip(page, ARC);
+  await page.waitForFunction(() => document.getElementById('clip-video').videoWidth > 0);
+}
+
+async function placeArcMarks(page) {
+  await drive.placeMarks(page, {
+    ibp: ARC_IBP,
+    ll: ARC_LL,
+    it: ARC_IT,
+    lm: ARC_LM,
+    frameCount: ARC_FRAMES,
+  });
+}
+
+async function editorSnapshot(page) {
+  return page.evaluate((chipText) => {
+    const node = document.getElementById('screen-editor');
+    const root = node.cloneNode(true);
+    root.querySelectorAll('#traice').forEach((traice) => {
+      while (traice.firstChild) traice.removeChild(traice.firstChild);
+    });
+    root.querySelectorAll('#waiting-chip').forEach((chip) => chip.remove());
+    const exportText = [...root.querySelectorAll('#export text')].map((item) => item.textContent);
+    const tokenText = [...root.querySelectorAll('#token-balance')].map((item) => item.textContent);
+    root.querySelectorAll('#export, #token-balance').forEach((item) => item.remove());
+    const text = node.innerText.split('\n').map((line) => line.trim()).filter((line) => line && line !== chipText).join('\n');
+    return {
+      text: text,
+      html: root.outerHTML,
+      raw: node.outerHTML,
+      exportText: exportText,
+      tokenText: tokenText,
+    };
+  }, CHIP_TEXT);
+}
+
+test.describe('T-09b', () => {
+  test.beforeAll(() => {
+    buildArc();
+  });
+
+  test('T09b-S3-H8 ends at the first Render', async ({ page }) => {
+    test.setTimeout(180000);
+    await armModelDelay(page);
+    await openArc(page);
+    await placeArcMarks(page);
+
+    const during = await page.evaluate(() => ({
+      state: window.__renderer().state,
+      markingTime: window.__markingTime(),
+    }));
+    expect(during.state).toBe('waiting');
+    expect(during.markingTime.counting).toBe(true);
+    expect(during.markingTime.started).toBe(true);
+    expectReading(during.markingTime);
+
+    await page.waitForFunction(() => {
+      const view = window.__renderer();
+      if (!view || view.state !== 'ready') return false;
+      if (window.__t09bReadyAt === null) window.__t09bReadyAt = performance.now();
+      return true;
+    }, null, { timeout: 60000 });
+    const m1 = await mt(page);
+    const span = await page.evaluate(() => window.__t09bReadyAt - window.__t09bFirstAt);
+    expectReading(m1);
+    expect(m1.started).toBe(true);
+    expect(m1.counting).toBe(false);
+    expect(span).toBeGreaterThanOrEqual(1400);
+    expect(m1.milliseconds).toBeGreaterThanOrEqual(span - 50);
+
+    await page.waitForTimeout(1500);
+    const m2 = await mt(page);
+    expectReading(m2);
+    expect(m2.milliseconds).toBe(m1.milliseconds);
+    expect(m2.counting).toBe(false);
+
+    t09bProof.beforeRender = {
+      state: during.state,
+      markingTime: during.markingTime,
+    };
+    t09bProof.atRender = {
+      state: 'ready',
+      markingTime: m1,
+      fromFirstMarkMs: span,
+    };
+    t09bProof.later1500 = {
+      markingTime: m2,
+    };
+    writeT09bProof();
+  });
+
+  test('T09b-re-traice does not change it', async ({ page }) => {
+    test.setTimeout(180000);
+    await armModelDelay(page);
+    await openArc(page);
+    await placeArcMarks(page);
+    await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
+    const frozen = await mt(page);
+    expectReading(frozen);
+    expect(frozen.counting).toBe(false);
+
+    await page.evaluate(() => {
+      window.__seen = [];
+      window.Renderer.onChange((state) => { window.__seen.push(state); });
+    });
+    await page.mouse.click(ARC_LL[0], ARC_LL[1]);
+    const move = await page.locator('#selection-ui text').filter({ hasText: 'Move' }).boundingBox();
+    expect(move).toBeTruthy();
+    await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+    const next = drive.appPoint(900, 400, ARC_PICTURE);
+    await page.mouse.click(next[0], next[1]);
+
+    await page.waitForFunction(() => window.__renderer().state === 'waiting', null, { timeout: 60000 });
+    const whileWaiting = await mt(page);
+    expect(whileWaiting.milliseconds).toBe(frozen.milliseconds);
+    expect(whileWaiting.counting).toBe(false);
+
+    await page.waitForFunction(() => {
+      const view = window.__renderer();
+      return view.state === 'ready' && window.__seen.indexOf('waiting') >= 0 && window.__seen.indexOf('ready') > window.__seen.indexOf('waiting');
+    }, null, { timeout: 60000 });
+    const afterReady = await mt(page);
+    expect(afterReady.milliseconds).toBe(frozen.milliseconds);
+    expect(afterReady.counting).toBe(false);
+
+    await hide(page);
+    await page.waitForTimeout(400);
+    const afterHide = await mt(page);
+    expect(afterHide.milliseconds).toBe(frozen.milliseconds);
+    expect(afterHide.counting).toBe(false);
+
+    await show(page);
+    await page.waitForTimeout(400);
+    const afterShow = await mt(page);
+    expectReading(afterShow);
+    expect(afterShow.milliseconds).toBe(frozen.milliseconds);
+    expect(afterShow.counting).toBe(false);
+
+    t09bProof.afterRetrace = {
+      atFirstRender: frozen,
+      whileWaiting: whileWaiting,
+      afterReady: afterReady,
+      afterHide: afterHide,
+      afterShow: afterShow,
+    };
+    writeT09bProof();
+  });
+
+  test('T09b-not shown', async ({ page }) => {
+    test.setTimeout(180000);
+    const logs = [];
+    page.on('console', (message) => logs.push(message.text()));
+    await armModelDelay(page);
+    await openArc(page);
+    await placeArcMarks(page);
+    await page.mouse.move(30, 760);
+    expect(await page.evaluate(() => window.__renderer().state)).toBe('waiting');
+    const before = await editorSnapshot(page);
+
+    await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const after = await editorSnapshot(page);
+
+    expect(after.raw).not.toBe(before.raw);
+    expect(after.text).toBe(before.text);
+    expect(after.html).toBe(before.html);
+    expect(after.exportText).toEqual(before.exportText);
+    expect(after.tokenText).toEqual(before.tokenText);
+    expect(after.tokenText).toEqual(['10 Tokens']);
+    expect(after.exportText).toEqual(['Export']);
+    for (const word of ['marking time', 'ms', 'sec']) {
+      expect(new RegExp('\\b' + word + '\\b', 'i').test(after.text), word).toBe(false);
+    }
+
+    const consoleText = logs.join('\n');
+    expect(consoleText.includes('Marking Time')).toBe(false);
+    expect(consoleText.includes('markingTime')).toBe(false);
+    expect(consoleText.includes('noteFirstRender')).toBe(false);
+    await page.screenshot({ path: 'proof/t09b/at-render.png' });
+  });
 });

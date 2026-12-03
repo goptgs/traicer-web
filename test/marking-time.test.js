@@ -87,6 +87,57 @@ test("time while the Clip is not in front is not counted", () => {
   assert.equal(MarkingTime.milliseconds(record, 4500), 2500);
 });
 
+test("noteFirstRender settles the open stretch, and later notes stay at that value", () => {
+  const record = createVisible();
+  MarkingTime.noteFirstMark(record, 1000);
+  MarkingTime.noteFirstRender(record, 4000);
+  assert.equal(MarkingTime.milliseconds(record, 4000), 3000);
+  assert.equal(MarkingTime.isCounting(record), false);
+  assert.equal(record.ended, true);
+  assert.equal(record.since, null);
+  assert.equal(record.total, 3000);
+
+  MarkingTime.noteConditions(record, { visible: false, inFront: true }, 5000);
+  MarkingTime.noteConditions(record, { visible: true, inFront: true }, 7000);
+  MarkingTime.noteFirstMark(record, 8000);
+  MarkingTime.noteFirstRender(record, 9000);
+  assert.equal(MarkingTime.milliseconds(record, 9000), 3000);
+  assert.equal(MarkingTime.milliseconds(record, 12000), 3000);
+  assert.equal(MarkingTime.isCounting(record), false);
+  assert.equal(record.total, 3000);
+  assert.equal(record.since, null);
+});
+
+test("a hidden stretch before the first Render is excluded", () => {
+  const record = createVisible();
+  MarkingTime.noteFirstMark(record, 1000);
+  MarkingTime.noteConditions(record, { visible: false, inFront: true }, 2000);
+  MarkingTime.noteConditions(record, { visible: true, inFront: true }, 5000);
+  MarkingTime.noteFirstRender(record, 6000);
+  assert.equal(MarkingTime.milliseconds(record, 6000), 2000);
+  assert.equal(MarkingTime.milliseconds(record, 8000), 2000);
+  assert.equal(MarkingTime.isCounting(record), false);
+});
+
+test("noteFirstRender before a start leaves the record unchanged", () => {
+  const record = createVisible();
+  const before = {
+    started: record.started,
+    ended: record.ended,
+    visible: record.visible,
+    inFront: record.inFront,
+    since: record.since,
+    total: record.total,
+  };
+  MarkingTime.noteFirstRender(record, 4000);
+  assert.deepEqual(record, before);
+  assert.equal(MarkingTime.milliseconds(record, 9000), 0);
+  assert.equal(MarkingTime.isCounting(record), false);
+  MarkingTime.noteFirstMark(record, 5000);
+  assert.equal(MarkingTime.isCounting(record), true);
+  assert.equal(MarkingTime.milliseconds(record, 5800), 800);
+});
+
 test("a clock reading earlier than since counts as 0 and never makes a negative total", () => {
   const record = createVisible();
   MarkingTime.noteFirstMark(record, 5000);
@@ -107,6 +158,7 @@ test("the Marking Time module names none of the forbidden mechanisms", () => {
     "setInterval",
     "setTimeout",
     "requestAnimationFrame",
+    "performance",
     "localStorage",
     "sessionStorage",
     "indexedDB",
