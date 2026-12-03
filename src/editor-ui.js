@@ -24,6 +24,10 @@
   var state = null;
   var seekChain = null;
   var markingTimeStopsAtFirstRender = false;
+  var cashier = null;
+  var lastExport = null;
+  var exporting = false;
+  var exportWired = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -519,6 +523,7 @@
     if (!state.pointer) paintHint(null);
     else paintHint(state.pointer);
     if (window.Renderer) window.Renderer.frameShown(state.frame);
+    paintHelper();
   }
 
   function placeMark(name, x, y) {
@@ -994,6 +999,145 @@
     });
   }
 
+  // One Cashier for this page load. The balance starts at 10, or at
+  // window.__startTokens when a test set that number before load.
+  function tokenStart() {
+    if (typeof window.__startTokens === "number") return window.__startTokens;
+    return 10;
+  }
+
+  function ensureCashier() {
+    if (!cashier) cashier = window.Cashier.create(tokenStart());
+    return cashier;
+  }
+
+  function paintBalance() {
+    var node = $("token-balance");
+    if (!node || !cashier) return;
+    var count = cashier.balance();
+    node.textContent = window.ExportRules.balanceText(count);
+    node.setAttribute("fill", count === 0 ? "#FFD60A" : "#E8F4FA");
+  }
+
+  function exportAvailable() {
+    var traicer = window.Renderer && window.Renderer.currentTraicer();
+    return !!(traicer && cashier && cashier.balance() >= 1);
+  }
+
+  function paintExportAvailability() {
+    if (exporting) return;
+    var button = $("export");
+    if (!button) return;
+    var ready = exportAvailable();
+    button.setAttribute("aria-disabled", ready ? "false" : "true");
+    var rect = button.querySelector("rect");
+    var label = button.querySelector("text");
+    if (!rect || !label) return;
+    if (ready) {
+      rect.setAttribute("fill", "#2EE8FF");
+      rect.removeAttribute("stroke");
+      rect.removeAttribute("stroke-width");
+      label.setAttribute("fill", "#0A1A2C");
+    } else {
+      rect.setAttribute("fill", "#0A1C2E");
+      rect.setAttribute("stroke", "#16344A");
+      rect.setAttribute("stroke-width", "1");
+      label.setAttribute("fill", "#C9D8E3");
+    }
+  }
+
+  function helperBlocked() {
+    if ($("place-hint")) return true;
+    var message = $("message-5a");
+    return !!(message && message.getAttribute("display") !== "none");
+  }
+
+  function paintHelper() {
+    if (!window.ExportRules || !window.Renderer) return;
+    var text = window.ExportRules.helper({
+      traicer: window.Renderer.currentTraicer(),
+      lastExport: lastExport,
+    });
+    if (helperBlocked()) text = null;
+    var node = $("export-helper");
+    if (!text) {
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+      return;
+    }
+    var svg = $("screen-editor").querySelector("svg");
+    if (!node) {
+      node = el("text", {
+        x: "152",
+        y: "658",
+        "font-family": "Inter",
+        "font-size": "13",
+        "font-weight": "400",
+        fill: "#C9D8E3",
+      });
+      node.setAttribute("id", "export-helper");
+      svg.appendChild(node);
+    }
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function onExportClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (exporting) return;
+    var traicer = window.Renderer.currentTraicer();
+    if (!traicer || !cashier || cashier.balance() < 1) return;
+    var key = window.ExportRules.traicerKey(traicer);
+    if (lastExport && lastExport.key === key) return;
+    exporting = true;
+    var clipName = traicer.clip.name;
+    var pending;
+    try {
+      pending = window.Exporter.record(traicer);
+    } catch (err) {
+      exporting = false;
+      console.info("Export did not happen:", err);
+      paintExportAvailability();
+      return;
+    }
+    pending.then(function (blob) {
+      var downloadName = window.ExportRules.filename(clipName, 1);
+      lastExport = { key: key, n: 1, filename: downloadName, blob: blob };
+      cashier.collect();
+      paintBalance();
+      paintHelper();
+      window.Exporter.download(blob, downloadName);
+    }, function (reason) {
+      console.info("Export did not happen:", reason);
+    }).then(function () {
+      exporting = false;
+      paintExportAvailability();
+    }, function () {
+      exporting = false;
+      paintExportAvailability();
+    });
+  }
+
+  function wireExport() {
+    ensureCashier();
+    if (!exportWired) {
+      exportWired = true;
+      $("export").addEventListener("click", onExportClick);
+      cashier.onChange(function () {
+        paintBalance();
+        paintExportAvailability();
+        paintHelper();
+      });
+      window.Renderer.onChange(function () {
+        paintBalance();
+        paintExportAvailability();
+        paintHelper();
+      });
+    }
+    paintBalance();
+    paintExportAvailability();
+    paintHelper();
+  }
+
   window.startMarkingEditor = function (clipSource) {
     if (!clipSource || typeof clipSource !== "object" || typeof clipSource.src !== "string" || !clipSource.frameRate || typeof clipSource.frameRate.numerator !== "number" || typeof clipSource.frameRate.denominator !== "number" || typeof clipSource.frameCount !== "number") {
       throw new Error("T-02a: startMarkingEditor needs the Customer's Clip.");
@@ -1050,6 +1194,7 @@
       },
       style: state.style
     });
+    wireExport();
     if (state.video && state.video.readyState >= 1) afterMarksChange();
     bind();
     showFrame(1);
