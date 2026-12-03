@@ -1,45 +1,20 @@
 const { test, expect } = require('@playwright/test');
-const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { openWithClip, uploadChooser, isLocalRequest } = require('./helpers/clip');
+const { ensureC1382 } = require('../test/make-clips');
 
 const FRAME_COUNT = 1382;
 const IBP = { x: 501, y: 336 };
 const LL = { x: 623, y: 294 };
 const IBP2 = { x: 501, y: 384 };
-let createdClip = false;
 
 test.describe.configure({ mode: 'serial', timeout: 120000 });
 test.use({ actionTimeout: 8000 });
 
 test.beforeAll(() => {
   fs.mkdirSync('proof/t09a', { recursive: true });
-  const held = path.join('media', 'clip.mp4.hold');
-  const file = path.join('media', 'clip.mp4');
-  if (fs.existsSync(held) && !fs.existsSync(file)) {
-    fs.renameSync(held, file);
-    createdClip = true;
-  }
-  if (!fs.existsSync(file)) {
-    execFileSync('ffmpeg', [
-      '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=120000/1001',
-      '-vf', "format=yuv420p,geq=lum='if(lt(Y,640),lum(X,Y),if(lt(X,768),255*mod(floor((N+1)/pow(2,floor(X/64))),2),16))':cb='if(lt(Y,640),cb(X,Y),128)':cr='if(lt(Y,640),cr(X,Y),128)',drawtext=text='%{eif\\:n+1\\:d}':fontsize=160:fontcolor=white:box=1:boxcolor=black@0.8:x=40:y=40",
-      '-frames:v', '1382', '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-      '-g', '12', '-keyint_min', '12', '-sc_threshold', '0', '-an', '-write_tmcd', '0',
-      '-movflags', '+faststart', file,
-    ], { stdio: 'inherit' });
-    createdClip = true;
-  }
-  const probe = execFileSync('ffprobe', [
-    '-v', 'error', '-count_frames', '-select_streams', 'v:0',
-    '-show_entries', 'stream=nb_read_frames,r_frame_rate', '-of', 'csv=p=0', file,
-  ], { encoding: 'utf8' }).trim();
-  if (probe !== '120000/1001,1382') throw new Error('Synthetic Clip probe was ' + probe);
-});
-
-test.afterAll(() => {
-  const file = path.join('media', 'clip.mp4');
-  if (createdClip && fs.existsSync(file)) fs.unlinkSync(file);
+  ensureC1382();
 });
 
 test.beforeEach(async ({ page }) => {
@@ -60,13 +35,9 @@ function writeJson(name, value) {
 }
 
 async function openEditor(page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'UPLOAD' }).click();
-  await expect(page.locator('#screen-editor')).toBeVisible();
+  await openWithClip(page, 'test-clips/c1382.mp4');
   await expect(page.locator('#clip-video')).toBeVisible();
-  await page.evaluate(() => window.__frameReady);
   await page.waitForFunction(() => document.getElementById('clip-video').videoWidth > 0);
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
 }
 
 async function toFrame(page, n) {
@@ -442,7 +413,7 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
   await hide(page);
   await show(page);
 
-  expect(requests.every((item) => item.url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
+  expect(requests.every((item) => isLocalRequest(item.url))).toBe(true);
   expect(requests.some((item) => item.method === 'POST' || item.method === 'PUT')).toBe(false);
   const storage = await page.evaluate(async () => ({
     local: Object.keys(localStorage),
@@ -465,28 +436,21 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
     'UPLOAD',
   ]);
 
-  await page.getByRole('button', { name: 'UPLOAD' }).click();
-  await expect(page.locator('#screen-editor')).toBeVisible();
+  await openWithClip(page, 'test-clips/c1382.mp4');
   expect(await mt(page)).toEqual({ started: false, counting: false, milliseconds: 0 });
 });
 
-test('T09a-R9 the T-01 still: Marking Time still starts', async ({ page }) => {
-  const file = path.join('media', 'clip.mp4');
-  const held = path.join('media', 'clip.mp4.t09a');
-  fs.renameSync(file, held);
-  try {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'UPLOAD' }).click();
-    await expect(page.locator('#screen-editor')).toBeVisible();
-    await expect(page.locator('#clip-still')).toBeVisible();
-    await expect(page.locator('#clip-video')).toHaveCount(0);
-    expect(await mt(page)).toEqual({ started: false, counting: false, milliseconds: 0 });
-    await page.locator('#mark-initial-ball-position').click();
-    await page.mouse.click(IBP.x, IBP.y);
-    const started = await mt(page);
-    expect(started.started).toBe(true);
-    expect(started.counting).toBe(true);
-  } finally {
-    if (fs.existsSync(held)) fs.renameSync(held, file);
-  }
+test('MT9 cancel the chooser: screen A stays, no editor, nothing sent, Marking Time not started', async ({ page }) => {
+  const requests = [];
+  page.on('request', (request) => requests.push(request.method()));
+  await page.goto('/');
+  const before = await page.locator('#screen-a').evaluate((el) => el.outerHTML);
+  const fc = await uploadChooser(page);
+  await fc.setFiles([]);
+  await page.waitForTimeout(300);
+  expect(await page.locator('#screen-a').evaluate((el) => el.outerHTML)).toBe(before);
+  await expect(page.locator('#screen-a')).toBeVisible();
+  await expect(page.locator('#screen-editor')).toHaveCount(0);
+  expect(requests.includes('POST') || requests.includes('PUT')).toBe(false);
+  expect(await page.evaluate(() => window.__markingTime)).toBeUndefined();
 });

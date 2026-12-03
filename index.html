@@ -48,8 +48,7 @@
     }
 
     /*
-      T-01a drew UPLOAD. T-01: activating it shows the editor.
-      It does not open a file picker and it does not leave the product.
+      T-02a: activating it opens the browser's own file chooser for one Clip.
     */
     #upload {
       position: absolute;
@@ -224,26 +223,43 @@
     loadLocalScript("src/hand-off.js");
     loadLocalScript("src/flight-modeller.js");
     loadLocalScript("src/marking-time.js");
+    loadLocalScript("src/clip-intake.js");
+    loadLocalScript("src/playback-copy.js");
     loadLocalScript("src/editor-ui.js");
-    var clipFileReady = false;
+
+    var clipFile = document.createElement("input");
+    clipFile.type = "file";
+    clipFile.id = "clip-file";
+    clipFile.accept = "video/*";
+    clipFile.hidden = true;
+    document.body.appendChild(clipFile);
+
+    var intakeGeneration = 0;
     document.getElementById("upload").addEventListener("click", function () {
-      var already = document.getElementById("screen-editor");
-      if (!already) {
-        document.body.appendChild(document.getElementById("editor-template").content.cloneNode(true));
-      }
-      document.getElementById("screen-a").hidden = true;
-      if (!already) window.startMarkingEditor(clipFileReady);
+      clipFile.value = "";
+      clipFile.click();
     });
-    (function () {
-      var xhr = new XMLHttpRequest();
-      xhr.open("HEAD", "media/clip.mp4", false);
-      try {
-        xhr.send(null);
-      } catch (err) {
-        return;
-      }
-      clipFileReady = xhr.status === 200;
-    })();
+    clipFile.addEventListener("change", function () {
+      var file = clipFile.files && clipFile.files[0];
+      if (!file) return;
+      intakeGeneration += 1;
+      var generation = intakeGeneration;
+      window.ClipIntake.prepare(file, generation).then(function (ready) {
+        if (generation !== intakeGeneration) {
+          URL.revokeObjectURL(ready.clipSource.src);
+          URL.revokeObjectURL(ready.thumbnailUrl);
+          return;
+        }
+        var fragment = document.getElementById("editor-template").content.cloneNode(true);
+        fragment.querySelector("#thumbnail-tile image").setAttribute("href", ready.thumbnailUrl);
+        document.body.appendChild(fragment);
+        document.getElementById("screen-a").hidden = true;
+        window.startMarkingEditor(ready.clipSource);
+      }, function (reason) {
+        if (generation !== intakeGeneration) return;
+        console.info("Clip not ready:", reason);
+      });
+    });
   </script>
 </body>
 </html>

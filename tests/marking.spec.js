@@ -1,54 +1,22 @@
 const { test, expect } = require('@playwright/test');
-const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
-const path = require('node:path');
+const { openWithClip, uploadChooser, isLocalRequest } = require('./helpers/clip');
+const { ensureC1382 } = require('../test/make-clips');
 
 const FRAME_COUNT = 1382;
 const IBP = { x: 501.1, y: 336.3 };
 const LL = { x: 623.3, y: 294 };
-let createdClip = false;
 
 test.describe.configure({ mode: 'serial', timeout: 120000 });
 test.use({ actionTimeout: 8000 });
 
 test.beforeAll(() => {
-  const held = path.join('media', 'clip.mp4.hold');
-  const file = path.join('media', 'clip.mp4');
-  if (fs.existsSync(held) && !fs.existsSync(file)) {
-    fs.renameSync(held, file);
-    createdClip = true;
-  }
-  if (!fs.existsSync(file)) {
-    execFileSync('ffmpeg', [
-      '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=120000/1001',
-      '-vf', "format=yuv420p,geq=lum='if(lt(Y,640),lum(X,Y),if(lt(X,768),255*mod(floor((N+1)/pow(2,floor(X/64))),2),16))':cb='if(lt(Y,640),cb(X,Y),128)':cr='if(lt(Y,640),cr(X,Y),128)',drawtext=text='%{eif\\:n+1\\:d}':fontsize=160:fontcolor=white:box=1:boxcolor=black@0.8:x=40:y=40",
-      '-frames:v', '1382', '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-      '-g', '12', '-keyint_min', '12', '-sc_threshold', '0', '-an', '-write_tmcd', '0',
-      '-movflags', '+faststart', file,
-    ], { stdio: 'inherit' });
-    createdClip = true;
-  }
-  const probe = execFileSync('ffprobe', [
-    '-v', 'error', '-count_frames', '-select_streams', 'v:0',
-    '-show_entries', 'stream=nb_read_frames,r_frame_rate', '-of', 'csv=p=0', file,
-  ], { encoding: 'utf8' }).trim();
-  if (probe !== '120000/1001,1382') {
-    throw new Error('Synthetic Clip probe was ' + probe);
-  }
-});
-
-test.afterAll(() => {
-  const file = path.join('media', 'clip.mp4');
-  if (createdClip && fs.existsSync(file)) fs.unlinkSync(file);
+  ensureC1382();
 });
 
 async function openEditor(page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'UPLOAD' }).click();
-  await expect(page.locator('#screen-editor')).toBeVisible();
+  await openWithClip(page, 'test-clips/c1382.mp4');
   await expect(page.locator('#clip-video')).toBeVisible();
-  await page.evaluate(() => window.__frameReady);
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
 }
 
 async function goToFrame(page, frame) {
@@ -503,7 +471,7 @@ test('M14 C1 nothing kept and no collection', async ({ page }) => {
   for (const word of ['token', 'credit', 'export', 'style', 'traice', 'traicer', 'metadata', 'batch', 'preview', 'add', 'delete']) {
     expect(new RegExp('\\b' + word + '\\b', 'i').test(storage.text)).toBe(false);
   }
-  expect(requests.every((url) => url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
+  expect(requests.every((url) => isLocalRequest(url))).toBe(true);
   await page.reload();
   await expect(page.locator('#screen-a')).toBeVisible();
   await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
@@ -520,14 +488,14 @@ test('M16 E3 no marks means no Hang Time', async ({ page }) => {
 });
 
 test('M17 the Clip file is not modified', async ({ page }) => {
-  const before = fs.readFileSync('media/clip.mp4');
+  const before = fs.readFileSync('test-clips/c1382.mp4');
   await openEditor(page);
   await page.locator('#mark-impact-timing').click();
   await page.locator('#mark-this-frame').click();
   await page.locator('#timeline-play').click();
   await page.waitForTimeout(200);
   await page.locator('#play-state').click();
-  const after = fs.readFileSync('media/clip.mp4');
+  const after = fs.readFileSync('test-clips/c1382.mp4');
   expect(Buffer.compare(before, after)).toBe(0);
 });
 
@@ -658,34 +626,26 @@ test('M26 each frame-step click moves one frame while a seek is pending', async 
   expect(await readFrameCode(page)).toBe(400);
 });
 
-test('M27 one UPLOAD click opens the editor while the Clip is still loading', async ({ page }) => {
-  await page.route('**/media/clip.mp4', async (route) => {
-    if (route.request().method() === 'GET') {
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-    }
-    await route.continue();
-  });
-  await page.goto('/');
-  await page.mouse.click(640, 492);
-  await expect(page.locator('#screen-editor')).toBeVisible({ timeout: 800 });
+test('M27 choosing a Clip opens the editor on Frame 1', async ({ page }) => {
+  // T-02a retires the media/clip.mp4 stall. The editor opens from the chooser.
+  await openEditor(page);
   await expect(page.locator('#screen-a')).toBeHidden();
   await expect(page.locator('#clip-video')).toHaveCount(1);
-  await page.evaluate(() => window.__frameReady);
   expect(await readFrameCode(page)).toBe(1);
 });
 
-test('M21 no Clip falls back to the still', async ({ page }) => {
-  const file = path.join('media', 'clip.mp4');
-  const held = path.join('media', 'clip.mp4.m21');
-  fs.renameSync(file, held);
-  try {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'UPLOAD' }).click();
-    await expect(page.locator('#clip-video')).toHaveCount(0);
-    await expect(page.locator('#clip-still')).toBeVisible();
-    await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
-    await expect(page.locator('#screen-editor input, #screen-editor form')).toHaveCount(0);
-  } finally {
-    if (fs.existsSync(held)) fs.renameSync(held, file);
-  }
+test('M21 cancel the chooser: screen A stays, no editor, nothing sent, Marking Time not started', async ({ page }) => {
+  const requests = [];
+  page.on('request', (request) => requests.push(request.method()));
+  await page.goto('/');
+  const before = await page.locator('#screen-a').evaluate((el) => el.outerHTML);
+  const fc = await uploadChooser(page);
+  await fc.setFiles([]);
+  await page.waitForTimeout(300);
+  expect(await page.locator('#screen-a').evaluate((el) => el.outerHTML)).toBe(before);
+  await expect(page.locator('#screen-a')).toBeVisible();
+  await expect(page.locator('#screen-editor')).toHaveCount(0);
+  expect(requests.includes('POST') || requests.includes('PUT')).toBe(false);
+  expect(await page.evaluate(() => window.__markingTime)).toBeUndefined();
+  expect(await page.evaluate(() => window.FlightModeller.received)).toEqual([]);
 });

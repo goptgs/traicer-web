@@ -182,3 +182,15 @@ It counts only while that Clip is in front of the Customer and the TrAIcer page 
 Nothing is shown to the Customer. No control, word, number or message was added. Marking Time is not sent to the Flight Modeller and it is not written to the console.
 
 `node --test test/*.test.js`: 28 passed, 0 failed. `npx playwright test`: 48 passed, 0 failed. The new checks are `test/marking-time.test.js` and `tests/marking-time.spec.js`. Screen A, the editor, marking and the hand-off still pass. Proof is in `proof/t09a/`.
+
+### T-02a — The Customer loads their own Clip
+
+UPLOAD opens the browser's own file chooser, for one file. There is no TrAIcer-drawn picker and no new screen. Choosing nothing leaves Screen A as drawn. While the Clip is read, Screen A stays exactly as drawn. When the Clip is ready, the editor opens with that Clip in the Clip window. The Thumbnail is the first frame of that Clip, in the tile that was already drawn.
+
+The frame rate and the frame count come from the Customer's Clip. They replace the built-in 120000/1001 and 1382 of the old proof Clip. For a Clip whose frames are not evenly spaced, the file's stated average frame rate is what the timeline and Hang Time use. The Clip file itself is not modified. Nothing is stored, and nothing is sent. A reload returns to Screen A with no Clip. There is no Token.
+
+If the browser cannot play the Clip as handed in, Screen A stays as drawn and nothing else happens. A playback copy is not made in this build. The place where a copy would be made is an empty function that returns no copy, so a method can be added later without reworking Intake. That narrows the line that calls for a local playback copy until a copy method is chosen. It is reversible.
+
+Not on this screen: the Importer's check, Metadata, the "can't be read" line, a waiting state, a Batch, Add, delete, a second Clip, Export, Style, Traice, or Flight Fit.
+
+`node --test test/*.test.js`: 40 passed, 0 failed. `npx playwright test`: 60 passed, 0 failed. The new checks are `test/clip-intake.test.js` and `tests/intake.spec.js`. Screen A, the editor, marking, the hand-off and Marking Time still pass, now on the Customer's Clip. Proof is in `proof/t02a/`. No video file is committed.

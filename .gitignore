@@ -6,3 +6,4 @@ playwright/.cache/
 .netlify
 media/clip.mp4
 media/*.mp4
+test-clips/

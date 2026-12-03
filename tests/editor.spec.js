@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
-const { readFileSync, existsSync, renameSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
+const { openWithClip } = require('./helpers/clip');
+const { ensureC1382 } = require('../test/make-clips');
 
 // T-03 amended this list (FLOWS: once marking is built, the controls and
 // status lines drawn for it are added). DOM order follows the frame:
@@ -48,11 +50,10 @@ async function loadFontsAndStills(page) {
 }
 
 test.beforeAll(() => {
-  // This spec proves the no-Clip fallback. A Clip left by the marking spec is set aside.
-  if (existsSync('media/clip.mp4')) renameSync('media/clip.mp4', 'media/clip.mp4.hold');
+  ensureC1382();
 });
 
-test('S3-Editor and C1: UPLOAD shows the editor, no picker, no Token', async ({ page }) => {
+test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token', async ({ page }) => {
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
   let filePicker = false;
@@ -65,8 +66,8 @@ test('S3-Editor and C1: UPLOAD shows the editor, no picker, no Token', async ({ 
   await expect(page.locator('#screen-editor')).toHaveCount(0);
   await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
 
-  await page.getByRole('button', { name: 'UPLOAD' }).click();
-  expect(filePicker).toBe(false);
+  await openWithClip(page, 'test-clips/c1382.mp4');
+  expect(filePicker).toBe(true);
   expect(page.url()).toBe('http://127.0.0.1:4173/');
   await expect(page.locator('#screen-a')).toBeHidden();
   await expect(page.locator('#screen-editor')).toBeVisible();
@@ -135,10 +136,15 @@ test('S3-Editor and C1: UPLOAD shows the editor, no picker, no Token', async ({ 
   })));
   expect(lines.some((line) => line.y1 === '720' || line.y2 === '720')).toBe(false);
 
-  // T-03: no file input. A video element is added only when media/clip.mp4
-  // is present. This run has no Clip file, so the T-01 still stays.
-  expect(await page.locator('input, form').count()).toBe(0);
-  expect(await page.locator('video').count()).toBe(0);
+  // T-02a: one hidden file input, outside the editor, and the Customer's Clip.
+  expect(await page.locator('input').count()).toBe(1);
+  expect(await page.locator('form').count()).toBe(0);
+  const clipFile = page.locator('#clip-file');
+  await expect(clipFile).toHaveAttribute('type', 'file');
+  await expect(clipFile).toHaveAttribute('hidden', '');
+  expect(await clipFile.getAttribute('multiple')).toBeNull();
+  expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
+  expect(await page.locator('video').count()).toBe(1);
   // T-03: four rail rows, back, forward, the play triangle, and Pause.
   expect(await page.getByRole('button').count()).toBe(8);
 
@@ -162,6 +168,7 @@ assert colors == {(7, 21, 38)}
   const domBefore = await page.locator('#screen-editor').innerHTML();
   const urlBefore = page.url();
   const requestCount = requests.length;
+  filePicker = false;
   // T-03: rail rows, the play triangle, the playhead and the track are now
   // marking controls, so they are no longer asserted here. The wordmark,
   // the Thumbnail and the Hang Time card still change nothing.
@@ -194,16 +201,25 @@ assert colors == {(7, 21, 38)}
   await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
 
   await page.getByRole('button', { name: 'UPLOAD' }).focus();
+  const enterChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Enter');
+  const entered = await enterChooser;
+  expect(entered.isMultiple()).toBe(false);
+  await entered.setFiles('test-clips/c1382.mp4');
   await expect(page.locator('#screen-editor')).toBeVisible();
-  expect(filePicker).toBe(false);
+  expect(filePicker).toBe(true);
   expect(page.url()).toBe('http://127.0.0.1:4173/');
 
   await page.reload();
+  filePicker = false;
   await page.getByRole('button', { name: 'UPLOAD' }).focus();
+  const spaceChooser = page.waitForEvent('filechooser');
   await page.keyboard.press(' ');
+  const spaced = await spaceChooser;
+  expect(spaced.isMultiple()).toBe(false);
+  await spaced.setFiles('test-clips/c1382.mp4');
   await expect(page.locator('#screen-editor')).toBeVisible();
-  expect(filePicker).toBe(false);
+  expect(filePicker).toBe(true);
   expect(page.url()).toBe('http://127.0.0.1:4173/');
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
 });
