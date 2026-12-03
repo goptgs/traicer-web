@@ -1,0 +1,9 @@
+{
+  "reasons": {
+    "hevc10.mp4": "MEDIA_ERR_SRC_NOT_SUPPORTED",
+    "not-a-video.mp4": "not ISO",
+    "fragmented.mp4": "fragmented",
+    "c1382.webm": "not ISO"
+  },
+  "skips": []
+}

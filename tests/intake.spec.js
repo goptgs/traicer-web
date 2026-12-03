@@ -35,8 +35,21 @@ let hevcReady = false;
 test.describe.configure({ mode: "serial", timeout: 180000 });
 test.use({ actionTimeout: 15000 });
 
+const LINE_TEXT = "This Clip can't be read. Try another video file.";
+const LINE_ATTRS = {
+  id: "clip-unreadable",
+  x: "640",
+  y: "540",
+  "text-anchor": "middle",
+  "font-family": "Inter",
+  "font-size": "12",
+  "font-weight": "400",
+  fill: "#C9D8E3",
+};
+
 test.beforeAll(() => {
   fs.mkdirSync("proof/t02a", { recursive: true });
+  fs.mkdirSync("proof/t02b", { recursive: true });
   hevcReady = ensureIntakeFixtures().hevc;
 });
 
@@ -116,6 +129,55 @@ async function goToFrame(page, frame, count) {
   await page.mouse.click(frameX(frame, count), 556);
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame " + frame);
+}
+
+async function screenAHtmlWithoutLine(page) {
+  return page.locator("#screen-a").evaluate((el) => {
+    const line = el.querySelector("#clip-unreadable");
+    if (!line) return el.outerHTML;
+    const parent = line.parentNode;
+    const next = line.nextSibling;
+    parent.removeChild(line);
+    const html = el.outerHTML;
+    if (next) parent.insertBefore(line, next);
+    else parent.appendChild(line);
+    return html;
+  });
+}
+
+async function expectUnreadable(page, pageLoadHtml) {
+  const described = await page.locator("#clip-unreadable").evaluate((el) => {
+    const attrs = {};
+    for (const attr of el.attributes) attrs[attr.name] = attr.value;
+    return {
+      attrs,
+      text: el.textContent,
+      last: el.parentNode.lastChild === el,
+      inSvg: el.parentNode === document.querySelector("#screen-a > svg"),
+    };
+  });
+  expect(described.attrs).toEqual(LINE_ATTRS);
+  expect(described.text).toBe(LINE_TEXT);
+  expect(described.text.includes("\u2019")).toBe(false);
+  expect(described.text.charCodeAt(described.text.indexOf("'"))).toBe(0x27);
+  expect(described.last).toBe(true);
+  expect(described.inSvg).toBe(true);
+  expect(await screenAHtmlWithoutLine(page)).toBe(pageLoadHtml);
+  await expect(page.locator("#clip-unreadable")).toHaveCount(1);
+  await expect(page.locator("#screen-editor")).toHaveCount(0);
+  const text = await page.evaluate(() => document.body.innerText);
+  expect(text.includes("Token")).toBe(false);
+}
+
+function gcdNum(left, right) {
+  let a = Math.abs(left);
+  let b = Math.abs(right);
+  while (b) {
+    const next = a % b;
+    a = b;
+    b = next;
+  }
+  return a;
 }
 
 async function markMoment(page, row, y, frame, count) {
@@ -344,52 +406,204 @@ test("T02a-T172 variable frame rate: the average is used", async ({ page }) => {
   await expect(page.locator("#hang-line-1")).toHaveText(shown + " s");
 });
 
-test("T02a-R7 a Clip that isn't ready leaves screen A as drawn", async ({ page }) => {
-  const reasons = {};
-  const fixtures = [
-    ["hevc10.mp4", false],
-    ["not-a-video.mp4", true],
-    ["fragmented.mp4", true],
-    ["c1382.webm", true],
-  ];
+test("T02b-23 line under UPLOAD", async ({ page }) => {
+  const errors = [];
+  const infos = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "info" && message.text().startsWith("Clip not ready:")) infos.push(message.text());
+  });
+  page.on("pageerror", (err) => errors.push(String(err)));
   await page.goto("/");
   await loadScreenFonts(page);
-  const before = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
-  const textsBefore = await page.evaluate(() => {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const found = [];
-    while (walker.nextNode()) found.push(walker.currentNode.textContent);
-    return found;
+  await page.evaluate(async () => {
+    await document.fonts.load("400 12px Inter");
+    await document.fonts.ready;
   });
-  await page.screenshot({ path: "/tmp/t02a-i8-screen-a.png", animations: "disabled" });
-  for (const [name, required] of fixtures) {
+  let pageLoadHtml = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
+  const reasons = {};
+  const skips = [];
+  let shot = false;
+  for (const name of ["hevc10.mp4", "not-a-video.mp4", "fragmented.mp4", "c1382.webm"]) {
     if (name === "hevc10.mp4" && !hevcReady) {
-      console.log("skip hevc10.mp4: ffmpeg has no libx265");
-      test.skip(true, "ffmpeg has no libx265");
+      const reason = "ffmpeg has no libx265";
+      skips.push(name + ": " + reason);
+      console.log("skip hevc10.mp4: " + reason);
+      continue;
     }
-    const pending = page.waitForEvent("console", {
-      predicate: (message) => message.type() === "info" && message.text().startsWith("Clip not ready:"),
-      timeout: 20000,
-    });
+    const beforeInfos = infos.length;
     await choose(page, clipPath(name));
-    const message = await pending;
-    reasons[name] = message.text().replace(/^Clip not ready:\s*/, "");
-    await expect(page.locator("#screen-editor")).toHaveCount(0);
-    expect(await page.locator("#screen-a").evaluate((el) => el.outerHTML)).toBe(before);
-    await page.screenshot({ path: "/tmp/t02a-i8-now.png", animations: "disabled" });
-    pixelsEqual("/tmp/t02a-i8-screen-a.png", "/tmp/t02a-i8-now.png");
-    const texts = await page.evaluate(() => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const found = [];
-      while (walker.nextNode()) found.push(walker.currentNode.textContent);
-      return found;
-    });
-    expect(texts).toEqual(textsBefore);
-    expect(required || reasons[name]).toBeTruthy();
+    const outcome = await page.waitForFunction(() => {
+      if (document.getElementById("clip-unreadable")) return "line";
+      if (document.getElementById("screen-editor")) return "plays";
+      return null;
+    }, null, { timeout: 20000 }).then((handle) => handle.jsonValue());
+    if (name === "hevc10.mp4" && outcome === "plays") {
+      const reason = "the browser plays it";
+      skips.push(name + ": " + reason);
+      console.log("skip hevc10.mp4: " + reason);
+      await page.goto("/");
+      await loadScreenFonts(page);
+      pageLoadHtml = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
+      continue;
+    }
+    expect(outcome).toBe("line");
+    expect(infos.length).toBe(beforeInfos + 1);
+    reasons[name] = infos[infos.length - 1].replace(/^Clip not ready:\s*/, "");
+    await expectUnreadable(page, pageLoadHtml);
+    if (name === "not-a-video.mp4") {
+      await page.screenshot({ path: "proof/t02b/line-under-upload.png", animations: "disabled" });
+      await page.screenshot({
+        path: "proof/t02b/line-detail.png",
+        clip: { x: 520, y: 440, width: 240, height: 120 },
+        animations: "disabled",
+      });
+      shot = true;
+    }
   }
-  fs.writeFileSync("proof/t02a/i8-not-ready.json", JSON.stringify(reasons, null, 2) + "\n");
-  await choose(page, clipPath("c1382.mp4"));
+  expect(shot).toBe(true);
+  expect(errors).toEqual([]);
+  fs.writeFileSync("proof/t02b/line.json", JSON.stringify({ reasons: reasons, skips: skips }, null, 2) + "\n");
+});
+
+test("T02b-33 line goes when another file is chosen", async ({ page }) => {
+  await page.goto("/");
+  await loadScreenFonts(page);
+  await page.evaluate(async () => {
+    await document.fonts.load("400 12px Inter");
+    await document.fonts.ready;
+  });
+  const pageLoadHtml = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
+  await page.screenshot({ path: "/tmp/t02b-page-load.png", animations: "disabled" });
+  await choose(page, clipPath("not-a-video.mp4"));
+  await expect(page.locator("#clip-unreadable")).toHaveCount(1);
+  await page.evaluate(() => { window.__intakeDelay = 1500; });
+  const fc = await uploadChooser(page);
+  await fc.setFiles(clipPath("c1382.mp4"));
+  await expect(page.locator("#clip-unreadable")).toHaveCount(0, { timeout: 200 });
+  expect(await page.locator("#screen-a").evaluate((el) => el.outerHTML)).toBe(pageLoadHtml);
+  await expect(page.locator("#screen-editor")).toHaveCount(0);
+  await page.screenshot({ path: "/tmp/t02b-line-cleared.png", animations: "disabled" });
+  pixelsEqual("/tmp/t02b-page-load.png", "/tmp/t02b-line-cleared.png");
   await expect(page.locator("#screen-editor")).toBeVisible({ timeout: 20000 });
+});
+
+test("T02b-33 cancel keeps the line", async ({ page }) => {
+  await page.goto("/");
+  const pageLoadHtml = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
+  await choose(page, clipPath("fragmented.mp4"));
+  await expect(page.locator("#clip-unreadable")).toHaveCount(1);
+  const fc = await uploadChooser(page);
+  await fc.setFiles([]);
+  await page.waitForTimeout(250);
+  await expectUnreadable(page, pageLoadHtml);
+});
+
+test("T02b-33 bad then bad", async ({ page }) => {
+  await page.goto("/");
+  const pageLoadHtml = await page.locator("#screen-a").evaluate((el) => el.outerHTML);
+  await choose(page, clipPath("not-a-video.mp4"));
+  await expect(page.locator("#clip-unreadable")).toHaveCount(1);
+  await choose(page, clipPath("c1382.webm"));
+  await expectUnreadable(page, pageLoadHtml);
+});
+
+test("T02b-24 Metadata recorded, not shown", async ({ page }) => {
+  await openWithClip(page, clipPath("c1382.mp4"));
+  const reduced = gcdNum(1382 * 1001, 120000);
+  const expected = {
+    frameRate: { numerator: 120000, denominator: 1001 },
+    frameCount: 1382,
+    duration: {
+      seconds: (1382 * 1001) / 120000,
+      exact: { numerator: (1382 * 1001) / reduced, denominator: 120000 / reduced },
+    },
+    pictureSize: { width: 1280, height: 720 },
+  };
+  const viewed = await page.evaluate(() => {
+    const metadata = window.__clipMetadata();
+    return {
+      metadata: metadata,
+      frozen: !!(metadata
+        && Object.isFrozen(metadata)
+        && Object.isFrozen(metadata.frameRate)
+        && Object.isFrozen(metadata.duration)
+        && Object.isFrozen(metadata.duration.exact)
+        && Object.isFrozen(metadata.pictureSize)),
+    };
+  });
+  expect(viewed.metadata).toEqual(expected);
+  expect(viewed.frozen).toBe(true);
+  const hiddenWords = ["Metadata", "1280", "720", "fps", "duration"];
+  const beforeMarks = await page.locator("#screen-editor").innerText();
+  for (const word of hiddenWords) expect(beforeMarks.includes(word)).toBe(false);
+  await markMoment(page, "Impact Timing", 231, 189, 1382);
+  await markMoment(page, "Landing Moment", 289, 477, 1382);
+  await page.mouse.click(1090, 173);
+  await page.mouse.click(IBP.x, IBP.y);
+  await page.mouse.click(1090, 347);
+  await page.mouse.click(LL.x, LL.y);
+  const handed = await page.evaluate(() => ({
+    picture: window.FlightModeller.received[0].Clip.pictureSize,
+    metadata: window.__clipMetadata().pictureSize,
+  }));
+  expect(handed.picture).toEqual(handed.metadata);
+  expect(handed.picture).toEqual({ width: 1280, height: 720 });
+  const afterMarks = await page.locator("#screen-editor").innerText();
+  for (const word of hiddenWords) expect(afterMarks.includes(word)).toBe(false);
+
+  await openWithClip(page, clipPath("portrait.mp4"));
+  const portrait = await page.evaluate(() => window.__clipMetadata());
+  expect(portrait.pictureSize).toEqual({ width: 720, height: 1280 });
+  const portraitText = await page.locator("#screen-editor").innerText();
+  for (const word of hiddenWords) expect(portraitText.includes(word)).toBe(false);
+  fs.writeFileSync("proof/t02b/metadata.json", JSON.stringify({
+    c1382: viewed.metadata,
+    portrait: portrait,
+  }, null, 2) + "\n");
+});
+
+test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
+  const requests = [];
+  page.on("request", (request) => requests.push({
+    url: request.url(),
+    method: request.method(),
+    body: request.postData(),
+  }));
+  await page.goto("/");
+  await choose(page, clipPath("not-a-video.mp4"));
+  await expect(page.locator("#clip-unreadable")).toHaveCount(1);
+  const failedText = await page.evaluate(() => document.body.innerText);
+  expect(failedText.includes("Token")).toBe(false);
+  expect(failedText.includes("Credit")).toBe(false);
+  await openWithClip(page, clipPath("c1382.mp4"));
+  const storage = await page.evaluate(async () => ({
+    local: Object.keys(localStorage),
+    session: Object.keys(sessionStorage),
+    cookie: document.cookie,
+    databases: await indexedDB.databases(),
+    caches: await caches.keys(),
+    workers: (await navigator.serviceWorker.getRegistrations()).map((item) => item.scope),
+    text: document.body.innerText,
+  }));
+  expect(storage.local).toEqual([]);
+  expect(storage.session).toEqual([]);
+  expect(storage.cookie).toBe("");
+  expect(storage.databases).toEqual([]);
+  expect(storage.caches).toEqual([]);
+  expect(storage.workers).toEqual([]);
+  expect(requests.every((item) => isLocalRequest(item.url))).toBe(true);
+  expect(requests.some((item) => item.method === "POST" || item.method === "PUT")).toBe(false);
+  expect(requests.every((item) => item.body == null)).toBe(true);
+  expect(requests.some((item) => /c1382|not-a-video|fragmented/.test(item.url))).toBe(false);
+  for (const word of ["Token", "Credit", "Export", "Preview", "Metadata"]) {
+    expect(storage.text.includes(word)).toBe(false);
+  }
+  await page.reload();
+  await expect(page.locator("#screen-a")).toBeVisible();
+  await expect(page.locator("#screen-editor")).toHaveCount(0);
+  await expect(page.locator("#clip-unreadable")).toHaveCount(0);
+  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
 });
 
 test("T02a-later choice wins", async ({ page }) => {

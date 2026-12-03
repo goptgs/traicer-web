@@ -1,0 +1,57 @@
+{
+  "c1382.mp4": {
+    "seconds": 11.528183333333333,
+    "exact": {
+      "numerator": 691691,
+      "denominator": 60000
+    },
+    "timescale": 120000,
+    "durationUnits": "1383382",
+    "sttsSeconds": 11.528183333333333,
+    "ffprobeSeconds": 11.528183
+  },
+  "moov-end-audio-first.mp4": {
+    "seconds": 8.008,
+    "exact": {
+      "numerator": 1001,
+      "denominator": 125
+    },
+    "timescale": 30000,
+    "durationUnits": "240240",
+    "sttsSeconds": 8.008,
+    "ffprobeSeconds": 8.008
+  },
+  "vfr.mp4": {
+    "seconds": 4,
+    "exact": {
+      "numerator": 4,
+      "denominator": 1
+    },
+    "timescale": 120,
+    "durationUnits": "482",
+    "sttsSeconds": 4.016666666666667,
+    "ffprobeSeconds": 4
+  },
+  "h264.mov": {
+    "seconds": 11.528183333333333,
+    "exact": {
+      "numerator": 691691,
+      "denominator": 60000
+    },
+    "timescale": 120000,
+    "durationUnits": "1383382",
+    "sttsSeconds": 11.528183333333333,
+    "ffprobeSeconds": 11.528183
+  },
+  "portrait.mp4": {
+    "seconds": 1,
+    "exact": {
+      "numerator": 1,
+      "denominator": 1
+    },
+    "timescale": 15360,
+    "durationUnits": "15360",
+    "sttsSeconds": 1,
+    "ffprobeSeconds": 1
+  }
+}

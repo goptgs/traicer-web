@@ -1,0 +1,38 @@
+{
+  "c1382": {
+    "frameRate": {
+      "numerator": 120000,
+      "denominator": 1001
+    },
+    "frameCount": 1382,
+    "duration": {
+      "seconds": 11.528183333333333,
+      "exact": {
+        "numerator": 691691,
+        "denominator": 60000
+      }
+    },
+    "pictureSize": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "portrait": {
+    "frameRate": {
+      "numerator": 60,
+      "denominator": 1
+    },
+    "frameCount": 60,
+    "duration": {
+      "seconds": 1,
+      "exact": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    },
+    "pictureSize": {
+      "width": 720,
+      "height": 1280
+    }
+  }
+}

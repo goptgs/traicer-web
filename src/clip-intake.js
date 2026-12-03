@@ -1,13 +1,22 @@
 /*
- * Intake for the Customer's Clip (T-02a).
+ * Intake for the Customer's Clip (T-02a, T-02b).
  *
- * Reads the frame count and the stated average frame rate from an ISO base
- * media file (MP4, MOV, M4V) in the browser. Only box headers and the moov
- * box are read. The file is not modified.
+ * Reads the frame count, the stated average frame rate, and the duration
+ * from an ISO base media file (MP4, MOV, M4V) in the browser. The frame
+ * rate uses the video stts box. The recorded duration is the video mdhd
+ * duration divided by the mdhd timescale, which is the stream duration
+ * ffprobe reports. durationUnits is the stts sum and is returned as well.
+ * Only box headers and the moov box are read. The file is not modified.
  *
- * prepare(file, generation) runs the read, asks whether the browser can play
- * the file, and (when it can) draws Frame 1 as the Thumbnail.
+ * prepare(file, generation) runs the Importer's check. When the check
+ * passes it draws Frame 1 as the Thumbnail and records Metadata on that
+ * Clip. Metadata is frame rate, frame count, duration and picture size.
+ * The picture size is the size the browser shows, with any rotation applied.
+ * There is no second Metadata for the Traicer. Metadata is not shown.
  * PlaybackCopy.make is the seam for a later playback copy. It is not built here.
+ *
+ * check passes when the moov parse succeeds and either the browser can play
+ * the file or PlaybackCopy.make resolves a Blob. Otherwise the check fails.
  *
  * Usable from Node (require) and from a browser script tag (global ClipIntake).
  */
@@ -119,23 +128,52 @@
     return a;
   }
 
-  function timescaleOf(bytes, mdhd) {
+  function durationOf(durationUnits, timescale) {
+    var scale = BigInt(timescale);
+    var divisor = gcd(durationUnits, scale);
+    var numerator = durationUnits / divisor;
+    var denominator = scale / divisor;
+    if (numerator > BigInt(Number.MAX_SAFE_INTEGER) || denominator > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw fail("not a safe integer");
+    }
+    return {
+      seconds: Number(durationUnits) / timescale,
+      exact: { numerator: Number(numerator), denominator: Number(denominator) }
+    };
+  }
+
+  // The Importer's check. Pass: the moov parse succeeded, and the browser
+  // plays the Clip or a playback copy Blob was made. Every other case fails.
+  function check(facts) {
+    var parsed = !!(facts && facts.parsed);
+    var plays = !!(facts && facts.plays);
+    var copy = facts && facts.copy;
+    var hasCopy = typeof Blob !== "undefined" && copy instanceof Blob;
+    if (parsed && (plays || hasCopy)) return { pass: true };
+    var reason = (facts && facts.reason) || (parsed ? "not playable" : "not ready");
+    return { pass: false, reason: reason };
+  }
+
+  function mediaHeader(bytes, mdhd) {
     var version = bytes[mdhd.payload];
     var timescale;
+    var duration;
     if (version === 0) {
-      if (mdhd.payload + 16 > mdhd.end) throw fail("not ISO");
+      if (mdhd.payload + 20 > mdhd.end) throw fail("not ISO");
       timescale = readU32(bytes, mdhd.payload + 12);
+      duration = BigInt(readU32(bytes, mdhd.payload + 16));
     } else if (version === 1) {
-      if (mdhd.payload + 24 > mdhd.end) throw fail("not ISO");
+      if (mdhd.payload + 32 > mdhd.end) throw fail("not ISO");
       timescale = readU32(bytes, mdhd.payload + 20);
+      duration = readU64(bytes, mdhd.payload + 24);
     } else {
       throw fail("not ISO");
     }
     if (!timescale) throw fail("not ISO");
-    return timescale;
+    return { timescale: timescale, duration: duration };
   }
 
-  function rateFromStts(bytes, stts, timescale) {
+  function rateFromStts(bytes, stts, header) {
     if (stts.payload + 8 > stts.end) throw fail("not ISO");
     var entryCount = readU32(bytes, stts.payload + 4);
     if (stts.payload + 8 + entryCount * 8 > stts.end) throw fail("not ISO");
@@ -153,6 +191,7 @@
     var frames = Number(frameCount);
     if (frames < 2) throw fail("fewer than 2 frames");
     if (durationUnits <= 0n) throw fail("not ISO");
+    var timescale = header.timescale;
     var numerator = frameCount * BigInt(timescale);
     var denominator = durationUnits;
     var divisor = gcd(numerator, denominator);
@@ -162,9 +201,15 @@
       throw fail("not a safe integer");
     }
     if (denominator === 0n) throw fail("not ISO");
+    // mdhd duration is the track duration ffprobe reports. The stts sum can
+    // run a sample or two past it. Fall back to the stts sum when mdhd has none.
+    var stated = header.duration > 0n ? header.duration : durationUnits;
     return {
       frameCount: frames,
-      frameRate: { numerator: Number(numerator), denominator: Number(denominator) }
+      frameRate: { numerator: Number(numerator), denominator: Number(denominator) },
+      durationUnits: durationUnits,
+      timescale: timescale,
+      duration: durationOf(stated, timescale)
     };
   }
 
@@ -182,7 +227,7 @@
     if (!stbl) throw fail("not ISO");
     var stts = findChild(bytes, stbl, "stts");
     if (!stts) throw fail("not ISO");
-    return rateFromStts(bytes, stts, timescaleOf(bytes, mdhd));
+    return rateFromStts(bytes, stts, mediaHeader(bytes, mdhd));
   }
 
   function parseMoov(bytes) {
@@ -268,6 +313,14 @@
     }
   }
 
+  function probeReason(video) {
+    var err = video && video.error;
+    if (err && err.code === 3) return "MEDIA_ERR_DECODE";
+    if (err && err.code === 4) return "MEDIA_ERR_SRC_NOT_SUPPORTED";
+    if (err) return "not playable";
+    return "no loadeddata in 15 s";
+  }
+
   function openProbe(url) {
     return new Promise(function (resolve) {
       var video = document.createElement("video");
@@ -277,18 +330,18 @@
       video.setAttribute("playsinline", "");
       video.preload = "auto";
       var settled = false;
-      function finish(result) {
+      function finish(result, reason) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         video.removeEventListener("loadeddata", onReady);
         video.removeEventListener("error", onError);
         if (!result) release(video);
-        resolve(result);
+        resolve({ video: result || null, reason: result ? null : reason });
       }
-      function onReady() { finish(video); }
-      function onError() { finish(null); }
-      var timer = setTimeout(function () { finish(null); }, 15000);
+      function onReady() { finish(video, null); }
+      function onError() { finish(null, probeReason(video)); }
+      var timer = setTimeout(function () { finish(null, probeReason(video)); }, 15000);
       video.addEventListener("loadeddata", onReady);
       video.addEventListener("error", onError);
       video.src = url;
@@ -350,6 +403,29 @@
     });
   }
 
+  function metadataFrom(timing, width, height) {
+    return Object.freeze({
+      frameRate: Object.freeze({
+        numerator: timing.frameRate.numerator,
+        denominator: timing.frameRate.denominator
+      }),
+      frameCount: timing.frameCount,
+      duration: Object.freeze({
+        seconds: timing.duration.seconds,
+        exact: Object.freeze({
+          numerator: timing.duration.exact.numerator,
+          denominator: timing.duration.exact.denominator
+        })
+      }),
+      // The size the browser shows. videoWidth and videoHeight already
+      // include a rotation, so a turned Clip is not stored on its side.
+      pictureSize: Object.freeze({
+        width: width,
+        height: height
+      })
+    });
+  }
+
   function pauseForTest() {
     var ms = 0;
     if (typeof window !== "undefined" && window.__intakeDelay) {
@@ -387,37 +463,74 @@
       try {
         timing = await readBlob(file);
       } catch (err) {
-        return rejectReason(err && err.message ? err.message : "not ready");
+        var parsedGate = check({
+          parsed: null,
+          plays: false,
+          copy: null,
+          reason: err && err.message ? err.message : "not ready"
+        });
+        return rejectReason(parsedGate.reason);
       }
       if (generation !== currentGeneration) return rejectReason("abandoned");
       var src = URL.createObjectURL(file);
       urls.push(src);
-      var video = await openProbe(src);
+      var probed = await openProbe(src);
       if (generation !== currentGeneration) return rejectReason("abandoned");
+      var video = probed.video;
       if (!video) {
         var copy = await globalThis.PlaybackCopy.make(file, timing);
         if (generation !== currentGeneration) return rejectReason("abandoned");
-        if (!copy) return rejectReason("not playable");
+        var copyGate = check({
+          parsed: timing,
+          plays: false,
+          copy: copy,
+          reason: probed.reason
+        });
+        if (!copyGate.pass) return rejectReason(copyGate.reason);
         drop();
         src = URL.createObjectURL(copy);
         urls.push(src);
         var copyTiming;
         try {
           copyTiming = await readBlob(copy);
-        } catch (err) {
-          return rejectReason(err && err.message ? err.message : "not ready");
+        } catch (err2) {
+          var copyParse = check({
+            parsed: null,
+            plays: false,
+            copy: null,
+            reason: err2 && err2.message ? err2.message : "not ready"
+          });
+          return rejectReason(copyParse.reason);
         }
         if (!sameTiming(timing, copyTiming)) return rejectReason("playback copy timing");
-        video = await openProbe(src);
+        probed = await openProbe(src);
         if (generation !== currentGeneration) return rejectReason("abandoned");
-        if (!video) return rejectReason("not playable");
+        video = probed.video;
+        if (!video) {
+          var copyPlay = check({
+            parsed: timing,
+            plays: false,
+            copy: null,
+            reason: probed.reason || "not playable"
+          });
+          return rejectReason(copyPlay.reason);
+        }
+      } else {
+        var playGate = check({ parsed: timing, plays: true, copy: null });
+        if (!playGate.pass) return rejectReason(playGate.reason || "not ready");
       }
+      if (!video.videoWidth || !video.videoHeight) {
+        release(video);
+        var sizeGate = check({ parsed: timing, plays: false, copy: null, reason: "not playable" });
+        return rejectReason(sizeGate.reason);
+      }
+      var metadata = metadataFrom(timing, video.videoWidth, video.videoHeight);
       var thumbnailUrl;
       try {
         thumbnailUrl = await thumbnailOf(video, timing.frameRate);
-      } catch (err) {
+      } catch (err3) {
         release(video);
-        return rejectReason(err && err.message ? err.message : "not ready");
+        return rejectReason(err3 && err3.message ? err3.message : "not ready");
       }
       release(video);
       if (generation !== currentGeneration) {
@@ -434,7 +547,8 @@
             numerator: timing.frameRate.numerator,
             denominator: timing.frameRate.denominator
           }),
-          frameCount: timing.frameCount
+          frameCount: timing.frameCount,
+          metadata: metadata
         }),
         thumbnailUrl: thumbnailUrl
       };
@@ -444,6 +558,7 @@
   return {
     readTiming: readTiming,
     prepare: prepare,
+    check: check,
     session: session
   };
 }));

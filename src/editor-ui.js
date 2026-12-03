@@ -2,6 +2,7 @@
  * T-03 marking on the editor. Hang Time comes only from the Marking Assistant.
  * Frame rate and frame count are read from the Customer's Clip at Intake (T-02a):
  * the stated average frame rate, frames counted from Frame 1.
+ * The Clip reference's picture size is the Metadata picture size (T-02b).
  */
 (function () {
   "use strict";
@@ -561,11 +562,13 @@
   function clipReference() {
     var video = state.video;
     if (!video || video.readyState < 1 || !video.videoWidth || !video.videoHeight) return null;
+    var picture = state.metadata && state.metadata.pictureSize;
+    if (!picture || !picture.width || !picture.height) return null;
     return {
       src: state.src,
       frameRate: { numerator: state.frameRate.numerator, denominator: state.frameRate.denominator },
       frameCount: state.frameCount,
-      pictureSize: { width: video.videoWidth, height: video.videoHeight },
+      pictureSize: { width: picture.width, height: picture.height },
     };
   }
 
@@ -1009,6 +1012,7 @@
       src: clipSource.src,
       frameRate: rate,
       frameCount: clipSource.frameCount,
+      metadata: clipSource.metadata || null,
       markingTime: window.MarkingTime.createRecord({
         visible: document.visibilityState === "visible",
         inFront: true
@@ -1035,4 +1039,9 @@
   };
   window.__frameToX = frameToX;
   window.__xToFrame = xToFrame;
+  // Read-only view of the Clip's Metadata. Null before a Clip. Not shown.
+  window.__clipMetadata = function () {
+    if (!state || !state.metadata) return null;
+    return state.metadata;
+  };
 }());
