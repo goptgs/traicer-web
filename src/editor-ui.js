@@ -28,6 +28,10 @@
   var lastExport = null;
   var exporting = false;
   var exportWired = false;
+  // The reason line the Customer chose to see. It stays until an
+  // availability input changes, or until Export is available again.
+  var exportReason = null;
+  var exportReasonInputs = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -328,6 +332,9 @@
     if ($("message-5a").getAttribute("display") !== "none") {
       list.push({ x: 152, y: 628, w: 768, h: 36 });
     }
+    if ($("export-reason")) {
+      list.push({ x: 152, y: 628, w: 768, h: 36 });
+    }
     list.forEach(function (item) {
       item.x2 = item.x + item.w;
       item.y2 = item.y + item.h;
@@ -499,6 +506,7 @@
     if (!showHint) {
       if (hint) hint.remove();
       show(cross, false);
+      paintReason();
       return;
     }
     var hintY = 660;
@@ -511,6 +519,7 @@
     }, copy);
     cross.setAttribute("transform", "translate(" + pointer.x + " " + pointer.y + ")");
     show(cross, true);
+    paintReason();
   }
 
   function render() {
@@ -1019,16 +1028,91 @@
     node.setAttribute("fill", count === 0 ? "#FFD60A" : "#E8F4FA");
   }
 
-  function exportAvailable() {
+  function availabilityInputs() {
     var traicer = window.Renderer && window.Renderer.currentTraicer();
-    return !!(traicer && cashier && cashier.balance() >= 1);
+    return {
+      traicerKey: traicer ? window.ExportRules.traicerKey(traicer) : null,
+      balance: cashier ? cashier.balance() : 0,
+      lastKey: lastExport ? lastExport.key : null,
+    };
+  }
+
+  function sameAvailabilityInputs(left, right) {
+    return !!left && !!right
+      && left.traicerKey === right.traicerKey
+      && left.balance === right.balance
+      && left.lastKey === right.lastKey;
+  }
+
+  function currentAvailability() {
+    return window.ExportRules.availability({
+      traicer: window.Renderer && window.Renderer.currentTraicer(),
+      balance: cashier ? cashier.balance() : 0,
+      lastExport: lastExport,
+    });
+  }
+
+  function clearExportReasonIfStale() {
+    if (!exportReason) return;
+    var decision = currentAvailability();
+    if (decision.available || !sameAvailabilityInputs(availabilityInputs(), exportReasonInputs)) {
+      exportReason = null;
+      exportReasonInputs = null;
+    }
+  }
+
+  function removeExportReason() {
+    var node = $("export-reason");
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+  }
+
+  // The reason bar uses the same band as the 5a message. While that
+  // message or the place hint is showing, the bar is taken down and
+  // put back when the band is free, if the reason is still current.
+  function paintReason() {
+    if (!window.ExportRules || !window.Renderer) return;
+    clearExportReasonIfStale();
+    var text = exportReason ? window.ExportRules.reasonText(exportReason) : null;
+    if (!text || helperBlocked()) {
+      removeExportReason();
+      return;
+    }
+    var node = $("export-reason");
+    var label = $("export-reason-text");
+    if (!node) {
+      var svg = $("screen-editor").querySelector("svg");
+      node = el("g", { id: "export-reason" });
+      node.appendChild(el("rect", {
+        x: "152",
+        y: "628",
+        width: "768",
+        height: "36",
+        rx: "8",
+        ry: "8",
+        fill: "#0D2438",
+        stroke: "#FFD60A",
+        "stroke-width": "1",
+      }));
+      label = el("text", {
+        id: "export-reason-text",
+        x: "166",
+        y: "658",
+        "font-family": "Inter",
+        "font-size": "12",
+        "font-weight": "500",
+        fill: "#E8F4FA",
+      });
+      node.appendChild(label);
+      svg.appendChild(node);
+    }
+    if (label.textContent !== text) label.textContent = text;
   }
 
   function paintExportAvailability() {
     if (exporting) return;
     var button = $("export");
     if (!button) return;
-    var ready = exportAvailable();
+    var ready = currentAvailability().available;
     button.setAttribute("aria-disabled", ready ? "false" : "true");
     var rect = button.querySelector("rect");
     var label = button.querySelector("text");
@@ -1054,11 +1138,12 @@
 
   function paintHelper() {
     if (!window.ExportRules || !window.Renderer) return;
+    paintReason();
     var text = window.ExportRules.helper({
       traicer: window.Renderer.currentTraicer(),
       lastExport: lastExport,
     });
-    if (helperBlocked()) text = null;
+    if (helperBlocked() || exportReason) text = null;
     var node = $("export-helper");
     if (!text) {
       if (node && node.parentNode) node.parentNode.removeChild(node);
@@ -1084,10 +1169,17 @@
     event.preventDefault();
     event.stopPropagation();
     if (exporting) return;
+    var decision = currentAvailability();
+    if (!decision.available) {
+      exportReason = decision.reason;
+      exportReasonInputs = availabilityInputs();
+      paintHelper();
+      return;
+    }
+    // An unchanged Traicer collects nothing. The free copy is a later ticket.
+    if (!decision.collects) return;
     var traicer = window.Renderer.currentTraicer();
-    if (!traicer || !cashier || cashier.balance() < 1) return;
     var key = window.ExportRules.traicerKey(traicer);
-    if (lastExport && lastExport.key === key) return;
     exporting = true;
     var clipName = traicer.clip.name;
     var pending;

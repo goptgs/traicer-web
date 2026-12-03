@@ -274,3 +274,15 @@ The balance starts at 10 Tokens each time the page loads. There are no accounts.
 One helper line sits under the frame-step row. It is the same whether the Clip is playing or paused. Before there is a Traicer, it is not shown. When there is a Traicer that has not been Exported, it reads "Export uses 1 Token." After that Export, it reads "Exported. Another copy of this Traicer, unchanged, does not use a Token."
 
 `node --test test/*.test.js`: 66 passed, 0 failed. `npx playwright test`: 90 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/cashier.test.js`, `test/export-rules.test.js`, and `tests/export.spec.js`. Proof from the synthetic Clip is in `proof/t10/`. No video file is committed.
+
+### T-11 — Export does not happen with no Traicer or no Token
+
+Choosing Export when there is no Traicer, or when a Token would be collected and the balance is 0, does not Export. No recording starts. No Token is collected. Nothing is stored. The Clip file is not modified.
+
+Export is drawn dimmed when it is unavailable, and it can still be chosen. Until it is chosen, no reason line is shown. Choosing it shows one line in place of the helper, in the same bar as the 5a message. With no Traicer the line is "This Clip has no Traicer yet, so it cannot be Exported." With no Token the line is "You have no Token, so this Traicer cannot be Exported." The line stays until the Traicer, the balance, or the last Export changes, and it goes as soon as Export is available again. Choosing the dimmed Export again shows it again. There is no timer.
+
+At 0 Tokens, Export stays available when the Traicer is unchanged since its last Export, because that copy would not collect a Token. The copy itself is not made on this ticket. A balance of 0 reads "0 Tokens" in `#FFD60A`.
+
+While the 5a message or the place hint is in that band, the reason line is hidden. It comes back if it is still current. No other line was added for a Clip with no marks.
+
+`node --test test/*.test.js`: 68 passed, 0 failed. `npx playwright test`: 95 passed, 0 failed. Screen A on first load is unchanged. The new checks are `tests/export-guards.spec.js`, and `test/export-rules.test.js` now covers when Export is available. Proof from the synthetic Clip is in `proof/t11/`. No video file is committed.
