@@ -228,3 +228,13 @@ If the ball is not seen after Impact Timing, the Flight Fit is made from the han
 Not built: the Traice on the picture, the Renderer, or the Exporter.
 
 `node --test test/*.test.js`: 52 passed, 0 failed. `npx playwright test`: 70 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/flight-fit.test.js` and `tests/flight-fit.spec.js`. Proof is in `proof/t06b/`. No video file is committed.
+
+### T-07 — The one default Style, kept with the Clip
+
+v1 has one Style. There is no pick and no Style control. The Customer sees the same editor as before. The Style is recorded with the Clip when the editor opens, and it is the Style the Renderer will use for that Clip's Traicer. Nothing is stored, and a reload still returns to Screen A.
+
+The default Style is one solid line in the brand accent colour. It is drawn as three stacked strokes, glow underneath, then the accent stroke, then a white core on top. Caps and joins are round. The widths are set for the 768×432 Clip window and scale with the shorter side of the picture as it is drawn. In that window a 16:9 Clip is scale 1. A 3840×2160 Traicer is scale 5. A 1080×1920 portrait Traicer is scale 2.5.
+
+Not built: a Style control, a second Style, the Traice drawn on the editor picture, the Renderer, or the Exporter.
+
+`node --test test/*.test.js`: 55 passed, 0 failed. `npx playwright test`: 75 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/style.test.js` and `tests/style.spec.js`. Proof is in `proof/t07/`. No video file is committed.
