@@ -9,6 +9,11 @@
  * before ".mp4") then " TrAIcer vN.mp4", N from 1. A Clip whose name
  * ends in another suffix, such as .mov, uses the part before the last dot.
  *
+ * availability is whether Export can run, and whether a Token would be
+ * collected. No Traicer cannot be Exported. A Traicer unchanged since
+ * the last Export can, and it collects nothing, at any balance including
+ * 0. Any other Traicer collects one Token, and at 0 it cannot be Exported.
+ *
  * Usable from Node (require) and from a browser script tag
  * (global ExportRules).
  */
@@ -23,6 +28,8 @@
 
   var USES_TOKEN = "Export uses 1 Token.";
   var UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+  var NO_TRAICER = "This Clip has no Traicer yet, so it cannot be Exported.";
+  var NO_TOKEN = "You have no Token, so this Traicer cannot be Exported.";
   var CLIP_SUFFIX = " CLIP.mp4";
 
   function traicerKey(traicer) {
@@ -74,12 +81,40 @@
     return n + " Tokens";
   }
 
+  // No Traicer first. Then an unchanged Traicer, which collects nothing.
+  // Otherwise a Token would be collected, which needs a balance of at least 1.
+  function availability(input) {
+    var traicer = input && input.traicer;
+    var balance = input && input.balance;
+    var lastExport = input && input.lastExport;
+    if (!traicer) {
+      return { available: false, collects: false, reason: "no-traicer" };
+    }
+    if (lastExport && lastExport.key === traicerKey(traicer)) {
+      return { available: true, collects: false, reason: null };
+    }
+    if (balance >= 1) {
+      return { available: true, collects: true, reason: null };
+    }
+    return { available: false, collects: true, reason: "no-token" };
+  }
+
+  function reasonText(reason) {
+    if (reason === "no-traicer") return NO_TRAICER;
+    if (reason === "no-token") return NO_TOKEN;
+    return null;
+  }
+
   return {
     USES_TOKEN: USES_TOKEN,
     UNCHANGED: UNCHANGED,
+    NO_TRAICER: NO_TRAICER,
+    NO_TOKEN: NO_TOKEN,
     traicerKey: traicerKey,
     filename: filename,
     helper: helper,
     balanceText: balanceText,
+    availability: availability,
+    reasonText: reasonText,
   };
 }));

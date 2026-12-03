@@ -72,3 +72,55 @@ test("balance text is Tokens, and Token when there is one", () => {
   assert.equal(ExportRules.balanceText(1), "1 Token");
   assert.equal(ExportRules.balanceText(0), "0 Tokens");
 });
+
+test("availability for every traicer, balance and last Export", () => {
+  const traicer = sample();
+  const key = ExportRules.traicerKey(traicer);
+  const traicers = [
+    ["no traicer", null],
+    ["traicer", traicer],
+  ];
+  const balances = [0, 1, 10];
+  const lasts = [
+    ["no lastExport", null],
+    ["lastExport equal", { key: key, n: 1, filename: "Shot TrAIcer v1.mp4" }],
+    ["lastExport different", { key: key + "-other", n: 1, filename: "Shot TrAIcer v2.mp4" }],
+  ];
+  const seen = [];
+  traicers.forEach((traicerRow) => {
+    balances.forEach((balance) => {
+      lasts.forEach((lastRow) => {
+        const got = ExportRules.availability({
+          traicer: traicerRow[1],
+          balance: balance,
+          lastExport: lastRow[1],
+        });
+        let want;
+        if (traicerRow[0] === "no traicer") {
+          want = { available: false, collects: false, reason: "no-traicer" };
+        } else if (lastRow[0] === "lastExport equal") {
+          want = { available: true, collects: false, reason: null };
+        } else if (balance >= 1) {
+          want = { available: true, collects: true, reason: null };
+        } else {
+          want = { available: false, collects: true, reason: "no-token" };
+        }
+        assert.deepEqual(got, want, traicerRow[0] + " balance " + balance + " " + lastRow[0]);
+        seen.push(traicerRow[0] + "/" + balance + "/" + lastRow[0]);
+      });
+    });
+  });
+  assert.equal(seen.length, 18);
+});
+
+test("reason text is the OPEN 7 and OPEN 8 lines", () => {
+  assert.equal(
+    ExportRules.reasonText("no-traicer"),
+    "This Clip has no Traicer yet, so it cannot be Exported."
+  );
+  assert.equal(
+    ExportRules.reasonText("no-token"),
+    "You have no Token, so this Traicer cannot be Exported."
+  );
+  assert.equal(ExportRules.reasonText(null), null);
+});
