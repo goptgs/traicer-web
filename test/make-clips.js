@@ -67,6 +67,10 @@ function ensureC1382() {
   return out;
 }
 
+function ffprobeDuration(file) {
+  return Number(probeCsv(file, "stream=duration"));
+}
+
 function ffprobeTiming(file) {
   const json = execFileSync("ffprobe", [
     "-v", "error",
@@ -174,5 +178,6 @@ module.exports = {
   ensureC1382: ensureC1382,
   ensureIntakeFixtures: ensureIntakeFixtures,
   ffprobeTiming: ffprobeTiming,
+  ffprobeDuration: ffprobeDuration,
   clipPath: clipPath,
 };

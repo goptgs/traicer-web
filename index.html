@@ -235,6 +235,30 @@
     document.body.appendChild(clipFile);
 
     var intakeGeneration = 0;
+    var UNREADABLE_LINE = "This Clip can't be read. Try another video file.";
+
+    function removeUnreadable() {
+      var line = document.getElementById("clip-unreadable");
+      if (line && line.parentNode) line.parentNode.removeChild(line);
+    }
+
+    function showUnreadable() {
+      removeUnreadable();
+      var svg = document.querySelector("#screen-a > svg");
+      if (!svg) return;
+      var line = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      line.setAttribute("id", "clip-unreadable");
+      line.setAttribute("x", "640");
+      line.setAttribute("y", "540");
+      line.setAttribute("text-anchor", "middle");
+      line.setAttribute("font-family", "Inter");
+      line.setAttribute("font-size", "12");
+      line.setAttribute("font-weight", "400");
+      line.setAttribute("fill", "#C9D8E3");
+      line.textContent = UNREADABLE_LINE;
+      svg.appendChild(line);
+    }
+
     document.getElementById("upload").addEventListener("click", function () {
       clipFile.value = "";
       clipFile.click();
@@ -242,6 +266,7 @@
     clipFile.addEventListener("change", function () {
       var file = clipFile.files && clipFile.files[0];
       if (!file) return;
+      removeUnreadable();
       intakeGeneration += 1;
       var generation = intakeGeneration;
       window.ClipIntake.prepare(file, generation).then(function (ready) {
@@ -258,6 +283,7 @@
       }, function (reason) {
         if (generation !== intakeGeneration) return;
         console.info("Clip not ready:", reason);
+        showUnreadable();
       });
     });
   </script>

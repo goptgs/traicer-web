@@ -4,14 +4,27 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ClipIntake = require("../src/clip-intake");
 const PlaybackCopy = require("../src/playback-copy");
-const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("./make-clips");
+const { ensureIntakeFixtures, ffprobeTiming, ffprobeDuration, clipPath } = require("./make-clips");
 
 let timingReport = {};
+let durationReport = {};
 
 before(function () {
   ensureIntakeFixtures();
   fs.mkdirSync("proof/t02a", { recursive: true });
+  fs.mkdirSync("proof/t02b", { recursive: true });
 });
+
+function gcdOf(left, right) {
+  let a = left < 0n ? -left : left;
+  let b = right < 0n ? -right : right;
+  while (b !== 0n) {
+    const next = a % b;
+    a = b;
+    b = next;
+  }
+  return a;
+}
 
 function openReader(file) {
   const size = fs.statSync(file).size;
@@ -58,7 +71,30 @@ async function expectMatch(name) {
   const timing = await ClipIntake.readTiming(reader.readRange, reader.size);
   assert.deepEqual(timing.frameCount, expected.frameCount);
   assert.deepEqual(timing.frameRate, expected.frameRate);
-  timingReport[name] = { parser: timing, ffprobe: expected };
+  const probedDuration = ffprobeDuration(file);
+  assert.equal(Number.isFinite(probedDuration), true, name + " ffprobe duration");
+  const gap = Math.abs(timing.duration.seconds - probedDuration);
+  assert.equal(gap < 1e-6, true, name + " duration " + timing.duration.seconds + " vs " + probedDuration);
+  const units = timing.durationUnits;
+  const scale = BigInt(timing.timescale);
+  assert.equal(typeof units, "bigint");
+  assert.ok(units > 0n, name + " stts sum");
+  const exactNum = BigInt(timing.duration.exact.numerator);
+  const exactDen = BigInt(timing.duration.exact.denominator);
+  assert.equal(gcdOf(exactNum, exactDen), 1n);
+  assert.ok(Math.abs(timing.duration.seconds - Number(exactNum) / Number(exactDen)) < 1e-9);
+  timingReport[name] = {
+    parser: { frameCount: timing.frameCount, frameRate: timing.frameRate },
+    ffprobe: expected,
+  };
+  durationReport[name] = {
+    seconds: timing.duration.seconds,
+    exact: timing.duration.exact,
+    timescale: timing.timescale,
+    durationUnits: units.toString(),
+    sttsSeconds: Number(units) / timing.timescale,
+    ffprobeSeconds: probedDuration,
+  };
   return { timing: timing, reader: reader, expected: expected };
 }
 
@@ -66,6 +102,12 @@ test("c1382.mp4 matches ffprobe", async function () {
   const result = await expectMatch("c1382.mp4");
   assert.equal(result.timing.frameCount, 1382);
   assert.deepEqual(result.timing.frameRate, { numerator: 120000, denominator: 1001 });
+  const reduced = gcdOf(BigInt(1382 * 1001), 120000n);
+  assert.equal(result.timing.durationUnits, BigInt(1382 * 1001));
+  assert.equal(result.timing.timescale, 120000);
+  assert.equal(result.timing.duration.exact.numerator, Number(BigInt(1382 * 1001) / reduced));
+  assert.equal(result.timing.duration.exact.denominator, Number(120000n / reduced));
+  assert.equal(result.timing.duration.seconds, (1382 * 1001) / 120000);
 });
 
 test("moov at end, audio track first, matches ffprobe", async function () {
@@ -90,6 +132,10 @@ test("variable frame rate uses the average", async function () {
   const result = await expectMatch("vfr.mp4");
   assert.equal(result.timing.frameCount, 360);
   assert.deepEqual(result.timing.frameRate, { numerator: 21600, denominator: 241 });
+  assert.equal(result.timing.durationUnits, 482n);
+  assert.equal(result.timing.timescale, 120);
+  assert.equal(result.timing.duration.seconds, 4);
+  assert.deepEqual(result.timing.duration.exact, { numerator: 4, denominator: 1 });
 });
 
 test("h264.mov matches ffprobe", async function () {
@@ -191,6 +237,27 @@ test("a 64-bit largesize box header is parsed", async function () {
   assert.deepEqual(timing.frameRate, { numerator: 30, denominator: 1 });
 });
 
+test("check outcome table", async function () {
+  const good = openReader(clipPath("c1382.mp4"));
+  const parsed = await ClipIntake.readTiming(good.readRange, good.size);
+  assert.equal(ClipIntake.check({ parsed: parsed, plays: true, copy: null }).pass, true);
+  const notPlayable = ClipIntake.check({ parsed: parsed, plays: false, copy: null });
+  assert.equal(notPlayable.pass, false);
+  assert.equal(notPlayable.reason, "not playable");
+  let parseReason = "";
+  try {
+    const bad = openReader(clipPath("not-a-video.mp4"));
+    await ClipIntake.readTiming(bad.readRange, bad.size);
+  } catch (err) {
+    parseReason = err.message;
+  }
+  const parseFail = ClipIntake.check({ parsed: null, plays: false, copy: null, reason: parseReason });
+  assert.equal(parseFail.pass, false);
+  assert.equal(parseFail.reason, "not ISO");
+  assert.equal(ClipIntake.check({ parsed: parsed, plays: false, copy: new Blob(["copy"]) }).pass, true);
+  assert.equal(ClipIntake.check({ parsed: null, plays: true, copy: new Blob(["copy"]) }).pass, false);
+});
+
 test("playback copy seam resolves null", async function () {
   assert.equal(await PlaybackCopy.make({ name: "clip.mp4" }, { frameCount: 2, frameRate: { numerator: 1, denominator: 1 } }), null);
 });
@@ -208,4 +275,6 @@ test("intake sources do not reach out", function () {
 after(function () {
   fs.mkdirSync("proof/t02a", { recursive: true });
   fs.writeFileSync("proof/t02a/timing.json", JSON.stringify(timingReport, null, 2) + "\n");
+  fs.mkdirSync("proof/t02b", { recursive: true });
+  fs.writeFileSync("proof/t02b/duration.json", JSON.stringify(durationReport, null, 2) + "\n");
 });

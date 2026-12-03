@@ -194,3 +194,13 @@ If the browser cannot play the Clip as handed in, Screen A stays as drawn and no
 Not on this screen: the Importer's check, Metadata, the "can't be read" line, a waiting state, a Batch, Add, delete, a second Clip, Export, Style, Traice, or Flight Fit.
 
 `node --test test/*.test.js`: 40 passed, 0 failed. `npx playwright test`: 60 passed, 0 failed. The new checks are `test/clip-intake.test.js` and `tests/intake.spec.js`. Screen A, the editor, marking, the hand-off and Marking Time still pass, now on the Customer's Clip. Proof is in `proof/t02a/`. No video file is committed.
+
+### T-02b — The Importer checks the Clip and records its Metadata
+
+Before the editor opens, the Importer checks the Clip. The check passes when the file can be read as a video and the browser can play it as handed in. A playback copy is still not made. If the check fails, Screen A stays and one line appears directly under UPLOAD: "This Clip can't be read. Try another video file." The line uses the same hint style as the editor (Inter, 12px, weight 400, `#C9D8E3`). Choosing another file removes the line at that moment, before the new file is read. Cancelling the chooser leaves the line where it is. A second file that also fails shows the line again, and there is still only one. There is no Token.
+
+When the check passes, Metadata is recorded with that Clip. Metadata is the frame rate, the frame count, the duration, and the picture size. The frame rate and the frame count are the same values T-02a already kept on the Clip. The duration is the length stated in the Clip's timing header. The picture size is the width and height the browser shows, with any rotation already applied. Metadata is not shown anywhere on the editor, and it is not written to the console. There is no second kind of Metadata for the Traicer. The picture size sent on with the four marks is this same picture size.
+
+Not built: a playback copy, in-browser transcoding, a waiting state, a Batch, Add, delete, a second Clip, Export, Style, Traice, or Flight Fit.
+
+`node --test test/*.test.js`: 41 passed, 0 failed. `npx playwright test`: 65 passed, 0 failed. Screen A on first load is unchanged. The new checks extend `test/clip-intake.test.js` and `tests/intake.spec.js`. Proof is in `proof/t02b/`. No video file is committed.
