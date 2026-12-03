@@ -572,6 +572,10 @@
   }
 
   function afterMarksChange() {
+    var marks = state.clip.marks;
+    if (!state.markingTime.started && (marks["Initial Ball Position"] || marks["Impact Timing"] || marks["Landing Moment"] || marks["Landing Location"])) {
+      window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
+    }
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) {
       if (marksBlockHandOff()) state.lastSent = null;
@@ -975,6 +979,13 @@
       state.selected = null;
       render();
     });
+    document.addEventListener("visibilitychange", function () {
+      if (!state) return;
+      window.MarkingTime.noteConditions(state.markingTime, {
+        visible: document.visibilityState === "visible",
+        inFront: true
+      }, performance.now());
+    });
   }
 
   window.startMarkingEditor = function (clipFileReady) {
@@ -990,6 +1001,10 @@
       targetFrame: 1,
       shownFrame: 0,
       lastSent: null,
+      markingTime: window.MarkingTime.createRecord({
+        visible: document.visibilityState === "visible",
+        inFront: true
+      }),
       clip: window.MarkingAssistant.createClip({ frameRate: FRAME_RATE })
     };
     window.MarkingClip = state.clip;
@@ -999,6 +1014,14 @@
     bind();
     showFrame(1);
     window.__testingShowFrame = showFrame;
+    window.__markingTime = function () {
+      var record = state.markingTime;
+      return Object.freeze({
+        started: record.started,
+        counting: window.MarkingTime.isCounting(record),
+        milliseconds: window.MarkingTime.milliseconds(record, performance.now())
+      });
+    };
     window.__frameToX = frameToX;
     window.__xToFrame = xToFrame;
   };

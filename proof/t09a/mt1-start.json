@@ -1,0 +1,28 @@
+{
+  "reads": [
+    {
+      "step": "openEditor, then wait 1500 ms",
+      "markingTime": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      }
+    },
+    {
+      "step": "click Landing Location row, then wait 500 ms",
+      "markingTime": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      }
+    },
+    {
+      "step": "page.mouse.click Landing Location at (623, 294)",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1.6999999999534339
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "reads": [
+    {
+      "step": "place Initial Ball Position, Landing Location and Impact Timing at 189, wait 600 ms",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 719.1000000000931
+      }
+    },
+    {
+      "step": "Clear Initial Ball Position, Landing Location and Impact Timing",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 821.2000000000698
+      }
+    },
+    {
+      "step": "wait 500 ms after every Clear",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1324.4000000000233
+      }
+    },
+    {
+      "step": "place Initial Ball Position again at (501, 336)",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1352.3000000000466
+      }
+    }
+  ]
+}

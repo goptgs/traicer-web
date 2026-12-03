@@ -1,0 +1,36 @@
+{
+  "reads": [
+    {
+      "step": "place Initial Ball Position, wait 500 ms, hide",
+      "markingTime": {
+        "started": true,
+        "counting": false,
+        "milliseconds": 502.5999999999767
+      }
+    },
+    {
+      "step": "wait 1500 ms while hidden",
+      "markingTime": {
+        "started": true,
+        "counting": false,
+        "milliseconds": 502.5999999999767
+      }
+    },
+    {
+      "step": "show, then wait 500 ms",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1005.0999999999767
+      }
+    },
+    {
+      "step": "hide, hide, wait 500 ms, show, show, wait 300 ms",
+      "markingTime": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1312.0999999999767
+      }
+    }
+  ]
+}

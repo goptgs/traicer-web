@@ -1,0 +1,61 @@
+{
+  "cases": [
+    {
+      "mark": "Initial Ball Position",
+      "afterNonMarking": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      },
+      "afterMark": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1
+      }
+    },
+    {
+      "mark": "Impact Timing",
+      "afterNonMarking": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      },
+      "afterReturnToFrame1": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      },
+      "afterMark": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 1.900000000023283
+      }
+    },
+    {
+      "mark": "Landing Moment",
+      "afterNonMarking": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      },
+      "afterMark": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 2
+      }
+    },
+    {
+      "mark": "Landing Location",
+      "afterNonMarking": {
+        "started": false,
+        "counting": false,
+        "milliseconds": 0
+      },
+      "afterMark": {
+        "started": true,
+        "counting": true,
+        "milliseconds": 0.8000000000465661
+      }
+    }
+  ]
+}
