@@ -204,3 +204,15 @@ When the check passes, Metadata is recorded with that Clip. Metadata is the fram
 Not built: a playback copy, in-browser transcoding, a waiting state, a Batch, Add, delete, a second Clip, Export, Style, Traice, or Flight Fit.
 
 `node --test test/*.test.js`: 41 passed, 0 failed. `npx playwright test`: 65 passed, 0 failed. Screen A on first load is unchanged. The new checks extend `test/clip-intake.test.js` and `tests/intake.spec.js`. Proof is in `proof/t02b/`. No video file is committed.
+
+### T-06a — The Flight Modeller tracks the ball from the Customer's seed
+
+When the four marks are on the Clip, the Flight Modeller follows the ball from the Customer's Initial Ball Position and Impact Timing. It reads the Clip as handed in, at full picture size, one frame at a time. It stops at the first frame where the ball is no longer visible, and it never runs past the Landing Moment frame. The spots after the ball disappears, fitted to the Landing Location, are the next ticket.
+
+The track is the Flight Modeller's own working data. It is not a mark. It is not shown to the Customer. It does not change the Clip, and it does not change the four marks. A newer hand-off abandons the older run. Nothing new is written to the console. The line "Flight Modeller received" is unchanged.
+
+If the ball is never visible after the seed, the track is empty. One missed frame is tolerated. Two missed frames in a row mean the ball is no longer visible. A search window that has left the picture stops the track there.
+
+Not built: the Flight Fit to the Landing Location, the Traice, the Renderer, or the Exporter.
+
+`node --test test/*.test.js`: 48 passed, 0 failed. `npx playwright test`: 67 passed, 0 failed. Screen A on first load is unchanged. The new checks are `test/ball-tracker.test.js`, `test/flight-modeller.test.js`, and `tests/ball-track.spec.js`. Proof is in `proof/t06a/`. No video file is committed.

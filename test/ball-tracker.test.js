@@ -1,0 +1,194 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const BallTracker = require("../src/ball-tracker");
+
+function noiseAt(frame, x, y) {
+  let n = Math.imul(frame + 1, 374761393) ^ Math.imul(x + 1, 668265263) ^ Math.imul(y + 1, 1449542717);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  n = (n ^ (n >>> 16)) >>> 0;
+  return (n % 17) - 8;
+}
+
+function clampByte(value) {
+  return Math.max(0, Math.min(255, value));
+}
+
+function arcCentre(frame) {
+  const t = Math.max(0, (frame - 31) / 60);
+  return {
+    x: 480 + 120 * t - 8 * t * t,
+    y: 520 - 300 * t + 75 * t * t,
+  };
+}
+
+function paintArc(frame, x, y, visibleUntil) {
+  const n = noiseAt(frame, x, y);
+  let r = 47 + n;
+  let g = 93 + n;
+  let b = 42 + n;
+  if (x >= 420 && x < 460 && y >= 420 && y < 490) {
+    r = 255;
+    g = 255;
+    b = 255;
+  }
+  if (frame >= 19 && frame <= 41) {
+    const clubX = 300 + (frame - 19) * 14;
+    if (x >= clubX && x < clubX + 60 && y >= 512 && y < 526) {
+      r = 0x20;
+      g = 0x20;
+      b = 0x20;
+    }
+  }
+  if (frame >= 1 && frame <= visibleUntil) {
+    const centre = arcCentre(frame);
+    const dx = (x + 0.5) - centre.x;
+    const dy = (y + 0.5) - centre.y;
+    if (dx * dx + dy * dy <= 4.6 * 4.6) {
+      r = 235;
+      g = 235;
+      b = 235;
+    }
+  }
+  return [clampByte(r), clampByte(g), clampByte(b)];
+}
+
+function frameImage(frame, width, height, colorAt) {
+  return {
+    frame,
+    width,
+    height,
+    rect(x, y, w, h) {
+      const x0 = Math.max(0, Math.floor(x));
+      const y0 = Math.max(0, Math.floor(y));
+      const x1 = Math.min(width, Math.ceil(x + w));
+      const y1 = Math.min(height, Math.ceil(y + h));
+      const rw = Math.max(0, x1 - x0);
+      const rh = Math.max(0, y1 - y0);
+      const data = new Uint8ClampedArray(rw * rh * 4);
+      for (let py = 0; py < rh; py += 1) {
+        for (let px = 0; px < rw; px += 1) {
+          const rgb = colorAt(frame, x0 + px, y0 + py);
+          const index = (py * rw + px) * 4;
+          data[index] = rgb[0];
+          data[index + 1] = rgb[1];
+          data[index + 2] = rgb[2];
+          data[index + 3] = 255;
+        }
+      }
+      return { data, width: rw, height: rh };
+    },
+  };
+}
+
+function arcRead(visibleUntil) {
+  return function read(frame) {
+    return Promise.resolve(frameImage(frame, 1280, 720, (f, x, y) => paintArc(f, x, y, visibleUntil)));
+  };
+}
+
+test("the ball is followed from the seed until it leaves the picture", async () => {
+  const track = await BallTracker.track({
+    seed: { x: 480, y: 520 },
+    startFrame: 31,
+    endFrame: 211,
+    pictureSize: { width: 1280, height: 720 },
+    read: arcRead(121),
+  });
+  assert.equal(track.stopReason, "not-visible");
+  assert.equal(track.lastFrame, 121);
+  assert.equal(Object.isFrozen(track), true);
+  const byFrame = new Map(track.points.map((point) => [point.frame, point]));
+  for (let frame = 32; frame <= 121; frame += 1) {
+    const point = byFrame.get(frame);
+    assert.ok(point, "missing frame " + frame);
+    const centre = arcCentre(frame);
+    const error = Math.hypot(point.x - centre.x, point.y - centre.y);
+    assert.ok(error <= 1.5, "frame " + frame + " off by " + error.toFixed(3));
+  }
+  assert.equal(track.points.some((point) => point.frame > 121), false);
+  assert.equal(track.points.some((point) => point.frame <= 31), false);
+  for (let index = 1; index < track.points.length; index += 1) {
+    assert.ok(track.points[index].frame > track.points[index - 1].frame);
+  }
+});
+
+test("a ball that stays visible through Landing Moment stops there", async () => {
+  const track = await BallTracker.track({
+    seed: { x: 480, y: 520 },
+    startFrame: 31,
+    endFrame: 50,
+    pictureSize: { width: 1280, height: 720 },
+    read: arcRead(400),
+  });
+  assert.equal(track.stopReason, "landing-moment");
+  assert.equal(track.lastFrame, 50);
+  assert.equal(track.points.length, 19);
+  track.points.forEach((point) => {
+    const centre = arcCentre(point.frame);
+    assert.ok(Math.hypot(point.x - centre.x, point.y - centre.y) <= 1.5);
+  });
+});
+
+test("a ball that is gone right after Impact Timing leaves an empty track", async () => {
+  const track = await BallTracker.track({
+    seed: { x: 480, y: 520 },
+    startFrame: 31,
+    endFrame: 80,
+    pictureSize: { width: 1280, height: 720 },
+    read: arcRead(31),
+  });
+  assert.deepEqual(track.points, []);
+  assert.equal(track.stopReason, "not-visible");
+});
+
+test("a ball that leaves the right edge stops as left-picture", async () => {
+  const width = 200;
+  const height = 800;
+  const centres = {
+    1: 20,
+    2: 40,
+    3: 70,
+    4: 130,
+    5: 190,
+  };
+  function centreX(frame) {
+    return Object.prototype.hasOwnProperty.call(centres, frame) ? centres[frame] : null;
+  }
+  const read = (frame) => Promise.resolve(frameImage(frame, width, height, (f, x, y) => {
+    const n = noiseAt(f, x, y);
+    let r = 40 + n;
+    let g = 90 + n;
+    let b = 40 + n;
+    const cx = centreX(f);
+    if (cx !== null) {
+      const dx = (x + 0.5) - cx;
+      const dy = (y + 0.5) - 400;
+      if (dx * dx + dy * dy <= 4.6 * 4.6) {
+        r = 235;
+        g = 235;
+        b = 235;
+      }
+    }
+    return [clampByte(r), clampByte(g), clampByte(b)];
+  }));
+  const track = await BallTracker.track({
+    seed: { x: 20, y: 400 },
+    startFrame: 1,
+    endFrame: 30,
+    pictureSize: { width, height },
+    read,
+  });
+  assert.equal(track.stopReason, "left-picture");
+  assert.ok(track.lastFrame < 30);
+  assert.ok(track.points.length >= 1);
+});
+
+test("the tracker source stays free of the browser and of Math.random", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/ball-tracker.js"), "utf8");
+  for (const word of ["document", "fetch", "localStorage", "Math.random"]) {
+    assert.equal(source.includes(word), false, word);
+  }
+  assert.equal(Object.isFrozen(BallTracker.DEFAULTS), true);
+});
