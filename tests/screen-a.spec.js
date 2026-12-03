@@ -4,12 +4,9 @@ const { readFileSync } = require('node:fs');
 const MAIN = 'Load up your shot clip(s) to start traicing';
 const SUB = "It's most optimal to just load videos of your trimmed shot(s)";
 
-test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token', async ({ page }) => {
+test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s own file chooser, no Token', async ({ page }) => {
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
-  page.on('filechooser', () => {
-    throw new Error('UPLOAD must not open a file picker');
-  });
 
   await page.goto('/');
   await page.evaluate(async () => {
@@ -161,7 +158,12 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
   expect(await page.locator('css=svg line').count()).toBe(1);
   expect(await page.locator('css=svg text').count()).toBe(4);
   expect(await page.getByRole('button').count()).toBe(1);
-  expect(await page.locator('a, form, input, video, canvas, img, iframe').count()).toBe(0);
+  expect(await page.locator('a, form, video, canvas, img, iframe').count()).toBe(0);
+  const clipFile = page.locator('#clip-file');
+  await expect(clipFile).toHaveCount(1);
+  await expect(clipFile).toHaveAttribute('type', 'file');
+  await expect(clipFile).toHaveAttribute('hidden', '');
+  expect(await clipFile.evaluate((el) => el.closest('#screen-a'))).toBeNull();
   expect(await page.locator('script').count()).toBe(1);
 
   const scroll = await page.evaluate(() => ({
@@ -196,13 +198,17 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD stays here, no Token',
   await expect(page.locator('#message-main')).toHaveText(MAIN);
 
   const requestCount = requests.length;
+  const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'UPLOAD' }).click();
+  const chooser = await chooserPromise;
+  expect(chooser.isMultiple()).toBe(false);
+  await chooser.setFiles([]);
   await page.waitForTimeout(200);
 
   expect(page.url()).toBe(urlBefore);
   expect(await page.locator('#screen-a').innerHTML()).toBe(domBefore);
-  await expect(page.locator('#screen-a')).toBeHidden();
-  await expect(page.locator('#screen-editor')).toBeVisible();
+  await expect(page.locator('#screen-a')).toBeVisible();
+  await expect(page.locator('#screen-editor')).toHaveCount(0);
 
   const stillHere = await page.evaluate(() => {
     const before = document.getElementById('screen-a').innerHTML;

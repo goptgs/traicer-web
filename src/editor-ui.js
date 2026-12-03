@@ -1,13 +1,11 @@
 /*
  * T-03 marking on the editor. Hang Time comes only from the Marking Assistant.
- * Frame rate is fixed for this proof Clip (FLOWS: 120000/1001). The frame
- * count is 1382. Reading the rate from the file is not done here.
+ * Frame rate and frame count are read from the Customer's Clip at Intake (T-02a):
+ * the stated average frame rate, frames counted from Frame 1.
  */
 (function () {
   "use strict";
 
-  var FRAME_RATE = { numerator: 120000, denominator: 1001 };
-  var FRAME_COUNT = 1382;
   var CLIP_X = 152;
   var CLIP_Y = 88;
   var CLIP_W = 768;
@@ -34,16 +32,16 @@
   }
 
   function frameToX(frame) {
-    return 196 + 712 * (frame - 1) / (FRAME_COUNT - 1);
+    return 196 + 712 * (frame - 1) / (state.frameCount - 1);
   }
 
   function xToFrame(x) {
-    var span = FRAME_COUNT - 1;
+    var span = state.frameCount - 1;
     if (x <= 196) return 1;
-    if (x >= 196 + 712) return FRAME_COUNT;
+    if (x >= 196 + 712) return state.frameCount;
     var raw = (x - 196) / 712 * span;
-    var lower = clamp(Math.floor(raw) + 1, 1, FRAME_COUNT);
-    var upper = clamp(lower + 1, 1, FRAME_COUNT);
+    var lower = clamp(Math.floor(raw) + 1, 1, state.frameCount);
+    var upper = clamp(lower + 1, 1, state.frameCount);
     var lowerDist = Math.abs(frameToX(lower) - x);
     var upperDist = Math.abs(frameToX(upper) - x);
     if (upperDist < lowerDist) return upper;
@@ -52,11 +50,11 @@
   }
 
   function frameMediaTime(frame) {
-    return ((frame - 1) + 0.5) * FRAME_RATE.denominator / FRAME_RATE.numerator;
+    return ((frame - 1) + 0.5) * state.frameRate.denominator / state.frameRate.numerator;
   }
 
   function frameFromMediaTime(mediaTime) {
-    return clamp(Math.floor(mediaTime * FRAME_RATE.numerator / FRAME_RATE.denominator + 1e-6) + 1, 1, FRAME_COUNT);
+    return clamp(Math.floor(mediaTime * state.frameRate.numerator / state.frameRate.denominator + 1e-6) + 1, 1, state.frameCount);
   }
 
   function svgPoint(event) {
@@ -564,9 +562,9 @@
     var video = state.video;
     if (!video || video.readyState < 1 || !video.videoWidth || !video.videoHeight) return null;
     return {
-      src: "media/clip.mp4",
-      frameRate: { numerator: FRAME_RATE.numerator, denominator: FRAME_RATE.denominator },
-      frameCount: FRAME_COUNT,
+      src: state.src,
+      frameRate: { numerator: state.frameRate.numerator, denominator: state.frameRate.denominator },
+      frameCount: state.frameCount,
       pictureSize: { width: video.videoWidth, height: video.videoHeight },
     };
   }
@@ -603,8 +601,8 @@
       state.video.loop = false;
       state.video.pause();
     }
-    state.targetFrame = FRAME_COUNT;
-    state.frame = FRAME_COUNT;
+    state.targetFrame = state.frameCount;
+    state.frame = state.frameCount;
     ensureSeek();
     render();
   }
@@ -726,7 +724,7 @@
       state.video.loop = false;
       state.video.pause();
     }
-    state.targetFrame = clamp(Math.round(frame), 1, FRAME_COUNT);
+    state.targetFrame = clamp(Math.round(frame), 1, state.frameCount);
     state.frame = state.targetFrame;
     render();
     ensureSeek();
@@ -740,7 +738,7 @@
     if (!state || !state.playing || !state.video) return;
     var mediaTime = metadata && metadata.mediaTime != null ? metadata.mediaTime : state.video.currentTime;
     var next = frameFromMediaTime(mediaTime);
-    if (next >= FRAME_COUNT || state.video.ended) {
+    if (next >= state.frameCount || state.video.ended) {
       stopOnLast();
       return;
     }
@@ -778,7 +776,7 @@
       var video = state.video;
       video.loop = false;
       if (video.ended) {
-        if (assignTime(video, frameMediaTime(clamp(state.targetFrame, 1, FRAME_COUNT)))) {
+        if (assignTime(video, frameMediaTime(clamp(state.targetFrame, 1, state.frameCount)))) {
           video.addEventListener("seeked", function once() {
             video.removeEventListener("seeked", once);
             beginPlayback();
@@ -789,10 +787,10 @@
       beginPlayback();
       return;
     }
-    var gap = 1000 * FRAME_RATE.denominator / FRAME_RATE.numerator;
+    var gap = 1000 * state.frameRate.denominator / state.frameRate.numerator;
     state.playTimer = setInterval(function () {
       if (!state.playing) return;
-      if (state.targetFrame >= FRAME_COUNT) {
+      if (state.targetFrame >= state.frameCount) {
         stopOnLast();
         return;
       }
@@ -871,13 +869,13 @@
     });
     video.addEventListener("timeupdate", function () {
       if (!state || state.video !== video || !state.playing) return;
-      if (video.ended || frameFromMediaTime(video.currentTime) >= FRAME_COUNT) stopOnLast();
+      if (video.ended || frameFromMediaTime(video.currentTime) >= state.frameCount) stopOnLast();
     });
     video.addEventListener("loadedmetadata", function () {
       if (!state || state.video !== video) return;
       afterMarksChange();
     });
-    video.src = "media/clip.mp4";
+    video.src = state.src;
     video.addEventListener("error", function () {
       video.remove();
       overlay.remove();
@@ -988,7 +986,14 @@
     });
   }
 
-  window.startMarkingEditor = function (clipFileReady) {
+  window.startMarkingEditor = function (clipSource) {
+    if (!clipSource || typeof clipSource !== "object" || typeof clipSource.src !== "string" || !clipSource.frameRate || typeof clipSource.frameRate.numerator !== "number" || typeof clipSource.frameRate.denominator !== "number" || typeof clipSource.frameCount !== "number") {
+      throw new Error("T-02a: startMarkingEditor needs the Customer's Clip.");
+    }
+    var rate = {
+      numerator: clipSource.frameRate.numerator,
+      denominator: clipSource.frameRate.denominator
+    };
     state = {
       frame: 1,
       playing: false,
@@ -1001,15 +1006,18 @@
       targetFrame: 1,
       shownFrame: 0,
       lastSent: null,
+      src: clipSource.src,
+      frameRate: rate,
+      frameCount: clipSource.frameCount,
       markingTime: window.MarkingTime.createRecord({
         visible: document.visibilityState === "visible",
         inFront: true
       }),
-      clip: window.MarkingAssistant.createClip({ frameRate: FRAME_RATE })
+      clip: window.MarkingAssistant.createClip({ frameRate: rate })
     };
     window.MarkingClip = state.clip;
     buildCrosshair();
-    if (clipFileReady) state.video = attachVideo();
+    state.video = attachVideo();
     if (state.video && state.video.readyState >= 1) afterMarksChange();
     bind();
     showFrame(1);
