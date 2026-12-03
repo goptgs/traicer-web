@@ -113,6 +113,20 @@ test("availability for every traicer, balance and last Export", () => {
   assert.equal(seen.length, 18);
 });
 
+test("a free copy is available at 0, 1 and 10 when the key is equal", () => {
+  const traicer = sample();
+  const lastExport = {
+    key: ExportRules.traicerKey(traicer),
+    n: 1,
+    filename: "Shot TrAIcer v1.mp4",
+  };
+  [0, 1, 10].forEach((balance) => {
+    const got = ExportRules.availability({ traicer, balance, lastExport });
+    assert.equal(got.available, true, "balance " + balance);
+    assert.equal(got.collects, false, "balance " + balance);
+  });
+});
+
 test("reason text is the OPEN 7 and OPEN 8 lines", () => {
   assert.equal(
     ExportRules.reasonText("no-traicer"),
