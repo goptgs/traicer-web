@@ -25,6 +25,8 @@
   var seekChain = null;
   var markingTimeStopsAtFirstRender = false;
   var cashier = null;
+  // Last Export for this page load: { key, n, filename, blob }.
+  // The Blob stays in memory only. A reload drops it with the Clip.
   var lastExport = null;
   var exporting = false;
   var exportWired = false;
@@ -1176,8 +1178,13 @@
       paintHelper();
       return;
     }
-    // An unchanged Traicer collects nothing. The free copy is a later ticket.
-    if (!decision.collects) return;
+    // Unchanged since the last Export: the same bytes, the same filename
+    // and the same vN. No recording, and no Token is collected.
+    if (!decision.collects) {
+      window.Exporter.download(lastExport.blob, lastExport.filename);
+      paintHelper();
+      return;
+    }
     var traicer = window.Renderer.currentTraicer();
     var key = window.ExportRules.traicerKey(traicer);
     exporting = true;

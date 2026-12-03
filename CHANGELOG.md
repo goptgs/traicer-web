@@ -286,3 +286,13 @@ At 0 Tokens, Export stays available when the Traicer is unchanged since its last
 While the 5a message or the place hint is in that band, the reason line is hidden. It comes back if it is still current. No other line was added for a Clip with no marks.
 
 `node --test test/*.test.js`: 68 passed, 0 failed. `npx playwright test`: 95 passed, 0 failed. Screen A on first load is unchanged. The new checks are `tests/export-guards.spec.js`, and `test/export-rules.test.js` now covers when Export is available. Proof from the synthetic Clip is in `proof/t11/`. No video file is committed.
+
+### T-12 — Another copy of a Traicer already Exported, unchanged, is free
+
+Choosing Export again, while the Traicer is unchanged since its last Export, downloads that same Traicer again. The browser hands over the .mp4 that was already recorded. It is the same bytes, the same filename, and the same vN. Nothing is recorded again. No Token is collected. The balance stays where it is, including at 0, and Export stays available there. The helper stays on "Exported. Another copy of this Traicer, unchanged, does not use a Token." "This used 1 Token" is not shown.
+
+Unchanged means the same hand-off items and the same Clip and Style as the last Export. The recorded Blob stays in memory for this page load only. A reload drops it with the Clip. Nothing is stored. The Clip file is not modified.
+
+Moving Landing Location after that makes a new Traicer. At 0 Tokens, Export is dimmed again, the helper reads "Export uses 1 Token.", and choosing Export shows "You have no Token, so this Traicer cannot be Exported." and downloads nothing. Taking the copy while the Clip is playing does the same thing. Play and pause do not change the helper.
+
+`node --test test/*.test.js`: 69 passed, 0 failed. `npx playwright test`: 99 passed, 0 failed. Screen A on first load is unchanged. The new checks are `tests/export-copy.spec.js`, and `test/export-rules.test.js` now covers a free copy at 0, 1 and 10. Proof from the synthetic Clip is in `proof/t12/`. No video file is committed.
