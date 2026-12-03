@@ -1,0 +1,47 @@
+{
+  "clip": "ball-arc.mp4",
+  "impactTiming": 31,
+  "landingMoment": 211,
+  "frameCount": 240,
+  "mid": 121,
+  "A": {
+    "file": "A-waiting.png",
+    "renderer": {
+      "state": "waiting",
+      "generation": 1,
+      "drawnFrom": null,
+      "drawnTo": null,
+      "pointCount": 0
+    },
+    "balance": "10 Tokens",
+    "exportDisabled": "true"
+  },
+  "B-paused-mid": {
+    "file": "B-paused-mid.png",
+    "frame": "Frame 121",
+    "renderer": {
+      "state": "ready",
+      "generation": 1,
+      "drawnFrom": 31,
+      "drawnTo": 121,
+      "pointCount": 91
+    }
+  },
+  "B-playing": {
+    "file": "B-playing.png",
+    "indicator": "Frame 122",
+    "drawnTo": 122
+  },
+  "C": {
+    "file": "C-after-landing.png",
+    "frame": "Frame 240",
+    "renderer": {
+      "state": "ready",
+      "generation": 1,
+      "drawnFrom": 31,
+      "drawnTo": 211,
+      "pointCount": 181
+    },
+    "chip": false
+  }
+}

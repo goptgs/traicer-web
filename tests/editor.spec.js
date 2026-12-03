@@ -9,6 +9,8 @@ const { ensureC1382 } = require('../test/make-clips');
 // the frame-step row sits after the Thumbnail and before the marks rail.
 const EDITOR_TEXT = [
   'TrAIcer',
+  '10 Tokens',
+  'Export',
   'Thumbnail',
   '‹',
   '›',
@@ -77,7 +79,9 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   const extra = EDITOR_TEXT.filter((value, index, all) => all.indexOf(value) !== index);
   expect(extra).toEqual(['Not marked yet', 'Not marked yet', 'Not marked yet']);
   expect(EDITOR_TEXT.filter((value) => value === 'Thumbnail')).toHaveLength(1);
-  for (const word of ['Preview', 'Token', 'Credit', 'Export', 'Traice', 'Metadata', 'Style', 'UPLOAD']) {
+  // T-08 draws the balance and the Export control. "10 Tokens" is not the
+  // line "Token", and Export is the control, not a collected Token.
+  for (const word of ['Preview', 'Token', 'Credit', 'Traice', 'Metadata', 'Style', 'UPLOAD']) {
     expect(EDITOR_TEXT.some((line) => line.toLowerCase() === word.toLowerCase())).toBe(false);
   }
 
@@ -146,7 +150,8 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
   // T-03: four rail rows, back, forward, the play triangle, and Pause.
-  expect(await page.getByRole('button').count()).toBe(8);
+  // T-08: the dimmed Export control is a button too. A click does not Export.
+  expect(await page.getByRole('button').count()).toBe(9);
 
   await page.screenshot({
     path: 'proof/t03/editor-state-1.png',
@@ -191,9 +196,10 @@ assert colors == {(7, 21, 38)}
   expect(storage.local).toEqual([]);
   expect(storage.session).toEqual([]);
   expect(storage.cookie).toBe('');
-  expect(storage.text.toLowerCase()).not.toContain('token');
-  expect(storage.text.toLowerCase()).not.toContain('credit');
-  expect(storage.text.toLowerCase()).not.toContain('export');
+  const body = storage.text.toLowerCase().replace('10 tokens', '').replace('export', '');
+  expect(body).not.toContain('token');
+  expect(body).not.toContain('credit');
+  expect(body).not.toContain('export');
 
   await page.reload();
   await expect(page.locator('#screen-a')).toBeVisible();

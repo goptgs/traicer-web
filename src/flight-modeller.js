@@ -16,6 +16,11 @@
  * may set it before load to skip the track and fit from the hand-off
  * alone. It has no effect in normal use.
  *
+ * window.__modelDelay is read once, when this script loads. A test may
+ * set it before load to a number of milliseconds. The Flight Modeller
+ * then waits that long before it starts tracking, so the waiting state
+ * can be seen. It has no effect in normal use.
+ *
  * Usable from Node (require) and from a browser script tag
  * (global FlightModeller). Node tests pass a reader through configure.
  */
@@ -37,6 +42,10 @@
   var fitListeners = [];
   var forceEmptyTrack = false;
   if (root && root.__forceEmptyTrack) forceEmptyTrack = true;
+  var modelDelay = 0;
+  if (root && typeof root.__modelDelay === "number" && root.__modelDelay > 0) {
+    modelDelay = root.__modelDelay;
+  }
   var current = deepFreeze({
     generation: 0,
     record: null,
@@ -195,6 +204,17 @@
   }
 
   function model(record, gen) {
+    if (modelDelay > 0) {
+      setTimeout(function () {
+        if (gen !== generation) return;
+        runModel(record, gen);
+      }, modelDelay);
+      return;
+    }
+    runModel(record, gen);
+  }
+
+  function runModel(record, gen) {
     if (forceEmptyTrack) {
       settleFit(record, gen, emptyFractions(record));
       return;

@@ -366,7 +366,11 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
     local: Object.keys(localStorage),
     session: Object.keys(sessionStorage),
     cookie: document.cookie,
-    text: document.getElementById('screen-editor').innerText.replace(/TrAIcer/g, ''),
+    text: document.getElementById('screen-editor').innerText
+      .replace(/TrAIcer/g, '')
+      .replace(/10 Tokens/g, '')
+      .replace(/\bExport\b/g, '')
+      .replace(/Working out your Traice\u2026/g, ''),
     ids: [...document.querySelectorAll('[id]')].map((node) => node.id),
   }));
   expect(storage.local).toEqual([]);

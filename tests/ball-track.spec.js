@@ -58,20 +58,45 @@ async function marked(page) {
   });
 }
 
+function editorWithoutTraice(page) {
+  return page.evaluate(() => {
+    const root = document.getElementById("screen-editor").cloneNode(true);
+    const traice = root.querySelector("#traice");
+    if (traice) while (traice.firstChild) traice.removeChild(traice.firstChild);
+    const chip = root.querySelector("#waiting-chip");
+    if (chip) chip.remove();
+    const button = root.querySelector("#export");
+    if (button) {
+      button.setAttribute("aria-disabled", "true");
+      const rect = button.querySelector("rect");
+      const text = button.querySelector("text");
+      if (rect) {
+        rect.setAttribute("fill", "#0A1C2E");
+        rect.setAttribute("stroke", "#16344A");
+        rect.setAttribute("stroke-width", "1");
+      }
+      if (text) text.setAttribute("fill", "#C9D8E3");
+    }
+    return root.innerHTML;
+  });
+}
+
 test("the Flight Modeller tracks the ball from the seed and does not move a mark", async ({ page }) => {
   const urls = [];
   page.on("request", (request) => urls.push(request.url()));
   await marked(page);
   const before = await page.evaluate(() => ({
-    html: document.getElementById("screen-editor").innerHTML,
     marks: JSON.parse(JSON.stringify(window.MarkingClip.marks)),
     received: window.FlightModeller.received.length,
     status: window.FlightModeller.current.status,
   }));
+  const beforeHtml = await editorWithoutTraice(page);
   expect(before.status).toBe("tracking");
   expect(before.received).toBe(1);
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
-  expect(await page.locator("#screen-editor").innerHTML()).toBe(before.html);
+  // T-08 draws the Traice when the Flight Fit arrives, and enables Export.
+  // The marks and the rest of the editor stay as they were.
+  expect(await editorWithoutTraice(page)).toBe(beforeHtml);
   const after = await page.evaluate(() => ({
     marks: JSON.parse(JSON.stringify(window.MarkingClip.marks)),
     received: window.FlightModeller.received.length,
