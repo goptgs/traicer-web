@@ -1,12 +1,13 @@
 /*
  * The single command the PM and Jim run.
  *
- * node tools/e2e-amelia.js --clip "<path>/2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4" --it 346 --lm 622 --ibp 501,336 --ll 623,294 --out proof-live/e2e [--move-ll 6,0] [--headed]
+ * node tools/e2e-amelia.js --clip "<path>/2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4" --it 318 --hang 2.3 --ibp 501,336 --ll 623,294 --out proof-live/e2e [--move-ll 6,0] [--headed]
  *
- * Run 1 starts at 10 Tokens. It hands in the Clip, places the four marks,
- * and saves the waiting still, a still during playback past mid Hang Time,
- * and the last frame. It Exports v1, takes a free copy, moves Landing
- * Location, and Exports v2.
+ * Run 1 starts at 10 Tokens. It hands in the Clip, places Initial Ball
+ * Position, Impact Timing and Landing Location, and enters Hang Time.
+ * It saves stills of the impact frame, the apex frame and the landing
+ * frame, then Exports v1, takes a free copy, moves Landing Location,
+ * and Exports v2.
  *
  * Run 2 is a new page at 1 Token. It Exports v1, takes a free copy at 0,
  * moves Landing Location, and chooses Export. That shows the OPEN 8 line
@@ -30,9 +31,9 @@ const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not u
 
 const CHECK_NAMES = [
   "clipUnchanged",
-  "run1Waiting",
-  "run1PlayingPastMid",
-  "run1LastFrame",
+  "run1Impact",
+  "run1Apex",
+  "run1Landing",
   "run1V1Balance",
   "run1V1Filename",
   "run1CopyName",
@@ -206,13 +207,13 @@ function printTable(checks) {
 async function main() {
   const clip = path.resolve(required("clip"));
   const out = path.resolve(required("out"));
-  const it = Number(option("it", "346"));
-  const lm = Number(option("lm", "622"));
+  const it = Number(option("it", "318"));
+  const hang = Number(option("hang", "2.3"));
   const ibp = pair(option("ibp", "501,336"), "--ibp");
   const ll = pair(option("ll", "623,294"), "--ll");
   const move = pair(option("move-ll", "6,0"), "--move-ll");
   const headed = flag("headed");
-  if (!Number.isFinite(it) || !Number.isFinite(lm)) throw new Error("--it and --lm are frame numbers.");
+  if (!Number.isFinite(it) || !Number.isFinite(hang)) throw new Error("--it is a frame number and --hang is seconds.");
   if (!fs.existsSync(clip)) throw new Error("Clip not found: " + clip);
   if (out === path.parse(out).root || clip === out || clip.startsWith(out + path.sep)) {
     throw new Error("--out would cover the Clip.");
@@ -223,7 +224,7 @@ async function main() {
   const values = {
     clip: path.basename(clip),
     it: it,
-    lm: lm,
+    hang: hang,
     ibp: ibp,
     ll: ll,
     moveLl: move,
@@ -245,8 +246,10 @@ async function main() {
     browser = await chromium.launch({ channel: "chrome", headless: !headed });
     const clipInfo = probe(clip);
     const clipVideo = videoStream(clipInfo);
+    const clipAudio = audioStream(clipInfo);
     if (!clipVideo) throw new Error("The Clip has no picture stream.");
     const clipDuration = Number(clipInfo.format.duration);
+    values.clipHasAudio = !!clipAudio;
     values.clipProbe = {
       width: clipVideo.width,
       height: clipVideo.height,
@@ -265,9 +268,6 @@ async function main() {
     page.setDefaultTimeout(120000);
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     page.on("download", () => { run1Downloads += 1; });
-    await page.addInitScript(() => {
-      window.__modelDelay = 3000;
-    });
     await drive.openWithClip(page, clip);
     const meta = await page.evaluate(() => window.__clipMetadata());
     const frameCount = meta.frameCount;
@@ -279,52 +279,68 @@ async function main() {
       ibp: ibp,
       ll: ll,
       it: it,
-      lm: lm,
+      hang: hang,
       frameCount: frameCount,
     });
-    await page.waitForFunction(() => window.__renderer().state === "waiting", null, { timeout: 10000 });
-    await page.mouse.move(30, 760);
-    await page.screenshot({ path: path.join(out, "1-waiting.png"), animations: "disabled" });
-    checks.run1Waiting = await page.evaluate(() => window.__renderer().state) === "waiting";
-
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 180000 });
-    const mid = Math.round((it + lm) / 2);
-    await goToFrame(page, 1, frameCount);
-    await page.mouse.click(174, 556);
-    await page.waitForFunction((limit) => {
-      const label = document.getElementById("frame-indicator");
-      const video = document.getElementById("clip-video");
-      if (!label || !video) return false;
-      const frame = Number(label.textContent.replace("Frame ", ""));
-      return frame > limit && !video.paused;
-    }, mid, { timeout: Math.ceil(frameCount / fps * 1000) + 20000 });
-    const playing = await page.evaluate((limit) => {
-      const label = document.getElementById("frame-indicator");
-      const video = document.getElementById("clip-video");
-      const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
+    const flight = await page.evaluate(() => {
+      const current = window.FlightModeller.current;
+      const params = current.flightFit.params;
       return {
-        frame: frame,
-        paused: !video || video.paused,
-        pastMid: frame > limit,
-        state: window.__renderer().state,
+        mode: params.mode,
+        trackedCount: params.trackedCount,
+        outliersDropped: params.outliersDropped,
+        outlierFrames: params.outlierFrames,
+        trackPointsUsed: params.trackPointsUsed,
+        lastTrackedFrame: params.lastTrackedFrame,
+        rmsPx: params.rmsPx,
+        launchSpeed: params.launchSpeed,
+        launchAngle: params.launchAngle,
+        backspin: params.backspin,
+        sidespin: params.sidespin,
+        direction: params.direction,
+        camera: params.camera,
+        apexFrame: params.apexFrame,
+        worldApexTime: params.worldApexTime,
+        midHangTime: params.hangTime / 2,
+        lateApex: params.lateApex,
+        steeperDescent: params.steeperDescent,
+        landingAngle: params.landingAngle,
+        groundGapAtHang: params.groundGapAtHang,
+        blendGapPx: params.blendGapPx,
+        landingFrame: params.landingFrame,
+        hangTime: params.hangTime,
+        units: Object.assign({
+          apexFrame: "frame",
+          landingFrame: "frame",
+          lastTrackedFrame: "frame",
+          midHangTime: "s",
+          groundGapAtHang: "m",
+          blendGapPx: "picture px",
+          camera: { height: "m", pitch: "degrees", verticalFov: "degrees", ballDepth: "m" },
+        }, params.units),
       };
-    }, mid);
-    await page.screenshot({ path: path.join(out, "2-traice-playing.png"), animations: "disabled" });
-    checks.run1PlayingPastMid = playing.pastMid && !playing.paused && playing.state === "ready";
-    values.playing = playing;
-
-    await page.waitForFunction((n) => {
-      const label = document.getElementById("frame-indicator");
-      const word = document.getElementById("play-state");
-      return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
-    }, frameCount, { timeout: Math.ceil(frameCount / fps * 1000) + 20000 });
+    });
+    values.flight = flight;
     await page.mouse.move(30, 760);
-    await page.screenshot({ path: path.join(out, "3-after-landing.png"), animations: "disabled" });
-    checks.run1LastFrame = await page.evaluate((n) => {
+    await goToFrame(page, it, frameCount);
+    await page.screenshot({ path: path.join(out, "1-impact.png"), animations: "disabled" });
+    checks.run1Impact = await page.evaluate((n) => {
       const label = document.getElementById("frame-indicator");
-      const word = document.getElementById("play-state");
-      return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
-    }, frameCount);
+      return !!(label && label.textContent === "Frame " + n && window.__renderer().state === "ready");
+    }, it);
+    await goToFrame(page, flight.apexFrame, frameCount);
+    await page.screenshot({ path: path.join(out, "2-apex.png"), animations: "disabled" });
+    checks.run1Apex = await page.evaluate((n) => {
+      const label = document.getElementById("frame-indicator");
+      return !!(label && label.textContent === "Frame " + n);
+    }, flight.apexFrame);
+    await goToFrame(page, flight.landingFrame, frameCount);
+    await page.screenshot({ path: path.join(out, "3-landing.png"), animations: "disabled" });
+    checks.run1Landing = await page.evaluate((n) => {
+      const label = document.getElementById("frame-indicator");
+      return !!(label && label.textContent === "Frame " + n);
+    }, flight.landingFrame);
 
     const beforeV1 = await text(page, "#token-balance");
     const v1 = await saveDownload(page, downloadsDir, "run1-v1");
@@ -402,7 +418,7 @@ async function main() {
       ibp: ibp,
       ll: ll,
       it: it,
-      lm: lm,
+      hang: hang,
       frameCount: frameCount2,
     });
     await page2.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 180000 });
@@ -466,7 +482,7 @@ async function main() {
         codecOk: !!(video && /h264|avc/.test(video.codec_name)),
         aspectOk: !!(video && aspectClose(video.width, video.height, clipVideo.width, clipVideo.height)),
         durationOk: Number.isFinite(duration) && Math.abs(duration - clipDuration) <= 0.5,
-        audioOk: !!audio,
+        audioOk: clipAudio ? !!audio : true,
       };
       return row;
     });
@@ -474,12 +490,12 @@ async function main() {
     checks.probeCodec = probes.length === 5 && probes.every((row) => row.codecOk);
     checks.probeAspect = probes.length === 5 && probes.every((row) => row.aspectOk);
     checks.probeDuration = probes.length === 5 && probes.every((row) => row.durationOk);
-    checks.probeAudio = probes.length === 5 && probes.every((row) => row.audioOk);
+    checks.probeAudio = !clipAudio || (probes.length === 5 && probes.every((row) => row.audioOk && row.audio));
 
     const v1File = saved[0].path;
     const v1Probe = probe(v1File);
     const v1Duration = Number(v1Probe.format.duration);
-    const requestedFrame = lm + 30;
+    const requestedFrame = (values.flight && values.flight.landingFrame) ? values.flight.landingFrame : it;
     let seconds = (requestedFrame - 1) / fps;
     let secondsUsed = seconds;
     if (!(seconds >= 0 && seconds < v1Duration - 0.02)) {

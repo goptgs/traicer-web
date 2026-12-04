@@ -1,13 +1,10 @@
 /*
- * Marking Assistant. Works out Hang Time for one Clip.
+ * Marking Assistant. Keeps the marks and the Hang Time for one Clip.
  *
- * Hang Time is kept unrounded. Only the number shown is rounded to the
- * nearest 0.1 s (PM, 30 Nov 2:50 PM ET). The spec says "nearest". A true
- * halfway value (.x5) goes up. That half-up rule is not written in the
- * spec; it is how the shown number treats .x5.
- *
- * The shown rounding is integer arithmetic on a rational, so a value that
- * is exactly halfway is not lost to floating-point error.
+ * Hang Time is a number the Customer enters. It is not worked out from
+ * a Landing Moment. The field steps by 0.1 s, from 0.1 s to 10 s.
+ * It stays empty until the Customer enters it. Initial Ball Position,
+ * Impact Timing and Landing Location do not change it.
  *
  * Frame timing is an input. This module does not read a Clip file.
  * Frame 1 is the first frame and its time is 0.
@@ -30,9 +27,10 @@
   "use strict";
 
   var IMPACT_TIMING = "Impact Timing";
-  var LANDING_MOMENT = "Landing Moment";
   var INITIAL_BALL_POSITION = "Initial Ball Position";
   var LANDING_LOCATION = "Landing Location";
+  var HANG_MIN_TENTHS = 1;
+  var HANG_MAX_TENTHS = 100;
 
   function isSafeInteger(value) {
     return typeof value === "number" && Number.isSafeInteger(value);
@@ -122,23 +120,6 @@
     return quotient;
   }
 
-  function timeDifference(frameTiming, impactFrame, landingFrame) {
-    if (frameTiming.frameRate) {
-      var delta = BigInt(landingFrame - impactFrame);
-      return {
-        numerator: delta * BigInt(frameTiming.frameRate.denominator),
-        denominator: BigInt(frameTiming.frameRate.numerator),
-      };
-    }
-    var landing = frameTiming.frameTimes[landingFrame - 1];
-    var impact = frameTiming.frameTimes[impactFrame - 1];
-    return {
-      numerator: BigInt(landing.numerator) * BigInt(impact.denominator)
-        - BigInt(impact.numerator) * BigInt(landing.denominator),
-      denominator: BigInt(landing.denominator) * BigInt(impact.denominator),
-    };
-  }
-
   function gcd(a, b) {
     var left = a < 0n ? -a : a;
     var right = b < 0n ? -b : b;
@@ -150,30 +131,15 @@
     return left;
   }
 
-  /*
-   * Both marks must be on the Clip, and the Landing Moment frame must fall
-   * strictly later in time than the Impact Timing frame. Otherwise there
-   * is no Hang Time. A positive gap is Hang Time even when the shown
-   * number is 0.0 s.
-   */
-  function workOutHangTime(frameTiming, impactFrame, landingFrame) {
-    var difference = timeDifference(frameTiming, impactFrame, landingFrame);
-    if (difference.numerator <= 0n || difference.denominator <= 0n) {
-      return null;
-    }
-    var divisor = gcd(difference.numerator, difference.denominator);
-    var numerator = difference.numerator / divisor;
-    var denominator = difference.denominator / divisor;
-    var numeratorNumber = Number(numerator);
-    var denominatorNumber = Number(denominator);
-    if (!Number.isSafeInteger(numeratorNumber) || !Number.isSafeInteger(denominatorNumber)) {
-      throw new Error("Hang Time is too large to keep exactly.");
-    }
+  function hangFromTenths(tenths) {
+    var divisor = gcd(BigInt(tenths), 10n);
+    var numerator = tenths / Number(divisor);
+    var denominator = 10 / Number(divisor);
     return {
-      seconds: numeratorNumber / denominatorNumber,
+      seconds: tenths / 10,
       exact: {
-        numerator: numeratorNumber,
-        denominator: denominatorNumber,
+        numerator: numerator,
+        denominator: denominator,
       },
     };
   }
@@ -188,23 +154,12 @@
     ));
   }
 
-  function reviseHangTime(clip) {
-    var impact = clip.marks[IMPACT_TIMING];
-    var landing = clip.marks[LANDING_MOMENT];
-    if (!impact || !landing) {
-      clip.hangTime = null;
-      return;
-    }
-    clip.hangTime = workOutHangTime(clip.frameTiming, impact.frame, landing.frame);
-  }
-
   function createClip(frameTiming, video) {
     return {
       frameTiming: normalizeTiming(frameTiming),
       video: video === undefined ? null : video,
       marks: {
         "Impact Timing": null,
-        "Landing Moment": null,
         "Initial Ball Position": null,
         "Landing Location": null,
       },
@@ -215,14 +170,6 @@
   function markImpactTiming(clip, frame) {
     assertFrameOnClip(clip, frame);
     clip.marks[IMPACT_TIMING] = { frame: frame };
-    reviseHangTime(clip);
-    return clip;
-  }
-
-  function markLandingMoment(clip, frame) {
-    assertFrameOnClip(clip, frame);
-    clip.marks[LANDING_MOMENT] = { frame: frame };
-    reviseHangTime(clip);
     return clip;
   }
 
@@ -231,7 +178,6 @@
       throw new Error("Initial Ball Position needs a value.");
     }
     clip.marks[INITIAL_BALL_POSITION] = value;
-    reviseHangTime(clip);
     return clip;
   }
 
@@ -240,45 +186,57 @@
       throw new Error("Landing Location needs a value.");
     }
     clip.marks[LANDING_LOCATION] = value;
-    reviseHangTime(clip);
     return clip;
   }
 
   function clearImpactTiming(clip) {
     clip.marks[IMPACT_TIMING] = null;
-    reviseHangTime(clip);
-    return clip;
-  }
-
-  function clearLandingMoment(clip) {
-    clip.marks[LANDING_MOMENT] = null;
-    reviseHangTime(clip);
     return clip;
   }
 
   function clearInitialBallPosition(clip) {
     clip.marks[INITIAL_BALL_POSITION] = null;
-    reviseHangTime(clip);
     return clip;
   }
 
   function clearLandingLocation(clip) {
     clip.marks[LANDING_LOCATION] = null;
-    reviseHangTime(clip);
+    return clip;
+  }
+
+  // null clears it. A number is snapped to the nearest tenth and kept
+  // inside 0.1 s to 10 s. Landing Location is not an input here.
+  function setHangTime(clip, seconds) {
+    if (seconds === null || seconds === undefined || seconds === "") {
+      clip.hangTime = null;
+      return clip;
+    }
+    var numeric = Number(seconds);
+    if (!Number.isFinite(numeric)) {
+      throw new Error("Hang Time must be a number of seconds.");
+    }
+    var tenths = Math.round(numeric * 10);
+    if (tenths < HANG_MIN_TENTHS) tenths = HANG_MIN_TENTHS;
+    if (tenths > HANG_MAX_TENTHS) tenths = HANG_MAX_TENTHS;
+    clip.hangTime = hangFromTenths(tenths);
+    return clip;
+  }
+
+  function clearHangTime(clip) {
+    clip.hangTime = null;
     return clip;
   }
 
   return {
     createClip: createClip,
     markImpactTiming: markImpactTiming,
-    markLandingMoment: markLandingMoment,
     markInitialBallPosition: markInitialBallPosition,
     markLandingLocation: markLandingLocation,
     clearImpactTiming: clearImpactTiming,
-    clearLandingMoment: clearLandingMoment,
     clearInitialBallPosition: clearInitialBallPosition,
     clearLandingLocation: clearLandingLocation,
-    workOutHangTime: workOutHangTime,
+    setHangTime: setHangTime,
+    clearHangTime: clearHangTime,
     tenthsShown: tenthsShown,
   };
 }));

@@ -54,9 +54,8 @@ async function place(page, rowId, x, y) {
 }
 
 async function markFrame(page, rowId, n) {
-  await page.locator(rowId).click();
   await toFrame(page, n);
-  await page.locator('#mark-this-frame').click();
+  await page.locator(rowId).click();
 }
 
 async function mt(page) {
@@ -108,7 +107,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'mark-this-frame', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
@@ -176,9 +175,8 @@ test('T09a-F305 the first mark starts it, whichever of the four', async ({ page 
   await toFrame(page, 1);
   const impactAtFrame1 = await mt(page);
   expect(impactAtFrame1).toEqual({ started: false, counting: false, milliseconds: 0 });
-  await page.locator('#mark-impact-timing').click();
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const impactAfter = await mt(page);
   expect(impactAfter.started).toBe(true);
   expect(impactAfter.counting).toBe(true);
@@ -188,21 +186,6 @@ test('T09a-F305 the first mark starts it, whichever of the four', async ({ page 
     afterNonMarking: impactBefore,
     afterReturnToFrame1: impactAtFrame1,
     afterMark: impactAfter,
-  });
-
-  await openEditor(page);
-  const momentBefore = await nonMarking(page);
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 121');
-  await page.locator('#mark-landing-moment').click();
-  await page.locator('#mark-this-frame').click();
-  const momentAfter = await mt(page);
-  expect(momentAfter.started).toBe(true);
-  expect(momentAfter.counting).toBe(true);
-  expect(momentAfter.milliseconds).toBeLessThan(300);
-  cases.push({
-    mark: 'Landing Moment',
-    afterNonMarking: momentBefore,
-    afterMark: momentAfter,
   });
 
   await openEditor(page);
@@ -232,7 +215,6 @@ test('T09a-S3-H8 aggregate time keeps counting while visible', async ({ page }) 
   expect(earlier.milliseconds).toBeLessThanOrEqual(1600);
 
   await markFrame(page, '#mark-impact-timing', 189);
-  await markFrame(page, '#mark-landing-moment', 477);
   await place(page, '#mark-landing-location', LL.x, LL.y);
   const later = await mt(page);
   expect(later.started).toBe(true);
@@ -330,13 +312,13 @@ test('T09a-Move does not restart it', async ({ page }) => {
   expect(afterPlaceMove.milliseconds).toBeGreaterThanOrEqual(beforeMove.milliseconds);
   expect(afterPlaceMove.started).toBe(true);
 
-  await markFrame(page, '#mark-landing-moment', 477);
+  await markFrame(page, '#mark-impact-timing', 189);
   const afterMoment = await mt(page);
   expect(afterMoment.milliseconds).toBeGreaterThanOrEqual(afterPlaceMove.milliseconds);
-  await selectTick(page, 477);
+  await selectTick(page, 189);
   await clickWord(page, 'Move');
   await toFrame(page, 121);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const afterMomentMove = await mt(page);
   expect(afterMomentMove.milliseconds).toBeGreaterThanOrEqual(afterMoment.milliseconds);
   expect(afterMomentMove.started).toBe(true);
@@ -349,8 +331,10 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   await openEditor(page);
   await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
   await markFrame(page, '#mark-impact-timing', 189);
-  await markFrame(page, '#mark-landing-moment', 477);
   await place(page, '#mark-landing-location', LL.x, LL.y);
+  await page.locator('#hang-time-input').fill('2.4');
+  await page.locator('#hang-time-input').blur();
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   // The place hint follows the pointer. Leave the picture so that hint is gone before the snapshot.
   await page.mouse.move(30, 760);
   async function calm(target) {
@@ -417,7 +401,7 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   const sent = await page.evaluate(() => window.FlightModeller.received.map((record) => Object.keys(record).sort()));
   expect(sent).toHaveLength(1);
   expect(sent[0]).toEqual([
-    'Clip', 'Hang Time', 'Impact Timing', 'Initial Ball Position', 'Landing Location', 'Landing Moment',
+    'Clip', 'Hang Time', 'Impact Timing', 'Initial Ball Position', 'Landing Location',
   ]);
   const consoleText = logs.join('\n');
   expect(consoleText.includes('Marking Time')).toBe(false);
@@ -432,7 +416,6 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
   await openEditor(page);
   await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
   await markFrame(page, '#mark-impact-timing', 189);
-  await markFrame(page, '#mark-landing-moment', 477);
   await place(page, '#mark-landing-location', LL.x, LL.y);
   await page.waitForTimeout(400);
   await hide(page);

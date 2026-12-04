@@ -12,7 +12,6 @@ const FRAME_COUNT = 240;
 const OPEN_7 = "This Clip has no Traicer yet, so it cannot be Exported.";
 const OPEN_8 = "You have no Token, so this Traicer cannot be Exported.";
 const USES = "Export uses 1 Token.";
-const FIVE_A = "Landing Moment is before Impact Timing in this Clip.";
 const RECT = {
   x: "152",
   y: "628",
@@ -93,15 +92,13 @@ async function markLandscape(page) {
 }
 
 async function markFrame(page, rowX, rowY, frame) {
-  await page.mouse.click(rowX, rowY);
   await page.mouse.click(drive.frameToX(frame, FRAME_COUNT), 556);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent === "Frame " + n);
   }, frame);
   await page.evaluate(() => window.__frameReady);
-  await page.locator("#mark-this-frame").waitFor({ state: "visible" });
-  await page.mouse.click(354, 606);
+  await page.mouse.click(rowX, rowY);
 }
 
 async function exportLook(page) {
@@ -261,10 +258,9 @@ test("T11-B / U1 / E4 no Traicer keeps Export from happening", async ({ page }) 
 test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({ page }) => {
   const downloads = watchDownloads(page);
   await openWithClip(page, NAMED);
-  await expect(page.locator("#hang-line-3")).toHaveText("are marked.");
+  await expect(page.locator("#hang-time-input")).toHaveValue("");
   const before = await editorLines(page);
   expect(before.includes(OPEN_7)).toBe(false);
-  expect(before.includes(FIVE_A)).toBe(false);
 
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
@@ -285,16 +281,13 @@ test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({
 
   await markFrame(page, 1090, 231, 40);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await markFrame(page, 1090, 289, 10);
-  await expect(page.locator("#message-5a-text")).toHaveText(FIVE_A);
-  await expect(page.locator("#export-reason")).toHaveCount(0);
-  await expect(page.locator("#screen-editor")).not.toContainText(OPEN_7);
-
-  await page.mouse.click(drive.frameToX(10, FRAME_COUNT), 549);
-  await page.locator("#selection-ui text").filter({ hasText: "Clear" }).click();
-  await expect(page.locator("#message-5a-text")).toHaveCount(0);
+  await page.locator("#hang-time-input").fill("1.0");
+  await page.locator("#hang-time-input").blur();
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await expect(page.locator("#hang-line-3")).toHaveText("are marked.");
+  await page.locator("#hang-time-input").fill("");
+  await page.locator("#hang-time-input").blur();
+  await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
+  await expect(page.locator("#hang-time-input")).toHaveValue("");
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expectStoredNothing(page);
   expect(downloads).toEqual([]);
@@ -395,7 +388,7 @@ test("T11-C1 no Token is collected and nothing is stored", async ({ page }) => {
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expectNoDownloadSince(page, downloads, started);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  await expect(page.locator("#hang-line-3")).toHaveText("are marked.");
+  await expect(page.locator("#hang-time-input")).toHaveValue("");
   const outside = urls.filter((url) => !isLocalRequest(url));
   expect(outside).toEqual([]);
   await expectStoredNothing(page);

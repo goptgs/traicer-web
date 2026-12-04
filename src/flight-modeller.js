@@ -3,8 +3,9 @@
  *
  * receive keeps every complete hand-off, in memory, for this page.
  * It asks the ball track to follow the ball from the Customer's
- * Initial Ball Position and Impact Timing, then best-fits a Flight Fit
- * from that track to the Landing Location. The Flight Fit is recorded
+ * Initial Ball Position and Impact Timing, then fits a real ball
+ * flight from that track to the Landing Location at the Hang Time.
+ * The flight is recorded
  * with this Clip and given to the Renderer through onFlightFit. A newer
  * hand-off replaces the earlier Flight Fit. A stale run does not emit.
  *
@@ -179,12 +180,14 @@
     var flightFit;
     try {
       var picture = record.Clip.pictureSize;
+      var hangTime = record["Hang Time"];
       flightFit = flightFitModel().fit({
         ibp: record["Initial Ball Position"],
         ll: record["Landing Location"],
         itFrame: record["Impact Timing"].frame,
-        lmFrame: record["Landing Moment"].frame,
+        hang: hangTime.seconds,
         frameRate: record.Clip.frameRate,
+        frameCount: record.Clip.frameCount,
         pictureSize: { width: picture.width, height: picture.height },
         track: fractions,
       });
@@ -238,13 +241,21 @@
       var spot = record["Initial Ball Position"];
       var Tracker = root.BallTracker;
       if (!Tracker && typeof require === "function") Tracker = require("./ball-tracker");
+      var Fit = flightFitModel();
+      var hangTime = record["Hang Time"];
+      var endFrame = Fit.landingFrame(
+        record["Impact Timing"].frame,
+        hangTime.seconds,
+        record.Clip.frameRate,
+        record.Clip.frameCount
+      );
       return Tracker.track({
         seed: {
           x: spot.x * picture.width,
           y: spot.y * picture.height,
         },
         startFrame: record["Impact Timing"].frame,
-        endFrame: record["Landing Moment"].frame,
+        endFrame: endFrame,
         pictureSize: { width: picture.width, height: picture.height },
         read: function (frame) {
           if (gen !== generation) return Promise.reject(abandonedError());

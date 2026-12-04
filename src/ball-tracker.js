@@ -3,7 +3,21 @@
  *
  * The seed is the Customer's Initial Ball Position on the Impact Timing
  * frame. The track follows the ball until it is no longer visible, and it
- * never runs past the Landing Moment frame.
+ * never runs past the landing frame. That frame is the end of the
+ * Hang Time, passed in as endFrame.
+ *
+ * Just after impact the ball is fast, small and blurred: a white streak
+ * against sky and trees. So each frame is compared with the two frames
+ * before it. A pixel counts as the ball when its whiteness (the least of
+ * red, green and blue) has risen against both earlier frames. Blue sky,
+ * green grass and the dark club head do not pass that test; a white ball
+ * that has moved does.
+ *
+ * Until two points are found, the search window starts at the seed and
+ * grows upward along the launch, a little wider and taller each frame.
+ * After that the next spot is predicted from the last two points, and
+ * the window grows with the ball's picture speed and with each missed
+ * frame. A few misses in a row end the track.
  *
  * Usable from Node (require) and from a browser script tag
  * (global BallTracker).
@@ -28,15 +42,21 @@
     minRadius: 1.5,
     fallbackRadiusFactor: 0.004,
     minContrast: 18,
+    // Launch window, as fractions of picture height, before two points
+    // are found. k is the number of frames since Impact Timing.
+    launchUpBase: 0.02,
+    launchUpPerFrame: 0.05,
+    launchSideBase: 0.02,
+    launchSidePerFrame: 0.02,
+    launchDown: 0.01,
     searchRadiusBalls: 4,
     velocityScale: 1.5,
-    earlyFrameCount: 3,
-    earlyWindowFactor: 0.03,
-    brightFloor: 12,
-    brightContrast: 0.35,
-    motionFloor: 10,
+    missGrowth: 0.5,
+    whiteRise: 16,
+    whiteRisePeak: 26,
+    whiteExcess: 18,
     areaFactor: 9,
-    missLimit: 2,
+    missLimit: 3,
   });
 
   function deepFreeze(value) {
@@ -278,41 +298,102 @@
     return cells;
   }
 
-  function locate(current, previous, rect, pred, radius, blob) {
-    if (!current || !previous) return null;
-    if (current.width !== rect.w || current.height !== rect.h) return null;
-    if (previous.width !== rect.w || previous.height !== rect.h) return null;
-    var bg = medianOf(current.lumas);
-    var brightCut = Math.max(DEFAULTS.brightFloor, DEFAULTS.brightContrast * blob.cb);
-    var motionCut = DEFAULTS.motionFloor;
-    var count = current.lumas.length;
-    var motion = new Uint8Array(count);
+  function whiteRect(frameImage, rect) {
+    var image = frameImage.rect(rect.x, rect.y, rect.w, rect.h);
+    var count = image.width * image.height;
+    var white = new Float64Array(count);
+    var data = image.data;
+    var index;
+    for (index = 0; index < count; index += 1) {
+      var offset = index * 4;
+      white[index] = Math.min(data[offset], data[offset + 1], data[offset + 2]);
+    }
+    return { white: white, width: image.width, height: image.height };
+  }
+
+  /*
+   * One frame's search. current, older1 and older2 are whiteness over the
+   * same rect for this frame and the two before it. Returns the ball's
+   * centre in picture pixels, or null.
+   */
+  function locate(current, older1, older2, rect, pred, sigma, blob, above) {
+    if (!current || !older1 || !older2) return null;
+    var w = rect.w;
+    var h = rect.h;
+    if (current.width !== w || current.height !== h) return null;
+    if (older1.width !== w || older1.height !== h) return null;
+    if (older2.width !== w || older2.height !== h) return null;
+    var bg = medianOf(current.white);
+    var count = w * h;
+    var rise = new Float64Array(count);
+    var moving = new Uint8Array(count);
     var bright = new Uint8Array(count);
     var index;
     for (index = 0; index < count; index += 1) {
-      var excess = current.lumas[index] - bg;
-      if (excess >= brightCut) bright[index] = 1;
-      if (excess >= brightCut && Math.abs(current.lumas[index] - previous.lumas[index]) >= motionCut) {
-        motion[index] = 1;
+      var value = current.white[index];
+      var excess = value - bg;
+      if (excess < DEFAULTS.whiteExcess) continue;
+      bright[index] = 1;
+      var up = Math.min(value - older1.white[index], value - older2.white[index]);
+      if (up >= DEFAULTS.whiteRise) {
+        moving[index] = 1;
+        rise[index] = up;
       }
     }
     var maxArea = DEFAULTS.areaFactor * Math.PI * blob.rb * blob.rb;
-    var components = componentList(motion, current.width, current.height, maxArea);
+    var components = componentList(moving, w, h, maxArea);
+    var denom = 2 * sigma * sigma;
+    if (denom <= 0) denom = 1;
     var best = null;
-    var bestScore = -Infinity;
+    var bestScore = 0;
     for (index = 0; index < components.length; index += 1) {
-      var score = scoreComponent(components[index], current.lumas, current.width, rect, pred, radius, bg);
+      var cells = components[index];
+      var peak = 0;
+      var score = 0;
+      var sx = 0;
+      var sy = 0;
+      var weight = 0;
+      var c;
+      for (c = 0; c < cells.length; c += 1) {
+        var cell = cells[c];
+        var r = rise[cell];
+        if (r > peak) peak = r;
+        var px = rect.x + (cell % w) + 0.5;
+        var py = rect.y + Math.floor(cell / w) + 0.5;
+        sx += px * r;
+        sy += py * r;
+        weight += r;
+      }
+      if (peak < DEFAULTS.whiteRisePeak || weight <= 0) continue;
+      var cx = sx / weight;
+      var cy = sy / weight;
+      if (above !== null && cy > above) continue;
+      var dx = cx - pred.x;
+      var dy = cy - pred.y;
+      score = weight * Math.exp(-(dx * dx + dy * dy) / denom);
       if (score > bestScore) {
         bestScore = score;
-        best = components[index];
+        best = cells;
       }
     }
     if (!best) return null;
-    // The motion test keeps a static bright object out. The ball's middle
-    // often fails that test because it was already bright on the previous
-    // frame. The centre is the bright pixels joined to the moving part.
-    var body = growBright(best, bright, current.width, current.height, maxArea);
-    return centroid(body || best, current.lumas, current.width, rect);
+    // The leading edge of a moving ball rises in whiteness; its middle may
+    // already have been white a frame ago. The centre is taken over the
+    // bright pixels joined to the moving part.
+    var body = growBright(best, bright, w, h, maxArea) || best;
+    var tw = 0;
+    var tx = 0;
+    var ty = 0;
+    for (index = 0; index < body.length; index += 1) {
+      var at = body[index];
+      var ex = current.white[at] - bg;
+      if (ex <= 0) continue;
+      tx += (rect.x + (at % w) + 0.5) * ex;
+      ty += (rect.y + Math.floor(at / w) + 0.5) * ex;
+      tw += ex;
+    }
+    if (tw <= 0) return null;
+    return { x: tx / tw, y: ty / tw };
   }
 
   function finish(startFrame, seed, points, lastFrame, stopReason) {
@@ -323,6 +404,20 @@
       lastFrame: lastFrame,
       stopReason: stopReason,
     });
+  }
+
+  function launchWindow(seed, k, picture, blob) {
+    var H = picture.height;
+    var floor = DEFAULTS.searchRadiusBalls * blob.rb * (k + 1);
+    var up = Math.max(floor, (DEFAULTS.launchUpBase + DEFAULTS.launchUpPerFrame * k) * H);
+    var side = Math.max(floor, (DEFAULTS.launchSideBase + DEFAULTS.launchSidePerFrame * k) * H);
+    var down = DEFAULTS.launchDown * H;
+    return {
+      rect: clampRect(seed.x - side, seed.y - up, side * 2, up + down, picture),
+      pred: { x: seed.x, y: seed.y - up * 0.5 },
+      sigma: Math.max(side, up * 0.5),
+      outside: windowOutside({ x: seed.x, y: seed.y - up * 0.5 }, Math.max(side, up * 0.5), picture),
+    };
   }
 
   function track(options) {
@@ -340,45 +435,68 @@
     return Promise.resolve(read(startFrame)).then(function (first) {
       var blob = measureSeed(first, seed, picture);
       var points = [];
-      var prevPos = null;
-      var lastPos = { x: seed.x, y: seed.y };
       var lastFound = startFrame;
       var misses = 0;
-      var searched = 0;
-      var prevImage = first;
+      var older2 = first;
+      var older1 = first;
+
+      function velocity() {
+        if (points.length >= 2) {
+          var a = points[points.length - 2];
+          var b = points[points.length - 1];
+          var gap = b.frame - a.frame;
+          return { x: (b.x - a.x) / gap, y: (b.y - a.y) / gap };
+        }
+        if (points.length === 1) {
+          var p = points[0];
+          var g = p.frame - startFrame;
+          return { x: (p.x - seed.x) / g, y: (p.y - seed.y) / g };
+        }
+        return null;
+      }
 
       function step(frame) {
         if (frame > endFrame) {
-          return finish(startFrame, seed, points, lastFound, "landing-moment");
+          return finish(startFrame, seed, points, lastFound, "hang-time");
         }
-        var vx = prevPos ? lastPos.x - prevPos.x : 0;
-        var vy = prevPos ? lastPos.y - prevPos.y : 0;
-        var speed = Math.sqrt(vx * vx + vy * vy);
-        var pred = { x: lastPos.x + vx, y: lastPos.y + vy };
-        var radius = Math.max(
-          DEFAULTS.searchRadiusBalls * blob.rb,
-          DEFAULTS.velocityScale * speed + DEFAULTS.searchRadiusBalls * blob.rb
-        );
-        searched += 1;
-        if (searched <= DEFAULTS.earlyFrameCount) {
-          radius = Math.max(radius, DEFAULTS.earlyWindowFactor * picture.height);
+        var rect;
+        var pred;
+        var sigma;
+        var above = null;
+        var v = velocity();
+        if (!v) {
+          var launch = launchWindow(seed, frame - startFrame, picture, blob);
+          if (launch.outside) return finish(startFrame, seed, points, lastFound, "left-picture");
+          rect = launch.rect;
+          pred = launch.pred;
+          sigma = launch.sigma;
+          above = seed.y + DEFAULTS.launchDown * picture.height;
+        } else {
+          var last = points[points.length - 1];
+          var gap = frame - last.frame;
+          var speed = Math.sqrt(v.x * v.x + v.y * v.y);
+          pred = { x: last.x + v.x * gap, y: last.y + v.y * gap };
+          var radius = DEFAULTS.searchRadiusBalls * blob.rb + DEFAULTS.velocityScale * speed;
+          radius *= 1 + DEFAULTS.missGrowth * misses;
+          var centreOff = pred.x < 0 || pred.y < 0 || pred.x >= picture.width || pred.y >= picture.height;
+          if (centreOff || windowOutside(pred, radius, picture)) {
+            return finish(startFrame, seed, points, lastFound, "left-picture");
+          }
+          rect = clampRect(pred.x - radius, pred.y - radius, radius * 2, radius * 2, picture);
+          sigma = radius / 2;
         }
-        if (windowOutside(pred, radius, picture)) {
-          return finish(startFrame, seed, points, lastFound, "left-picture");
-        }
-        var rect = clampRect(pred.x - radius, pred.y - radius, radius * 2, radius * 2, picture);
-        if (!rect) {
-          return finish(startFrame, seed, points, lastFound, "left-picture");
-        }
+        if (!rect) return finish(startFrame, seed, points, lastFound, "left-picture");
         return Promise.resolve(read(frame)).then(function (image) {
-          var current = readRect(image, rect);
-          var previous = readRect(prevImage, rect);
-          var found = locate(current, previous, rect, pred, radius, blob);
-          prevImage = image;
+          var found = locate(
+            whiteRect(image, rect),
+            whiteRect(older1, rect),
+            whiteRect(older2, rect),
+            rect, pred, sigma, blob, above
+          );
+          older2 = older1;
+          older1 = image;
           if (found) {
             points.push({ frame: frame, x: found.x, y: found.y });
-            prevPos = lastPos;
-            lastPos = { x: found.x, y: found.y };
             lastFound = frame;
             misses = 0;
           } else {
@@ -386,8 +504,6 @@
             if (misses >= DEFAULTS.missLimit) {
               return finish(startFrame, seed, points, lastFound, "not-visible");
             }
-            prevPos = lastPos;
-            lastPos = { x: pred.x, y: pred.y };
           }
           return step(frame + 1);
         });

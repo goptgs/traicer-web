@@ -3,134 +3,47 @@ const assert = require("node:assert/strict");
 const FlightFitModel = require("../src/flight-fit");
 const FlightModeller = require("../src/flight-modeller");
 
-const PICTURE = { width: 1280, height: 720 };
+const path = require("node:path");
+const AMELIA_TRACK = require(path.join(__dirname, "fixtures", "amelia-track-it318.json"));
 
-function truthCentre(frame) {
-  const t = Math.max(0, (frame - 31) / 60);
-  return {
-    x: 480 + 120 * t - 8 * t * t,
-    y: 520 - 300 * t + 75 * t * t,
-  };
-}
+const RATE = { numerator: 120000, denominator: 1001 };
+const PICTURE = { width: 1920, height: 1080 };
 
-function ballArcFit(points) {
-  return FlightFitModel.fit({
-    ibp: { x: 480 / 1280, y: 520 / 720 },
-    ll: { x: 768 / 1280, y: 295 / 720 },
-    itFrame: 31,
-    lmFrame: 211,
-    frameRate: { numerator: 60, denominator: 1 },
+// A known flight, seen by the fixed lens. Generic: nothing here comes
+// from a Customer's marks.
+function knownShot() {
+  const truth = {
+    launchSpeed: 50,
+    launchAngle: 14,
+    backspin: 5000,
+    sidespin: 300,
+    direction: 2,
+    cameraHeight: 1.0,
+    cameraPitch: -3,
+    ibp: { x: 0.45, y: 0.6 },
+    itFrame: 100,
+    frameRate: RATE,
     pictureSize: PICTURE,
-    track: { points },
-  });
-}
-
-function minY(fit) {
-  let min = Infinity;
-  fit.points.forEach((point) => {
-    if (point.y < min) min = point.y;
-  });
-  return min;
-}
-
-function risesThenFalls(points) {
-  if (points.length < 3) return false;
-  let minIndex = 0;
-  let index;
-  for (index = 1; index < points.length; index += 1) {
-    if (points[index].y < points[minIndex].y) minIndex = index;
-  }
-  if (minIndex <= 0 || minIndex >= points.length - 1) return false;
-  for (index = 1; index <= minIndex; index += 1) {
-    if (!(points[index].y < points[index - 1].y)) return false;
-  }
-  for (index = minIndex + 1; index < points.length; index += 1) {
-    if (!(points[index].y > points[index - 1].y)) return false;
-  }
-  return true;
-}
-
-function monotoneX(points) {
-  const span = points[points.length - 1].x - points[0].x;
-  const dir = span === 0 ? 0 : (span > 0 ? 1 : -1);
-  let index;
-  for (index = 1; index < points.length; index += 1) {
-    const step = points[index].x - points[index - 1].x;
-    if (dir === 0) {
-      if (Math.abs(step) > 1e-9) return false;
-    } else if (step * dir < -1e-9) return false;
-  }
-  return true;
-}
-
-function finiteFit(fit) {
-  if (!Number.isFinite(fit.params.k)) return false;
-  if (!Number.isFinite(fit.params.c)) return false;
-  if (!Number.isFinite(fit.params.A)) return false;
-  if (!Number.isFinite(fit.params.A0)) return false;
-  if (!Number.isFinite(fit.params.rmsPx)) return false;
-  return fit.points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
-}
-
-function lcg(seed) {
-  let state = seed >>> 0;
-  return function next() {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 4294967296;
+    seconds: 9,
   };
+  const sim = FlightFitModel.simulate(truth);
+  return { truth, sim };
 }
 
-function randomHand(rand) {
-  const itFrame = 1 + Math.floor(rand() * 30);
-  const span = 24 + Math.floor(rand() * 160);
-  const rates = [
-    { numerator: 60, denominator: 1 },
-    { numerator: 30, denominator: 1 },
-    { numerator: 120000, denominator: 1001 },
-  ];
-  return {
-    ibp: { x: 0.08 + rand() * 0.84, y: 0.08 + rand() * 0.84 },
-    ll: { x: 0.08 + rand() * 0.84, y: 0.08 + rand() * 0.84 },
-    itFrame,
-    lmFrame: itFrame + span,
-    frameRate: rates[Math.floor(rand() * rates.length)],
-    pictureSize: PICTURE,
-  };
-}
-
-function shortTrack(hand, rand) {
-  const span = hand.lmFrame - hand.itFrame;
-  const count = 3 + Math.floor(rand() * 4);
-  const points = [];
-  const seen = new Set();
-  let index;
-  for (index = 1; index <= count; index += 1) {
-    const frame = hand.itFrame + Math.max(1, Math.round(span * index / (count + 4)));
-    if (frame <= hand.itFrame || frame >= hand.lmFrame || seen.has(frame)) continue;
-    seen.add(frame);
-    const s = (frame - hand.itFrame) / span;
-    const x = hand.ibp.x + (hand.ll.x - hand.ibp.x) * s + (rand() - 0.5) * 0.01;
-    const y = hand.ibp.y + (hand.ll.y - hand.ibp.y) * s - 0.12 * s * (1 - s) + (rand() - 0.5) * 0.01;
-    points.push({
-      frame,
-      x: Math.min(0.98, Math.max(0.02, x)),
-      y: Math.min(0.98, Math.max(0.02, y)),
-    });
-  }
-  return points;
+function px(point) {
+  return { x: point.x * PICTURE.width, y: point.y * PICTURE.height };
 }
 
 function recordAt(xFraction, llx, lly) {
   return {
     "Initial Ball Position": { x: xFraction, y: 0.5 },
     "Impact Timing": { frame: 1 },
-    "Landing Moment": { frame: 4 },
     "Landing Location": { x: llx, y: lly },
-    "Hang Time": { seconds: 0.05, exact: { numerator: 1, denominator: 20 } },
+    "Hang Time": { seconds: 0.5, exact: { numerator: 1, denominator: 2 } },
     Clip: {
       src: "blob:test",
       frameRate: { numerator: 60, denominator: 1 },
-      frameCount: 8,
+      frameCount: 40,
       pictureSize: { width: 100, height: 40 },
     },
   };
@@ -176,92 +89,180 @@ function readerFor(shift) {
   };
 }
 
-describe("flight fit", { concurrency: false }, () => {
-  test("the ball-arc flight fits inside 2 px RMS and ends on the Landing Location", () => {
-    const points = [];
-    let frame;
-    for (frame = 32; frame <= 121; frame += 1) {
-      const centre = truthCentre(frame);
-      points.push({ frame, x: centre.x / 1280, y: centre.y / 720 });
-    }
-    const fit = ballArcFit(points);
-    const ibp = { x: 480 / 1280, y: 520 / 720 };
-    const ll = { x: 768 / 1280, y: 295 / 720 };
-    assert.equal(fit.points.length, 211 - 31 + 1);
-    assert.equal(fit.points[0].frame, 31);
-    assert.equal(fit.points[0].x, ibp.x);
-    assert.equal(fit.points[0].y, ibp.y);
+describe("physics flight", () => {
+  test("a reference flight peaks late, descends steeper than it launched, and shrinks down the line", () => {
+    const shot = FlightFitModel.referenceFlight();
+    assert.equal(shot.lateApex, true);
+    assert.ok(shot.apexTime > shot.hang * 0.5);
+    assert.equal(shot.steeperDescent, true);
+    assert.ok(shot.landingAngle > shot.launchAngle);
+    assert.equal(shot.perspectiveShrink, true);
+    assert.ok(shot.depthEnd > shot.depthStart);
+    assert.ok(shot.pixelPerMetreEnd < shot.pixelPerMetreStart);
+  });
+
+  test("the track leads: physics is fitted to the tracked points, then blends onto the Landing Location at Hang Time", () => {
+    const { truth, sim } = knownShot();
+    assert.ok(sim.groundTime > 3, "ground at " + sim.groundTime);
+    const hang = Math.round(sim.groundTime * 10) / 10;
+    const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 40)
+      .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
+    const ll = { x: 0.62, y: 0.47 };
+    const fit = FlightFitModel.fit({
+      ibp: truth.ibp,
+      ll,
+      itFrame: truth.itFrame,
+      hang,
+      frameRate: RATE,
+      pictureSize: PICTURE,
+      frameCount: 5000,
+      track: { points: tracked },
+    });
+    assert.equal(fit.params.mode, "track");
+    assert.equal(fit.params.lastTrackedFrame, truth.itFrame + 40);
+    assert.ok(fit.params.rmsPx < 3, "rms " + fit.params.rmsPx);
+    assert.ok(fit.params.launchSpeed >= 30 && fit.params.launchSpeed <= 80);
+    assert.ok(fit.params.launchAngle >= 5 && fit.params.launchAngle <= 25);
+    assert.ok(fit.params.backspin >= 1500 && fit.params.backspin <= 9000);
+    assert.equal(fit.params.camera.verticalFov, FlightFitModel.LENS_VERTICAL_FOV);
+    assert.equal(fit.params.camera.lensFixed, true);
+    assert.equal(fit.params.units.launchSpeed, "m/s");
+    assert.equal(fit.params.units.backspin, "rpm");
+    // The flight in the air peaks after mid Hang Time and comes down
+    // steeper than it went up.
+    assert.ok(fit.params.worldApexTime > hang / 2, "apex at " + fit.params.worldApexTime);
+    assert.equal(fit.params.lateApex, true);
+    assert.equal(fit.params.steeperDescent, true);
+    assert.ok(fit.params.landingAngle > fit.params.launchAngle);
+    assert.equal(Object.isFrozen(fit), true);
+  });
+
+  test("the Traice lands on the Landing Location exactly on the landing frame", () => {
+    const { truth, sim } = knownShot();
+    const hang = 3.0;
+    const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 30)
+      .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
+    const ll = { x: 0.7, y: 0.52 };
+    const fit = FlightFitModel.fit({
+      ibp: truth.ibp, ll, itFrame: truth.itFrame, hang,
+      frameRate: RATE, pictureSize: PICTURE, frameCount: 5000, track: { points: tracked },
+    });
+    const landing = FlightFitModel.landingFrame(truth.itFrame, hang, RATE, 5000);
     const last = fit.points[fit.points.length - 1];
-    assert.equal(last.frame, 211);
+    assert.equal(fit.params.landingFrame, landing);
+    assert.equal(last.frame, landing);
     assert.equal(last.x, ll.x);
     assert.equal(last.y, ll.y);
-    assert.equal(Object.isFrozen(fit), true);
-    assert.ok(fit.params.rmsPx <= 2, "rms " + fit.params.rmsPx);
-    let max = 0;
-    points.forEach((sample) => {
-      const fitted = fit.points[sample.frame - 31];
-      const dx = fitted.x * 1280 - sample.x * 1280;
-      const dy = fitted.y * 720 - sample.y * 720;
-      const error = Math.hypot(dx, dy);
-      if (error > max) max = error;
-      assert.ok(error <= 4, "frame " + sample.frame + " off by " + error);
-    });
-    assert.ok(max <= 4);
-    assert.ok(risesThenFalls(fit.points));
-    assert.equal(fit.params.trackPointsUsed, points.length);
+    // It arrives smoothly: the frame before is one ordinary step away.
+    const a = px(fit.points[fit.points.length - 3]);
+    const b = px(fit.points[fit.points.length - 2]);
+    const c = px(last);
+    const stepBefore = Math.hypot(b.x - a.x, b.y - a.y);
+    const stepLast = Math.hypot(c.x - b.x, c.y - b.y);
+    assert.ok(stepLast <= stepBefore * 1.2 + 0.5, stepBefore + " then " + stepLast);
+    assert.equal(fit.points[0].x, truth.ibp.x);
+    assert.equal(fit.points[0].y, truth.ibp.y);
   });
 
-  test("screen x stays monotone and screen y has one interior minimum", () => {
-    const rand = lcg(6062);
-    let n;
-    for (n = 0; n < 200; n += 1) {
-      const hand = randomHand(rand);
-      const tracks = [[], shortTrack(hand, rand)];
-      tracks.forEach((points, which) => {
-        const fit = FlightFitModel.fit(Object.assign({ track: { points } }, hand));
-        const label = "case " + n + " track " + which + " k " + fit.params.k + " c " + fit.params.c;
-        assert.equal(finiteFit(fit), true, label);
-        assert.equal(monotoneX(fit.points), true, label);
-        assert.equal(risesThenFalls(fit.points), true, label);
-        assert.equal(fit.points[0].x, hand.ibp.x, label);
-        assert.equal(fit.points[0].y, hand.ibp.y, label);
-        assert.equal(fit.points[fit.points.length - 1].x, hand.ll.x, label);
-        assert.equal(fit.points[fit.points.length - 1].y, hand.ll.y, label);
-        assert.ok(fit.params.apexFrame > hand.itFrame && fit.params.apexFrame < hand.lmFrame, label);
+  test("the blend joins the fitted flight with no kink: position and slope are continuous", () => {
+    const { truth, sim } = knownShot();
+    const hang = 3.2;
+    const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 40)
+      .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
+    const fit = FlightFitModel.fit({
+      ibp: truth.ibp, ll: { x: 0.3, y: 0.55 }, itFrame: truth.itFrame, hang,
+      frameRate: RATE, pictureSize: PICTURE, frameCount: 5000, track: { points: tracked },
+    });
+    assert.ok(fit.params.blendGapPx > 50, "the test needs a real gap, got " + fit.params.blendGapPx);
+    const join = fit.params.lastTrackedFrame;
+    const at = (frame) => px(fit.points.find((p) => p.frame === frame));
+    // Position: the point at the join is the fitted flight, near the tracked point.
+    const trackedJoin = px(tracked[tracked.length - 1]);
+    const j = at(join);
+    assert.ok(Math.hypot(j.x - trackedJoin.x, j.y - trackedJoin.y) < 4);
+    // Slope: the step just after the join turns no more than the steps
+    // around it do. A kink would show as a jump in the step.
+    const turn = (f) => {
+      const p0 = at(f - 1);
+      const p1 = at(f);
+      const p2 = at(f + 1);
+      return Math.hypot((p2.x - p1.x) - (p1.x - p0.x), (p2.y - p1.y) - (p1.y - p0.y));
+    };
+    const before = Math.max(turn(join - 2), turn(join - 1));
+    const across = Math.max(turn(join), turn(join + 1));
+    assert.ok(across <= before * 1.5 + 0.05, "turn before " + before + ", across " + across);
+    // And the blend never jumps anywhere on the way to the Landing Location.
+    let worst = 0;
+    for (let f = join + 1; f < fit.params.landingFrame - 1; f += 1) worst = Math.max(worst, turn(f));
+    assert.ok(worst < 1.0, "largest turn after the join " + worst);
+  });
+
+  test("the real ball track keeps its fast launch and drops only the one stray point", () => {
+    const tick = AMELIA_TRACK.frameRate.denominator / AMELIA_TRACK.frameRate.numerator;
+    const samples = AMELIA_TRACK.points.map((p) => ({ frame: p.frame, t: (p.frame - AMELIA_TRACK.itFrame) * tick, x: p.x, y: p.y }));
+    assert.equal(samples.length, 40);
+    assert.equal(samples[0].frame, 319);
+    assert.equal(samples[samples.length - 1].frame, 361);
+    const gated = FlightFitModel.dropOutliers(samples);
+    assert.deepEqual(gated.dropped.map((p) => p.frame), [323]);
+    assert.ok(gated.kept.some((p) => p.frame === 319));
+    assert.ok(gated.kept.some((p) => p.frame === 320));
+  });
+
+  test("a stray early point is dropped before the flight is fitted", () => {
+    const points = [{ frame: 32, x: 0.92, y: 0.08 }];
+    let frame;
+    for (frame = 33; frame <= 70; frame += 1) {
+      const step = frame - 33;
+      points.push({
+        frame,
+        x: 0.3 + step * 0.004,
+        y: 0.62 - step * 0.003,
       });
     }
-  });
-
-  test("a longer Hang Time lifts the arc, and an empty track uses the hand-off alone", () => {
-    function hangFit(lmFrame) {
-      return FlightFitModel.fit({
-        ibp: { x: 480 / 1280, y: 520 / 720 },
-        ll: { x: 700 / 1280, y: 400 / 720 },
-        itFrame: 31,
-        lmFrame,
-        frameRate: { numerator: 60, denominator: 1 },
-        pictureSize: PICTURE,
-        track: { points: [] },
-      });
-    }
-    const one = hangFit(31 + 60);
-    const two = hangFit(31 + 120);
-    const three = hangFit(31 + 180);
-    assert.ok(minY(two) < minY(one));
-    assert.ok(minY(three) < minY(two));
-    [one, two, three].forEach((fit) => {
-      assert.equal(fit.params.trackPointsUsed, 0);
-      assert.equal(fit.params.k, 0.8);
-      assert.equal(fit.params.c, 0.6);
-      assert.equal(fit.points[0].x, 480 / 1280);
-      assert.equal(fit.points[0].y, 520 / 720);
-      assert.equal(fit.points[fit.points.length - 1].x, 700 / 1280);
-      assert.equal(fit.points[fit.points.length - 1].y, 400 / 720);
-      assert.equal(risesThenFalls(fit.points), true);
-      assert.equal(finiteFit(fit), true);
+    const fit = FlightFitModel.fit({
+      ibp: { x: 0.28, y: 0.66 },
+      ll: { x: 0.55, y: 0.4 },
+      itFrame: 31,
+      hang: 2,
+      frameRate: { numerator: 60, denominator: 1 },
+      pictureSize: { width: 1280, height: 720 },
+      frameCount: 200,
+      track: { points },
     });
+    assert.ok(fit.params.outliersDropped >= 1);
+    assert.ok(fit.params.outlierFrames.indexOf(32) >= 0);
+    assert.equal(fit.params.trackPointsUsed, points.length - fit.params.outliersDropped);
+    assert.equal(fit.points[0].x, 0.28);
+    assert.equal(fit.points[fit.points.length - 1].x, 0.55);
   });
 
+  test("an empty track still fits from Initial Ball Position, Landing Location and Hang Time", () => {
+    const fit = FlightFitModel.fit({
+      ibp: { x: 0.2, y: 0.7 },
+      ll: { x: 0.45, y: 0.42 },
+      itFrame: 10,
+      hang: 1.6,
+      frameRate: { numerator: 60, denominator: 1 },
+      pictureSize: { width: 1280, height: 720 },
+      frameCount: 200,
+      track: { points: [] },
+    });
+    assert.equal(fit.params.trackedCount, 0);
+    assert.equal(fit.params.trackPointsUsed, 0);
+    assert.equal(fit.points[0].frame, 10);
+    assert.equal(fit.points[0].x, 0.2);
+    assert.equal(fit.points[fit.points.length - 1].y, 0.42);
+    assert.equal(fit.params.mode, "marks");
+    assert.equal(fit.params.lastTrackedFrame, null);
+    assert.ok(fit.params.landingErrorPx < 8);
+    assert.equal(fit.params.perspectiveShrink, true);
+    assert.ok(Number.isFinite(fit.params.launchSpeed));
+    assert.ok(Number.isFinite(fit.params.camera.ballDepth));
+  });
+});
+
+describe("flight modeller hand-off", { concurrency: false }, () => {
   test("a newer Flight Fit replaces the earlier one and a stale run does not emit", async () => {
     const seen = [];
     const unsubscribe = FlightModeller.onFlightFit((flightFit, gen) => {

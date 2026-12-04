@@ -114,7 +114,7 @@ test("the ball is followed from the seed until it leaves the picture", async () 
   }
 });
 
-test("a ball that stays visible through Landing Moment stops there", async () => {
+test("a ball that stays visible through the landing frame stops there", async () => {
   const track = await BallTracker.track({
     seed: { x: 480, y: 520 },
     startFrame: 31,
@@ -122,7 +122,7 @@ test("a ball that stays visible through Landing Moment stops there", async () =>
     pictureSize: { width: 1280, height: 720 },
     read: arcRead(400),
   });
-  assert.equal(track.stopReason, "landing-moment");
+  assert.equal(track.stopReason, "hang-time");
   assert.equal(track.lastFrame, 50);
   assert.equal(track.points.length, 19);
   track.points.forEach((point) => {
