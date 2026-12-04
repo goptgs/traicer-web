@@ -53,14 +53,15 @@
  * the tracked points, with the ball back at ground height at Hang Time
  * as a soft condition. A second fit adds the Landing Location at Hang
  * Time as a soft condition too; it is kept when it comes down nearer the
- * Landing Location and its RMS on the track is at most 3 px worse. A late apex (after the middle of the Hang
- * Time) and a descent steeper than the launch are judged on that flight
- * in the air, not on screen. Up to the last tracked frame the Traice is
- * the physics flight as the camera sees it. After it, the Traice is the
- * same flight plus a correction that grows as a smoothstep, 3s^2 - 2s^3,
- * from nothing at the last tracked frame to the whole gap at Hang Time.
- * So position and slope are continuous at the join, and the Traice
- * reaches the Landing Location exactly on the landing frame.
+ * Landing Location and its RMS on the track is at most 6 px worse. A
+ * late apex (after the middle of the Hang Time) and a descent steeper
+ * than the launch are judged on that flight in the air, not on screen.
+ * Up to the last tracked frame the Traice is the physics flight as the
+ * camera sees it. After it, the Traice is the same flight plus a
+ * correction that grows as a smoothstep, 3s^2 - 2s^3, from nothing at
+ * the last tracked frame to the whole gap at Hang Time. So position and
+ * slope are continuous at the join, and the Traice reaches the Landing
+ * Location exactly on the landing frame.
  *
  * When nothing usable was tracked, the physics is fitted from the
  * Initial Ball Position to the Landing Location at Hang Time instead,
@@ -108,10 +109,11 @@
   // Track mode: the flight should also come down on the Landing Location
   // (PM, 4 Dec 2026: within about 10 px), so the blend has next to
   // nothing left to close. That fit is kept only while it still follows
-  // the track: its RMS may grow by at most TRACK_LAND_SLACK_PX over the
+  // the track: its RMS may grow by at most TRACK_LAND_SLACK_PX (about half
+  // a ball width at 1080p) over the
   // track-only fit. Otherwise the track leads and the blend closes the gap.
   var TRACK_LAND_WEIGHT = 1;
-  var TRACK_LAND_SLACK_PX = 3;
+  var TRACK_LAND_SLACK_PX = 6;
   // Nelder–Mead runs from this many of the best grid seeds.
   var GRID_STARTS = 6;
   var NM_ITER = 120;
