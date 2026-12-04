@@ -71,8 +71,29 @@ print("%d %d %d" % im.getpixel((x, y)))
   return row.stdout.trim().split(" ").map(Number);
 }
 
-function cyanOrWhite(channels) {
-  return channels[2] > 190 && channels[1] > 170;
+// Flow v2 look (ruling 58): the Traice is warm, red-orange to yellow.
+// The warmest pixel within 3 px: the Traice thins toward the landing, so
+// the exact end pixel is anti-aliased into the picture.
+function pixelNear(png, x, y) {
+  const row = spawnSync("python3", ["-c", `
+from PIL import Image
+im = Image.open(${JSON.stringify(png)}).convert("RGB")
+best = None
+for dy in range(-3, 4):
+    for dx in range(-3, 4):
+        px = min(max(0, ${x} + dx), im.size[0] - 1)
+        py = min(max(0, ${y} + dy), im.size[1] - 1)
+        p = im.getpixel((px, py))
+        if best is None or p[0] - p[2] > best[0] - best[2]:
+            best = p
+print("%d %d %d" % best)
+`], { encoding: "utf8" });
+  expect(row.status, row.stderr).toBe(0);
+  return row.stdout.trim().split(" ").map(Number);
+}
+
+function traiceColour(channels) {
+  return channels[0] > 190 && channels[0] > channels[2] + 60;
 }
 
 test.describe("paid iteration", () => {
@@ -133,7 +154,7 @@ test.describe("paid iteration", () => {
       ibp: drive.appPoint(480, 520, LANDSCAPE),
       ll: LL,
       it: 31,
-      lm: 211,
+      hang: 3,
       frameCount: FRAME_COUNT,
     });
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
@@ -208,12 +229,12 @@ test.describe("paid iteration", () => {
     });
     const framePath = "test-clips/t13-v2-3.8.png";
     framePng(secondPath, 3.8, framePath);
-    const landed = pixel(
+    const landed = pixelNear(
       framePath,
       Math.round(spot.x * video.width),
       Math.round(spot.y * video.height)
     );
-    expect(cyanOrWhite(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
+    expect(traiceColour(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
   });
 
   test("T13-copy of v2", async () => {

@@ -86,8 +86,10 @@ async function markLandscape(page) {
     ibp: drive.appPoint(480, 520, LANDSCAPE),
     ll: drive.appPoint(768, 295, LANDSCAPE),
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: FRAME_COUNT,
+    // Return on Create Traice; the tests wait for the Traice themselves.
+    waitForTrack: false,
   });
 }
 
@@ -116,13 +118,14 @@ async function exportLook(page) {
   });
 }
 
-function expectDimmed(look) {
+// Flow v2: with a Traicer to Export, the button names its cost.
+function expectDimmed(look, text = "Export") {
   expect(look).toEqual({
     disabled: "true",
     fill: "#0A1C2E",
     stroke: "#16344A",
     strokeWidth: "1",
-    text: "Export",
+    text: text,
     textFill: "#C9D8E3",
   });
 }
@@ -133,7 +136,7 @@ function expectAvailable(look) {
     fill: "#2EE8FF",
     stroke: null,
     strokeWidth: null,
-    text: "Export",
+    text: "Export (1 Token)",
     textFill: "#0A1A2C",
   });
 }
@@ -271,21 +274,22 @@ test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({
   await expectNoDownloadSince(page, downloads, started);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
-  await page.mouse.click(1090, 173);
+  // Flow v2 has no place hint: the bar stays while the pointer is on the picture.
   await page.mouse.move(400, 300);
-  await expect(page.locator("#place-hint")).toHaveText("Click on the picture to place Initial Ball Position.");
-  await expect(page.locator("#export-reason")).toHaveCount(0);
-  await page.mouse.move(30, 760);
   await expect(page.locator("#place-hint")).toHaveCount(0);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
+  await page.mouse.move(30, 760);
+  await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
 
-  await markFrame(page, 1090, 231, 40);
+  // Ball at impact, then a Landing Location: still no Traicer.
+  const ibp = drive.appPoint(480, 520, LANDSCAPE);
+  await markFrame(page, ibp[0], ibp[1], 40);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await page.locator("#hang-time-input").fill("1.0");
-  await page.locator("#hang-time-input").blur();
+  await drive.commitStep(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await page.locator("#hang-time-input").fill("");
-  await page.locator("#hang-time-input").blur();
+  const ll = drive.appPoint(768, 295, LANDSCAPE);
+  await page.mouse.click(ll[0], ll[1]);
+  await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expect(page.locator("#hang-time-input")).toHaveValue("");
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
@@ -303,34 +307,30 @@ test("T11-C / U2 no Token keeps Export from happening", async ({ page }) => {
   await page.mouse.move(30, 760);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");
   await expect(page.locator("#token-balance")).toHaveAttribute("fill", "#FFD60A");
-  expectDimmed(await exportLook(page));
+  expectDimmed(await exportLook(page), "Export (1 Token)");
   await expect(page.locator("#export-reason")).toHaveCount(0);
 
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
   await expect(page.locator("#export-helper")).toHaveCount(0);
-  expectDimmed(await exportLook(page));
+  expectDimmed(await exportLook(page), "Export (1 Token)");
   await expectNoDownloadSince(page, downloads, started);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");
   await expect(page.locator("#token-balance")).toHaveAttribute("fill", "#FFD60A");
 
-  const ll = drive.appPoint(768, 295, LANDSCAPE);
-  await page.mouse.click(ll[0], ll[1]);
-  await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  expect(move).toBeTruthy();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+  // Back to Landing: the bar stays until the Traice changes.
+  await page.locator("#step-2").click();
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
   const next = drive.appPoint(900, 400, LANDSCAPE);
   await page.mouse.click(next[0], next[1]);
   await page.mouse.move(30, 760);
-  await expect(page.locator("#place-hint")).toHaveCount(0);
   await expect(page.locator("#export-reason")).toHaveCount(0);
+  await drive.commitStep(page);
 
   await ready(page);
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason")).toHaveCount(0);
-  expectDimmed(await exportLook(page));
+  expectDimmed(await exportLook(page), "Export (1 Token)");
   await page.mouse.click(1206, 28);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");

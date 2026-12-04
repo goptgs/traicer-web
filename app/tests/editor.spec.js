@@ -4,9 +4,9 @@ const { spawnSync } = require('node:child_process');
 const { openWithClip } = require('./helpers/clip');
 const { ensureC1382 } = require('../test/make-clips');
 
-// T-03 amended this list (FLOWS: once marking is built, the controls and
-// status lines drawn for it are added). DOM order follows the frame:
-// the frame-step row sits after the Thumbnail and before the marks rail.
+// Flow v2 (PM, 4 Dec 2026; 8:24 AM ET scope change): the Marks panel is
+// gone. A step header shows 1 Ball at impact, 2 Landing, 3 Watch,
+// 4 Export, none checked. DOM order follows the frame.
 const EDITOR_TEXT = [
   'TrAIcer',
   '10 Tokens',
@@ -16,16 +16,16 @@ const EDITOR_TEXT = [
   '›',
   'Pause',
   'Frame 1',
-  'Marks',
-  'By eye on this Clip',
-  'Initial Ball Position',
-  'Not marked yet',
-  'Impact Timing',
-  'Not marked yet',
-  'Landing Location',
-  'Not marked yet',
-  'Hang Time',
+  '1',
+  'Ball at impact',
+  '2',
+  'Landing',
+  '3',
+  'Watch',
+  '4',
+  'Export',
 ];
+const STEP1 = 'Step to the first frame where the ball has been struck, then click the ball.';
 
 async function loadFontsAndStills(page) {
   await page.evaluate(async () => {
@@ -72,7 +72,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
 
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
   const extra = EDITOR_TEXT.filter((value, index, all) => all.indexOf(value) !== index);
-  expect(extra).toEqual(['Not marked yet', 'Not marked yet']);
+  expect(extra).toEqual(['Export']);
   expect(EDITOR_TEXT.filter((value) => value === 'Thumbnail')).toHaveLength(1);
   // T-08 draws the balance and the Export control. "10 Tokens" is not the
   // line "Token", and Export is the control, not a collected Token.
@@ -105,22 +105,24 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   await expect(page.locator('#thumbnail-label')).toHaveText('Thumbnail');
   expect(await page.locator('#screen-editor').getByText('Preview', { exact: true }).count()).toBe(0);
 
-  const rings = await page.locator('#marks-rail circle').evaluateAll((els) => els.map((el) => ({
-    cx: el.getAttribute('cx'),
-    cy: el.getAttribute('cy'),
-    r: el.getAttribute('r'),
-    fill: el.getAttribute('fill'),
-    stroke: el.getAttribute('stroke'),
-    width: el.getAttribute('stroke-width'),
+  await expect(page.locator('#marks-rail')).toHaveCount(0);
+  await expect(page.locator('#mark-impact-timing')).toHaveCount(0);
+  const steps = await page.locator('#step-header .step').evaluateAll((els) => els.map((el) => ({
+    checked: el.getAttribute('data-checked'),
+    current: el.getAttribute('aria-current'),
   })));
-  expect(rings).toEqual([
-    { cx: '972', cy: '176', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
-    { cx: '972', cy: '234', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
-    { cx: '972', cy: '292', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
+  expect(steps).toEqual([
+    { checked: 'false', current: 'step' },
+    { checked: 'false', current: 'false' },
+    { checked: 'false', current: 'false' },
+    { checked: 'false', current: 'false' },
   ]);
-
-  await expect(page.locator('#hang-time-title')).toHaveAttribute('letter-spacing', '0.3');
-  await expect(page.locator('#hang-time text')).toHaveCount(1);
+  await expect(page.locator('#step-title')).toHaveText('1  Ball at impact');
+  await expect(page.locator('#step-instruction')).toHaveText(STEP1);
+  await expect(page.locator('#step-commit')).toHaveText('Set ball at impact');
+  await expect(page.locator('#step-commit')).toBeDisabled();
+  // Hang Time is on Watch, not step 1.
+  await expect(page.locator('#hang-time-input')).toBeHidden();
   await expect(page.locator('#hang-time-input')).toHaveValue('');
 
   const fullWindow = await page.locator('#screen-editor rect').evaluateAll((els) => els
@@ -143,8 +145,8 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await clipFile.getAttribute('multiple')).toBeNull();
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
-  // Three mark rows, back, forward, the play triangle, Pause, Export,
-  // and the Hang Time up and down controls.
+  // Four steps, back, forward, the play triangle, Pause, Export, and the
+  // step's primary button. Hang Time and Fix the ball track are on Watch.
   expect(await page.getByRole('button').count()).toBe(10);
 
   await page.screenshot({
@@ -168,13 +170,12 @@ assert colors == {(7, 21, 38)}
   const urlBefore = page.url();
   const requestCount = requests.length;
   filePicker = false;
-  // T-03: rail rows, the play triangle, the playhead and the track are now
-  // marking controls, so they are no longer asserted here. The wordmark,
-  // the Thumbnail and the Hang Time card still change nothing.
+  // The wordmark, the Thumbnail, the step panel and a step not yet
+  // reached change nothing.
   await page.locator('#editor-wordmark').click();
   await page.locator('#thumbnail-tile').click();
-  await page.locator('#hang-time-title').click();
-  await page.locator('#hang-time-unit').click();
+  await page.locator('#step-instruction').click();
+  await page.locator('#step-3').click({ force: true });
   expect(filePicker).toBe(false);
   expect(page.url()).toBe(urlBefore);
   expect(await page.locator('#screen-editor').innerHTML()).toBe(domBefore);
@@ -190,7 +191,7 @@ assert colors == {(7, 21, 38)}
   expect(storage.local).toEqual([]);
   expect(storage.session).toEqual([]);
   expect(storage.cookie).toBe('');
-  const body = storage.text.toLowerCase().replace('10 tokens', '').replace('export', '');
+  const body = storage.text.toLowerCase().replace('10 tokens', '').split('export').join('');
   expect(body).not.toContain('token');
   expect(body).not.toContain('credit');
   expect(body).not.toContain('export');

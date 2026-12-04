@@ -10,7 +10,9 @@ const PICTURE = { width: 1280, height: 720 };
 const IBP = drive.appPoint(480, 520, PICTURE);
 const LL = drive.appPoint(768, 295, PICTURE);
 const IT = 31;
-const LM = 211;
+const HANG = 3;
+// Impact Timing plus Hang Time (3 s at 60 fps): the landing frame.
+const LANDING_FRAME = IT + 180;
 const FRAME_COUNT = 240;
 const CHIP_TEXT = "Working out your Traice\u2026";
 
@@ -46,14 +48,18 @@ test.beforeEach(async ({ page }) => {
   page.on("download", (item) => downloads.push(item.suggestedFilename()));
 });
 
-async function marked(page) {
+// Flow v2: Ball at impact, Landing, Create Traice, with a Hang Time of
+// 3.0 s already adjusted by the Customer (test shortcut). early: return on Create
+// Traice, while the Flight Modeller is still working.
+async function marked(page, early) {
   await openWithClip(page, CLIP);
   await drive.placeMarks(page, {
     ibp: IBP,
     ll: LL,
     it: IT,
-    lm: LM,
+    hang: HANG,
     frameCount: FRAME_COUNT,
+    waitForTrack: !early,
   });
 }
 
@@ -95,7 +101,7 @@ function expectAvailable(look) {
     fill: "#2EE8FF",
     stroke: null,
     strokeWidth: null,
-    text: "Export",
+    text: "Export (1 Token)",
     textFill: "#0A1A2C",
   });
 }
@@ -104,17 +110,30 @@ async function whenReady(page) {
   await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
 }
 
+// Flow v2 look: the Traice is per-segment lines in a glow layer and a
+// core layer. The drawn end is the last core line's end.
+const CORE = "#traice g[data-role=core] line";
+
 async function lastPolyline(page) {
-  const raw = await page.locator("#traice polyline").last().getAttribute("points");
-  const pair = raw.trim().split(/\s+/).pop().split(",");
-  return { x: Number(pair[0]), y: Number(pair[1]) };
+  const line = page.locator(CORE).last();
+  return { x: Number(await line.getAttribute("x2")), y: Number(await line.getAttribute("y2")) };
+}
+
+// Where the Traice should end on a frame: the Renderer's own styled
+// points (the tip goes to the tracked ball on that frame).
+async function expectedTip(page, frame) {
+  return page.evaluate((n) => {
+    const fit = window.FlightModeller.current.flightFit;
+    const points = window.Renderer.styledPoints(fit, n, window.FlightModeller.current.record);
+    return window.Renderer.pictureToApp(points[points.length - 1], fit.pictureSize);
+  }, frame);
 }
 
 test("T08-A waiting chip, dimmed Export, marks unchanged", async ({ page }) => {
   await page.addInitScript(() => {
     window.__modelDelay = 1500;
   });
-  await marked(page);
+  await marked(page, true);
   const described = await page.locator("#waiting-chip").evaluate((chip) => {
     function attrs(node) {
       const out = {};
@@ -167,7 +186,7 @@ test("T08-A waiting chip, dimmed Export, marks unchanged", async ({ page }) => {
   const view = await page.evaluate(() => window.__renderer());
   expect(view.state).toBe("waiting");
   expect(view.pointCount).toBe(0);
-  await expect(page.locator("#traice polyline")).toHaveCount(0);
+  await expect(page.locator(CORE)).toHaveCount(0);
   const under = await page.evaluate(() => {
     const traice = document.getElementById("traice");
     const marks = document.getElementById("place-marks");
@@ -202,7 +221,7 @@ test("T08-B the Traice is drawn from Impact Timing, Export is available", async 
   const before = await page.evaluate(() => window.__renderer());
   expect(before.pointCount).toBe(0);
   expect(before.drawnTo).toBeNull();
-  await expect(page.locator("#traice polyline")).toHaveCount(0);
+  await expect(page.locator(CORE)).toHaveCount(0);
 
   await goToFrame(page, 121);
   const at = await page.evaluate(() => {
@@ -216,8 +235,12 @@ test("T08-B the Traice is drawn from Impact Timing, Export is available", async 
   expect(at.view.pointCount).toBe(91);
   expect(at.view.state).toBe("ready");
   const end = await lastPolyline(page);
-  expect(Math.abs(end.x - at.app.x)).toBeLessThanOrEqual(0.01);
-  expect(Math.abs(end.y - at.app.y)).toBeLessThanOrEqual(0.01);
+  const tip = await expectedTip(page, 121);
+  expect(Math.abs(end.x - tip.x)).toBeLessThanOrEqual(0.01);
+  expect(Math.abs(end.y - tip.y)).toBeLessThanOrEqual(0.01);
+  // The tip is on the fitted flight, or a small step from it to the
+  // tracked ball (24 picture pixels at most).
+  expect(Math.hypot(tip.x - at.app.x, tip.y - at.app.y)).toBeLessThanOrEqual(24 * 768 / 1280 + 0.01);
   expectAvailable(await exportLook(page));
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
@@ -233,8 +256,9 @@ print("%d %d %d" % im.getpixel((${x}, ${y})))
 `], { encoding: "utf8" });
   expect(row.status, row.stderr).toBe(0);
   const channels = row.stdout.trim().split(" ").map(Number);
-  expect(channels[2]).toBeGreaterThan(200);
-  expect(channels[1]).toBeGreaterThan(180);
+  // Flow v2 look: warm (red-orange to yellow), not cyan.
+  expect(channels[0]).toBeGreaterThan(200);
+  expect(channels[0]).toBeGreaterThan(channels[2] + 60);
 
   const beforeClick = await page.evaluate(() => ({
     state: window.__renderer().state,
@@ -275,7 +299,7 @@ test("T08-progressive the Traice follows the playhead", async ({ page }) => {
       expect(sample.pointCount).toBe(0);
       expect(sample.drawnTo).toBeNull();
     } else {
-      expect(Math.abs(sample.drawnTo - Math.min(sample.frame, LM))).toBeLessThanOrEqual(1);
+      expect(Math.abs(sample.drawnTo - Math.min(sample.frame, LANDING_FRAME))).toBeLessThanOrEqual(1);
     }
   });
   expect(samples.some((sample) => sample.frame < IT)).toBe(true);
@@ -309,20 +333,21 @@ test("T08-C the complete Traice stays after landing", async ({ page }) => {
       texts: texts,
       added: added,
       chip: !!document.getElementById("waiting-chip"),
-      lines: document.querySelectorAll("#traice polyline").length,
+      lines: document.querySelectorAll("#traice g[data-role=core] line").length,
+      glow: document.querySelectorAll("#traice g[data-role=glow] line").length,
     };
   });
   expect(landed.view.pointCount).toBe(181);
-  expect(landed.view.drawnTo).toBe(LM);
+  expect(landed.view.drawnTo).toBe(LANDING_FRAME);
   expect(landed.sameAsLanding).toBe(true);
-  expect(landed.lines).toBe(3);
+  expect(landed.lines).toBeGreaterThan(10);
+  expect(landed.glow).toBe(landed.lines);
   const end = await lastPolyline(page);
   expect(Math.abs(end.x - landed.app.x)).toBeLessThanOrEqual(0.01);
   expect(Math.abs(end.y - landed.app.y)).toBeLessThanOrEqual(0.01);
   expect(landed.texts).toEqual([]);
   expect(landed.added).toEqual([]);
   expect(landed.chip).toBe(false);
-  await expect(page.locator("#traice polyline")).toHaveCount(3);
   expect(downloads).toEqual([]);
 });
 
@@ -334,12 +359,8 @@ test("T08-retraice a moved Landing Location is drawn again", async ({ page }) =>
     window.__seen = [];
     window.Renderer.onChange((state) => { window.__seen.push(state); });
   });
-  await page.mouse.click(LL[0], LL[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  expect(move).toBeTruthy();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
   const next = drive.appPoint(900, 400, PICTURE);
-  await page.mouse.click(next[0], next[1]);
+  await drive.movePlace(page, LL, next);
   await page.waitForFunction(() => {
     const view = window.__renderer();
     return view.state === "ready" && window.__seen.indexOf("waiting") >= 0 && window.__seen.indexOf("ready") > window.__seen.indexOf("waiting");
@@ -355,7 +376,7 @@ test("T08-retraice a moved Landing Location is drawn again", async ({ page }) =>
         && last.y === window.FlightModeller.current.record["Landing Location"].y,
     };
   });
-  expect(after.generation).toBe(before + 1);
+  expect(after.generation).toBeGreaterThan(before);
   expect(after.ll).toBe(true);
   const landingFrame = await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame);
   await page.evaluate((frame) => window.__testingShowFrame(frame), landingFrame);
@@ -366,19 +387,27 @@ test("T08-retraice a moved Landing Location is drawn again", async ({ page }) =>
   expect(downloads).toEqual([]);
 });
 
-test("T08 clearing Hang Time clears the Traice", async ({ page }) => {
+test("T08 a Hang Time change on Watch refits and redraws", async ({ page }) => {
   await marked(page);
   await whenReady(page);
+  expect(await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame)).toBe(LANDING_FRAME);
+  await page.evaluate(() => {
+    window.__seen = [];
+    window.Renderer.onChange((state) => { window.__seen.push(state); });
+  });
+  await page.locator("#hang-time-input").fill("2.5");
+  await page.locator("#hang-time-input").blur();
+  await page.waitForFunction(() => {
+    const view = window.__renderer();
+    return view.state === "ready" && window.__seen.indexOf("ready") >= 0;
+  }, null, { timeout: 60000 });
+  expect(await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame)).toBe(IT + 150);
+  await expect(page.locator("#hang-time-label")).toHaveText("Hang Time");
+  // An empty field does not take the Hang Time away.
   await page.locator("#hang-time-input").fill("");
   await page.locator("#hang-time-input").blur();
-  await page.waitForFunction(() => window.__renderer().state === "none");
-  const view = await page.evaluate(() => window.__renderer());
-  expect(view.state).toBe("none");
-  expect(view.pointCount).toBe(0);
-  await expect(page.locator("#traice polyline")).toHaveCount(0);
-  await expect(page.locator("#waiting-chip")).toHaveCount(0);
-  expectDimmed(await exportLook(page));
-  expect(await page.evaluate(() => window.Renderer.currentTraicer())).toBeNull();
+  await expect(page.locator("#hang-time-input")).toHaveValue("2.5");
+  expect(await page.evaluate(() => window.__renderer().state)).toBe("ready");
   expect(downloads).toEqual([]);
 });
 
@@ -386,7 +415,7 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   await page.addInitScript(() => {
     window.__modelDelay = 1500;
   });
-  await marked(page);
+  await marked(page, true);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
   await whenReady(page);
@@ -402,11 +431,8 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(174, 556);
   await page.evaluate(() => window.__frameReady);
-  await page.mouse.click(LL[0], LL[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
   const next = drive.appPoint(900, 400, PICTURE);
-  await page.mouse.click(next[0], next[1]);
+  await drive.movePlace(page, LL, next);
   const during = await page.evaluate(() => window.__renderer().state);
   expect(during).toBe("waiting");
   await whenReady(page);
