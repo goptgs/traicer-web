@@ -1454,6 +1454,46 @@
     if (node.textContent !== text) node.textContent = text;
   }
 
+  // Where window.showSaveFilePicker exists (Chrome, Edge), the save dialog
+  // opens straight away, inside the click, with the suggested name; the
+  // file is written there when it is ready. Elsewhere it downloads as
+  // before. Resolves to a save(blob) function, or rejects "save-cancelled"
+  // when the Customer closes the dialog.
+  function chooseSave(filename) {
+    if (typeof window.showSaveFilePicker !== "function") {
+      return Promise.resolve(function (blob) {
+        window.Exporter.download(blob, filename);
+        return Promise.resolve();
+      });
+    }
+    var picking;
+    try {
+      picking = window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }],
+      });
+    } catch (err) {
+      picking = Promise.reject(err);
+    }
+    return Promise.resolve(picking).then(function (handle) {
+      return function (blob) {
+        return handle.createWritable().then(function (writable) {
+          return writable.write(blob).then(function () {
+            return writable.close();
+          });
+        });
+      };
+    }, function (err) {
+      if (err && err.name === "AbortError") return Promise.reject("save-cancelled");
+      // No dialog here (a cross-origin frame, a policy): download instead.
+      console.info("Export: the save dialog did not open:", err);
+      return function (blob) {
+        window.Exporter.download(blob, filename);
+        return Promise.resolve();
+      };
+    });
+  }
+
   function onExportClick(event) {
     event.preventDefault();
     event.stopPropagation();
@@ -1465,50 +1505,65 @@
       paintHelper();
       return;
     }
+    clearExportError();
     // Unchanged since the last Export: the same bytes, the same filename
     // and the same vN. No recording, and no Token is collected.
     if (!decision.collects) {
-      window.Exporter.download(lastExport.blob, lastExport.filename);
-      exported();
+      var copy = lastExport;
+      chooseSave(copy.filename).then(function (save) {
+        return save(copy.blob);
+      }).then(function () {
+        exported();
+      }, function (reason) {
+        if (reason !== "save-cancelled") {
+          console.info("Export did not finish:", reason);
+          showExportError(reason);
+        }
+      });
       return;
     }
     var traicer = window.Renderer.currentTraicer();
     var key = window.ExportRules.traicerKey(traicer);
+    var clipName = traicer.clip.name;
+    // The next iteration. Copies of it keep this N (the path above).
+    var n = window.ExportRules.versionFor(lastExport, true);
+    var downloadName = window.ExportRules.filename(clipName, n);
+    // Opened first, inside the click, before anything is encoded.
+    var saving = chooseSave(downloadName);
     exporting = true;
     exportPercent = 0;
     if (state.playing) showFrame(state.frame);
     render();
-    var clipName = traicer.clip.name;
-    var pending;
-    try {
-      pending = window.Exporter.record(traicer, {
+    saving.then(function (save) {
+      return window.Exporter.record(traicer, {
         onProgress: function (percent) {
           exportPercent = percent;
           // Only the bar: the Export runs frame by frame.
           if (state) paintProgress("export-progress", COPY.exporting, percent);
         }
+      }).then(function (blob) {
+        return save(blob).then(function () {
+          return blob;
+        }, function (err) {
+          console.info("Export: the file could not be written:", err);
+          return Promise.reject("save-failed");
+        });
       });
-    } catch (err) {
-      exporting = false;
-      render();
-      console.info("Export did not happen:", err);
-      paintExportAvailability();
-      return;
-    }
-    pending.then(function (blob) {
-      // The next iteration. Copies of it keep this N (the path above).
-      var n = window.ExportRules.versionFor(lastExport, true);
-      var downloadName = window.ExportRules.filename(clipName, n);
+    }).then(function (blob) {
+      // Only a Traicer that was saved collects its Token.
       lastExport = { key: key, n: n, filename: downloadName, blob: blob };
       cashier.collect();
       paintBalance();
       paintHelper();
-      window.Exporter.download(blob, downloadName);
       exporting = false;
       exported();
     }, function (reason) {
-      console.info("Export did not happen:", reason);
-      if (reason === "webcodecs-unsupported" || reason === "codec-unsupported") showExportError(reason);
+      // Never silent: every failure but a closed save dialog says so in
+      // one line. No Token is collected on any of these paths.
+      if (reason !== "save-cancelled") {
+        console.info("Export did not finish:", reason);
+        showExportError(reason);
+      }
     }).then(function () {
       exporting = false;
       paintExportAvailability();
@@ -1520,13 +1575,17 @@
     });
   }
 
-  // A browser that cannot make the Traicer frame by frame says so in one
-  // plain line where the helper goes; no file is saved and no Token is
-  // collected.
+  // A failed Export says so in one plain line where the helper goes; no
+  // file is saved and no Token is collected.
   var EXPORT_ERROR = {
-    "webcodecs-unsupported": "This browser can't export a Traicer. Use a current Chrome, Edge or Safari.",
-    "codec-unsupported": "This browser can't read this Clip's video to export it.",
+    "webcodecs-unsupported": "This browser can't export a Traicer. No Token was taken. Use a current Chrome, Edge or Safari.",
+    "codec-unsupported": "This browser can't read this Clip's video to export it. No Token was taken.",
   };
+  var EXPORT_FAILED = "Export didn't finish. No Token was taken. Try again.";
+  function clearExportError() {
+    var node = $("export-error");
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+  }
   function showExportError(reason) {
     var svg = $("screen-editor") && $("screen-editor").querySelector("svg");
     if (!svg) return;
@@ -1543,7 +1602,7 @@
       node.setAttribute("id", "export-error");
       svg.appendChild(node);
     }
-    node.textContent = EXPORT_ERROR[reason];
+    node.textContent = EXPORT_ERROR[reason] || EXPORT_FAILED;
   }
 
   // A saved Export checks Watch and Export.
