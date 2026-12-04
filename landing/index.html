@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrAIcer</title>
+  <meta name="description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Rajdhani:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-bar">
+      <p class="wordmark">Tr<span>AI</span>cer</p>
+      <a class="button" href="/app/">Try the app</a>
+    </div>
+  </header>
+
+  <main class="wrap main">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Trace the shot.</h1>
+        <p class="promise">AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.</p>
+        <a class="button hero-cta" href="/app/">Try the app</a>
+
+        <form id="signup" class="signup" novalidate>
+          <p class="form-lead">We'll email you a sign-in link.</p>
+          <label class="field-label" for="email">Email</label>
+          <div class="signup-row">
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-describedby="signup-status">
+            <button type="submit" id="signup-submit" class="button button-quiet">Send link</button>
+          </div>
+          <p id="signup-status" class="signup-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        </form>
+      </div>
+
+      <figure class="hero-visual">
+        <svg id="hero-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420" role="img" aria-labelledby="hero-scene-title hero-scene-desc">
+          <title id="hero-scene-title">Night fairway with a Traice</title>
+          <desc id="hero-scene-desc">A golf ball on a dark fairway with one smooth Traice arc rising and descending across the night sky.</desc>
+          <defs>
+            <linearGradient id="sky-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#071526"/>
+              <stop offset="0.72" stop-color="#0A1F34"/>
+              <stop offset="1" stop-color="#0C2838"/>
+            </linearGradient>
+            <filter id="traice-glow" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB">
+              <feGaussianBlur stdDeviation="2"/>
+            </filter>
+          </defs>
+
+          <g id="sky">
+            <rect width="640" height="420" fill="url(#sky-fill)"/>
+          </g>
+
+          <g id="stars" fill="#FFFFFF">
+            <circle cx="36" cy="42" r="1.2" opacity="0.85"/>
+            <circle cx="78" cy="96" r="0.8" opacity="0.45"/>
+            <circle cx="128" cy="38" r="1" opacity="0.7"/>
+            <circle cx="168" cy="72" r="0.7" opacity="0.4"/>
+            <circle cx="214" cy="28" r="1.3" opacity="0.9"/>
+            <circle cx="252" cy="58" r="0.8" opacity="0.5"/>
+            <circle cx="292" cy="34" r="0.7" opacity="0.4"/>
+            <circle cx="404" cy="30" r="1.1" opacity="0.8"/>
+            <circle cx="448" cy="56" r="0.8" opacity="0.45"/>
+            <circle cx="492" cy="26" r="1.2" opacity="0.85"/>
+            <circle cx="534" cy="64" r="0.7" opacity="0.4"/>
+            <circle cx="578" cy="36" r="1" opacity="0.7"/>
+            <circle cx="612" cy="88" r="0.8" opacity="0.5"/>
+            <circle cx="48" cy="150" r="0.7" opacity="0.35"/>
+            <circle cx="600" cy="140" r="0.9" opacity="0.55"/>
+            <circle cx="186" cy="120" r="0.6" opacity="0.3"/>
+          </g>
+
+          <g id="fairway">
+            <rect x="0" y="318" width="640" height="102" fill="#0A1C2E"/>
+            <rect x="0" y="318" width="640" height="18" fill="#0E2C40"/>
+            <line id="horizon" x1="0" y1="318" x2="640" y2="318" stroke="#007A94" stroke-width="1.5"/>
+          </g>
+
+          <g id="pin">
+            <line x1="588" y1="268" x2="588" y2="318" stroke="#E8F4FA" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M588 270 L606 278 L588 286 Z" fill="#2EE8FF"/>
+          </g>
+
+          <g id="traice" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path id="traice-glow" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5" opacity="0.55" filter="url(#traice-glow)"/>
+            <path id="traice-outer" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5"/>
+            <path id="traice-inner" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#FFFFFF" stroke-width="1.5"/>
+          </g>
+
+          <g id="ball">
+            <ellipse cx="100" cy="318" rx="11" ry="2.5" fill="#071526" opacity="0.55"/>
+            <circle cx="100" cy="310" r="8" fill="#FFFFFF"/>
+          </g>
+
+          <text id="traice-label" x="324" y="68" text-anchor="middle" font-family="Rajdhani, sans-serif" font-size="18" font-weight="700" fill="#E8F4FA" letter-spacing="0.08em">Traice</text>
+        </svg>
+      </figure>
+    </section>
+
+    <ul class="benefits">
+      <li class="benefit">
+        <h2>Fast</h2>
+        <p>A Traice on your clip, without a long setup.</p>
+      </li>
+      <li class="benefit">
+        <h2>Simple</h2>
+        <p>Mark the shot in the browser. Nothing to install.</p>
+      </li>
+      <li class="benefit">
+        <h2>Reliable</h2>
+        <p>A clean Traice on the Traicer you keep.</p>
+      </li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">© 2026 PTGS LLC</div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script>
+    // Public anon key only. Never put a service-role key or any other secret in this page.
+    const SUPABASE_URL = "https://lxgdmsmvlsgndsntyhra.supabase.co";
+    const SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY";
+    const EMAIL_REDIRECT_TO = "https://traicer.golf/app/";
+
+    const form = document.getElementById("signup");
+    const emailInput = document.getElementById("email");
+    const submitButton = document.getElementById("signup-submit");
+    const statusEl = document.getElementById("signup-status");
+    const submitLabel = submitButton.textContent;
+
+    function signUpConfigured() {
+      return typeof SUPABASE_ANON_KEY === "string"
+        && SUPABASE_ANON_KEY.trim() !== ""
+        && SUPABASE_ANON_KEY !== "REPLACE_WITH_SUPABASE_ANON_KEY";
+    }
+
+    function validEmail(value) {
+      const email = value.trim();
+      if (!email || email.length > 254) return false;
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    }
+
+    function setStatus(message, state) {
+      statusEl.textContent = message;
+      if (state) statusEl.dataset.state = state;
+      else delete statusEl.dataset.state;
+    }
+
+    function setBusy(busy) {
+      submitButton.disabled = busy;
+      submitButton.textContent = busy ? "Sending…" : submitLabel;
+      form.setAttribute("aria-busy", busy ? "true" : "false");
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const email = emailInput.value.trim();
+
+      if (!validEmail(email)) {
+        emailInput.setAttribute("aria-invalid", "true");
+        setStatus("Enter a valid email address.", "error");
+        emailInput.focus();
+        return;
+      }
+
+      emailInput.setAttribute("aria-invalid", "false");
+
+      if (!signUpConfigured()) {
+        setStatus("Sign-up is not configured yet.", "error");
+        return;
+      }
+
+      const createClient = typeof supabase !== "undefined" && supabase && supabase.createClient;
+      if (typeof createClient !== "function") {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+        return;
+      }
+
+      setBusy(true);
+      setStatus("Sending your sign-in link.", "pending");
+
+      try {
+        const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { error } = await client.auth.signInWithOtp({
+          email: email,
+          options: { emailRedirectTo: EMAIL_REDIRECT_TO }
+        });
+        if (error) {
+          setStatus("We could not send the sign-in link. Please try again.", "error");
+        } else {
+          setStatus("Check your inbox for your sign-in link.", "success");
+        }
+      } catch (err) {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+      } finally {
+        setBusy(false);
+      }
+    });
+  </script>
+</body>
+</html>
