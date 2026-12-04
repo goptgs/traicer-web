@@ -584,3 +584,35 @@ test('M21 cancel the chooser: screen A stays, no editor, nothing sent, Marking T
   expect(await page.evaluate(() => window.__markingTime)).toBeUndefined();
   expect(await page.evaluate(() => window.FlightModeller.received)).toEqual([]);
 });
+
+test('M28 asking for the ball never interrupts Play; it waits until tracking has finished', async ({ page }) => {
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; window.__modelDelay = 1500; });
+  await openEditor(page);
+  await ballAtImpact(page, 189, IBP);
+  await page.mouse.click(LL.x, LL.y);
+  await commit(page);
+  // While the Flight Modeller is still working, the Customer plays the Clip.
+  expect(await page.evaluate(() => window.FlightModeller.current.status)).toBe('tracking');
+  await expect(page.locator('#step-instruction')).not.toHaveText('Click the ball');
+  await goToFrame(page, 200);
+  await page.locator('#timeline-play').click();
+  await expect(page.locator('#play-state')).toHaveText('Play');
+  await page.evaluate(() => window.FlightModeller.whenSettled());
+  expect(await page.evaluate(() => window.FlightModeller.current.status)).toBe('needs-ball');
+  const atAsk = Number((await page.locator('#frame-indicator').textContent()).replace('Frame ', ''));
+  await page.waitForTimeout(400);
+  // Still playing, still moving forward: the ask did not seek or pause.
+  await expect(page.locator('#play-state')).toHaveText('Play');
+  const later = Number((await page.locator('#frame-indicator').textContent()).replace('Frame ', ''));
+  expect(later).toBeGreaterThan(atAsk);
+  expect(atAsk).toBeGreaterThan(200);
+  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
+  // A click while playing only stops the Clip, on the frame to click.
+  await page.mouse.click(IBP.x + 6, IBP.y - 12);
+  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 190');
+  expect(await page.evaluate(() => window.MarkingClip.trackedBallPositions.length)).toBe(0);
+  await page.mouse.click(IBP.x + 6, IBP.y - 12);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 191');
+  expect(await page.evaluate(() => window.MarkingClip.trackedBallPositions.length)).toBe(1);
+});

@@ -540,7 +540,15 @@
       f.autoplay = false;
       var list = positions();
       var next = list.length ? list[list.length - 1].frame + 1 : impactFrame() + 1;
-      showFrame(next);
+      // Tracking has finished. Asking for the ball never interrupts Play:
+      // while the Clip plays, the frame to click waits for the Customer.
+      if (state.playing || state.scrubbing) {
+        f.fixFrom = next;
+        render();
+      } else {
+        f.fixFrom = null;
+        showFrame(next);
+      }
       return;
     }
     if (current.status === "fitted") {
@@ -625,6 +633,7 @@
   function onFix() {
     if (!state || flow().step !== 3 || exporting) return;
     flow().fixing = true;
+    flow().fixFrom = null;
     flow().autoplay = false;
     showFrame(impactFrame() + 1);
   }
@@ -632,6 +641,13 @@
   function onPicture(point) {
     var where = placing();
     if (!where) return;
+    if (where === "ball" && state.playing) {
+      // A click while the Clip plays only stops it, on the frame to click.
+      var from = flow().fixFrom;
+      flow().fixFrom = null;
+      showFrame(from || state.frame);
+      return;
+    }
     if (state.playing) showFrame(state.frame);
     var value = { x: (point.x - CLIP_X) / CLIP_W, y: (point.y - CLIP_Y) / CLIP_H };
     var f = flow();
@@ -655,6 +671,7 @@
     var it = impactFrame();
     if (!it || frame <= it) return;
     window.MarkingAssistant.setTrackedBallPosition(state.clip, frame, value, true);
+    f.fixFrom = null;
     uncheckFrom(3);
     // Auto-step: each click advances one frame.
     showFrame(frame + 1);

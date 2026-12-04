@@ -181,6 +181,7 @@
         checked: [false, false, false, false],
         pending: null,
         fixing: false,
+        fixFrom: null,
         autoplay: false,
       },
     };
