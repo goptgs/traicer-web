@@ -137,6 +137,25 @@ describe("physics flight", () => {
     assert.equal(Object.isFrozen(fit), true);
   });
 
+  test("when the track and the Landing Location agree, the fitted flight itself comes down within 10 px of it", () => {
+    // PM, 4 Dec 2026: the physics, not the blend, lands on the spot. The
+    // Landing Location is where the simulated ball really comes down.
+    // A hooking shot, as on Amelia H2S2: it starts right and comes down left.
+    const truth = Object.assign(knownShot().truth, { sidespin: -1300, direction: -3, launchSpeed: 62, launchAngle: 15, backspin: 5500 });
+    const sim = FlightFitModel.simulate(truth);
+    const hang = Math.round(sim.groundTime * 10) / 10;
+    const landing = sim.points.find((p) => p.frame === truth.itFrame + Math.round(hang * RATE.numerator / RATE.denominator));
+    const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 15)
+      .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
+    const fit = FlightFitModel.fit({
+      ibp: truth.ibp, ll: { x: landing.x, y: landing.y }, itFrame: truth.itFrame, hang,
+      frameRate: RATE, pictureSize: PICTURE, frameCount: 5000, track: { points: tracked },
+    });
+    assert.equal(fit.params.mode, "track");
+    assert.ok(fit.params.rmsPx < 3, "rms " + fit.params.rmsPx);
+    assert.ok(fit.params.blendGapPx < 10, "landing gap " + fit.params.blendGapPx);
+  });
+
   test("the Traice lands on the Landing Location exactly on the landing frame", () => {
     const { truth, sim } = knownShot();
     const hang = 3.0;

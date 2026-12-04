@@ -50,8 +50,10 @@
  * starts. No random numbers.
  *
  * The track leads. When the ball was tracked, the physics is fitted to
- * the tracked points only, with the ball back at ground height at Hang
- * Time as a soft condition. A late apex (after the middle of the Hang
+ * the tracked points, with the ball back at ground height at Hang Time
+ * as a soft condition. A second fit adds the Landing Location at Hang
+ * Time as a soft condition too; it is kept when it comes down nearer the
+ * Landing Location and its RMS on the track is at most 3 px worse. A late apex (after the middle of the Hang
  * Time) and a descent steeper than the launch are judged on that flight
  * in the air, not on screen. Up to the last tracked frame the Traice is
  * the physics flight as the camera sees it. After it, the Traice is the
@@ -103,6 +105,16 @@
   var BALL_START_HEIGHT = RADIUS;
   var MIN_TRACK = 4;
   var GROUND_WEIGHT = 2;
+  // Track mode: the flight should also come down on the Landing Location
+  // (PM, 4 Dec 2026: within about 10 px), so the blend has next to
+  // nothing left to close. That fit is kept only while it still follows
+  // the track: its RMS may grow by at most TRACK_LAND_SLACK_PX over the
+  // track-only fit. Otherwise the track leads and the blend closes the gap.
+  var TRACK_LAND_WEIGHT = 1;
+  var TRACK_LAND_SLACK_PX = 3;
+  // Nelder–Mead runs from this many of the best grid seeds.
+  var GRID_STARTS = 6;
+  var NM_ITER = 120;
   var FALLBACK_DEPTH = 20;
 
   var BOUNDS = [
@@ -646,7 +658,7 @@
     var shrink = shape.zc1 > shape.zc0 + 0.4 && shape.ppm1 > 0 && shape.ppm1 < shape.ppm0 * 0.9;
     var groundGap = shape.worldY1 - BALL_START_HEIGHT;
     var cost = meanSq;
-    if (spec.mode === "track") cost += GROUND_WEIGHT * groundGap * groundGap;
+    if (spec.mode === "track") cost += GROUND_WEIGHT * groundGap * groundGap + (spec.landWeight || 0) * landErr * landErr;
     else cost += 260 * landErr * landErr;
     cost += 0.1 * Math.pow((p[SPEED] - 55) / 15, 2);
     cost += 0.1 * Math.pow((p[ELEV] - 14) / 6, 2);
@@ -773,7 +785,13 @@
         for (k = 0; k < spins.length; k += 1) {
           for (h = 0; h < heights.length; h += 1) {
             for (q = 0; q < pitches.length; q += 1) {
-              seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+              // A draw or fade and an aim left or right of the camera's
+              // line are seeded too, so a curving ball is not missed.
+              for (var sd = -1200; sd <= 1200; sd += 1200) {
+                for (var az = -8; az <= 8; az += 8) {
+                  seeds.push([speeds[i], elevs[j], spins[k], sd, az, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+                }
+              }
             }
           }
         }
@@ -792,13 +810,15 @@
 
   function solve(spec) {
     var seeds = gridSeeds();
-    var best = null;
+    var rough = [];
     var index;
     for (index = 0; index < seeds.length; index += 1) {
-      var rough = evaluate(seeds[index], spec, OPT_STEPS);
-      if (!best || rough.cost < best.cost) best = rough;
+      rough.push(evaluate(seeds[index], spec, OPT_STEPS));
     }
-    var starts = [best.p];
+    rough.sort(function (left, right) { return left.cost - right.cost; });
+    var best = rough[0];
+    var starts = [];
+    for (index = 0; index < Math.min(GRID_STARTS, rough.length); index += 1) starts.push(rough[index].p);
     var nudged = best.p.slice();
     nudged[ELEV] = Math.max(BOUNDS[ELEV][0] + 0.5, best.p[ELEV] - 5);
     nudged[BACK] = Math.min(BOUNDS[BACK][1] - 100, best.p[BACK] + 2200);
@@ -807,7 +827,7 @@
     starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
     var refined = best;
     for (index = 0; index < starts.length; index += 1) {
-      var run = nelderMead(encode(starts[index]), spec, 55);
+      var run = nelderMead(encode(starts[index]), spec, NM_ITER);
       if (rank(run) < rank(refined)) refined = run;
     }
     var fine = evaluate(refined.p, spec, 160);
@@ -888,6 +908,18 @@
       mode: mode,
     };
     var solved = solve(spec);
+    if (mode === "track") {
+      var landed = solve({
+        picture: spec.picture,
+        ibpPx: ibpPx,
+        llPx: llPx,
+        hang: hang,
+        used: gated.kept,
+        mode: mode,
+        landWeight: TRACK_LAND_WEIGHT,
+      });
+      if (landed.landErr < solved.landErr && landed.rms <= solved.rms + TRACK_LAND_SLACK_PX) solved = landed;
+    }
     var camera = cameraOf(solved.p, spec.picture);
     var flight = fly(solved.p, camera, ibpPx, hang, Math.max(160, Math.round(hang / 0.004)));
     var shape = shapeOf(camera, flight, hang) || solved.shape;
@@ -994,7 +1026,8 @@
    * the ground at Hang Time, comes down nearest the Landing Location in
    * the picture (the gap the blend has to close, plus the track error).
    * The ball is still in the air on its last tracked frame, so the
-   * estimate is never shorter than that.
+   * estimate is never shorter than that, and it lands before the Clip
+   * ends, so it is never longer than the time left after Impact Timing.
    * It is an estimate for the Customer to change. Returns the estimate in
    * tenths of a second and the fit at that Hang Time.
    */
@@ -1017,14 +1050,22 @@
       cache[tenths] = { tenths: tenths, score: score, flightFit: result };
       return cache[tenths];
     }
+    // The ball lands before the Clip ends: a longer Hang Time would put
+    // the landing past the last frame.
+    var ceiling = 100;
+    if (options.frameCount) {
+      var spare = (options.frameCount - options.itFrame) * options.frameRate.denominator / options.frameRate.numerator;
+      ceiling = Math.max(floor, Math.min(100, Math.floor(spare * 10)));
+    }
     var best = null;
     var tenths;
-    for (tenths = 5; tenths <= 100; tenths += 5) {
-      var row = at(Math.max(floor, tenths));
+    for (tenths = 5; tenths <= ceiling; tenths += 5) {
+      var row = at(Math.min(ceiling, Math.max(floor, tenths)));
       if (!best || row.score < best.score) best = row;
     }
+    if (!best) best = at(ceiling);
     var centre = best.tenths;
-    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(100, centre + 4); tenths += 1) {
+    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) {
       var fine = at(tenths);
       if (fine.score < best.score) best = fine;
     }

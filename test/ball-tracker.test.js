@@ -192,3 +192,30 @@ test("the tracker source stays free of the browser and of Math.random", () => {
   }
   assert.equal(Object.isFrozen(BallTracker.DEFAULTS), true);
 });
+
+// Amelia H2S2 (4 Dec 2026): just after impact the club head, bigger and as
+// white as the ball, moves up and to the left beside it, slower than the
+// ball. The track must stay on the ball.
+test("a white club head beside the ball at launch is not followed", async () => {
+  const width = 640;
+  const height = 480;
+  const ballAt = (f) => ({ x: 300 + 0.4 * (f - 10), y: 400 - 30 * (f - 10) + 1.2 * (f - 10) * (f - 10) });
+  const clubAt = (f) => ({ x: 300 - 9 * (f - 10), y: 404 - 10 * (f - 10) });
+  const read = (frame) => Promise.resolve(frameImage(frame, width, height, (f, x, y) => {
+    const n = noiseAt(f, x, y);
+    let v = [60 + n, 110 + n, 50 + n];
+    const club = f >= 10 && f <= 30 ? clubAt(f) : null;
+    if (club && Math.abs(x + 0.5 - club.x) <= 9 && Math.abs(y + 0.5 - club.y) <= 4) v = [230, 230, 230];
+    const ball = f <= 10 ? { x: 300, y: 400 } : ballAt(f);
+    const dx = x + 0.5 - ball.x;
+    const dy = y + 0.5 - ball.y;
+    if (dx * dx + dy * dy <= 4 * 4) v = [240, 240, 240];
+    return v.map(clampByte);
+  }));
+  const track = await BallTracker.track({ seed: { x: 300, y: 400 }, startFrame: 10, endFrame: 22, pictureSize: { width, height }, read });
+  assert.ok(track.points.length >= 8, "points " + track.points.length);
+  track.points.forEach((point) => {
+    const truth = ballAt(point.frame);
+    assert.ok(Math.hypot(point.x - truth.x, point.y - truth.y) <= 3, "frame " + point.frame + " at " + point.x.toFixed(1) + "," + point.y.toFixed(1));
+  });
+});
