@@ -163,12 +163,14 @@
   function paintFrame(ctx, stream, traicer, picture, frame) {
     var width = picture.width;
     var height = picture.height;
-    var points = root.Renderer.pointsUpTo(traicer.flightFit, frame);
+    // The same animated Traice as the editor: drawn up to this frame, the
+    // tip on the ball while it is tracked, whole after landing.
+    var points = root.Renderer.styledPoints(traicer.flightFit, frame, traicer.handOff);
     var mapped = [];
     var index;
     ctx.drawImage(stream.video, 0, 0, width, height);
     for (index = 0; index < points.length; index += 1) {
-      mapped.push([points[index].x * width, points[index].y * height]);
+      mapped.push([points[index].x * width, points[index].y * height, points[index].warm, points[index].near]);
     }
     root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(width, height));
     var track = stream.canvas.getVideoTracks()[0];
@@ -182,7 +184,25 @@
     return frame;
   }
 
-  function record(traicer) {
+  /*
+   * options.onProgress(percent), optional: 0 when recording starts, then
+   * the share of the Clip recorded so far, as a whole percentage, then
+   * 100 when the file is ready to save.
+   */
+  function record(traicer, options) {
+    var onProgress = options && typeof options.onProgress === "function" ? options.onProgress : null;
+    var lastPercent = -1;
+    function report(percent) {
+      if (!onProgress) return;
+      var whole = Math.max(0, Math.min(100, Math.floor(percent)));
+      if (whole === lastPercent) return;
+      lastPercent = whole;
+      try {
+        onProgress(whole);
+      } catch (err) {
+        /* progress must not stop the recording */
+      }
+    }
     if (!root.document || root.document.visibilityState === "hidden") {
       return Promise.reject("hidden");
     }
@@ -298,6 +318,8 @@
       return seekTo(video, 0.5 * rate.denominator / rate.numerator).then(function () {
         if (hidden || root.document.visibilityState === "hidden") return fail("hidden");
         recorder.start();
+        report(0);
+        var duration = frameCount * rate.denominator / rate.numerator;
         // The gesture already called play(). A second call is only needed
         // when that one never started. Seeking does not need a new gesture.
         var playPromise = video.paused ? video.play() : Promise.resolve();
@@ -341,6 +363,7 @@
             }
             if (!video.ended) handle = video.requestVideoFrameCallback(onFrame);
             latestTime = metadata && typeof metadata.mediaTime === "number" ? metadata.mediaTime : video.currentTime;
+            if (duration > 0) report(Math.min(99, 100 * latestTime / duration));
             seenFrame = true;
             capture(false);
           }
@@ -377,6 +400,7 @@
           var blob = new root.Blob(chunks, { type: "video/mp4" });
           if (!blob.size) return fail("empty");
           cleanup();
+          report(100);
           return blob;
         });
       });

@@ -66,7 +66,8 @@
  *
  * Outliers in the ball track are dropped first, against a provisional
  * quadratic in time (a RANSAC-style set of three-point fits, then a
- * residual gate). The physics fit uses the points that remain.
+ * residual gate). The physics fit uses the points that remain. A
+ * position the Customer corrected is never dropped.
  *
  * Usable from Node (require) and from a browser script tag
  * (global FlightFitModel).
@@ -826,9 +827,20 @@
         t: t,
         x: point.x * width,
         y: point.y * height,
+        corrected: !!point.corrected,
       });
     }
     return samples;
+  }
+
+  // A Customer-corrected position is the position the fit must use for
+  // that frame, so it is never dropped as an outlier.
+  function keepCorrected(gated) {
+    var back = gated.dropped.filter(function (sample) { return sample.corrected; });
+    if (!back.length) return gated;
+    var kept = gated.kept.concat(back).sort(function (left, right) { return left.frame - right.frame; });
+    var dropped = gated.dropped.filter(function (sample) { return !sample.corrected; });
+    return { kept: kept, dropped: dropped };
   }
 
   function profileOf(camera, flight, hang) {
@@ -865,7 +877,7 @@
     var ibpPx = { x: ibp.x * width, y: ibp.y * height };
     var llPx = { x: ll.x * width, y: ll.y * height };
     var raw = collectSamples(trackList(options.track), itFrame, endFrame, frameRate, width, height);
-    var gated = dropOutliers(raw);
+    var gated = keepCorrected(dropOutliers(raw));
     var mode = gated.kept.length >= MIN_TRACK ? "track" : "marks";
     var spec = {
       picture: { width: width, height: height },
@@ -975,6 +987,51 @@
   }
 
   /*
+   * Hang Time estimate (PM, 4 Dec 2026, 8:24 AM ET). The same fit is run
+   * at a coarse set of Hang Times, 0.5 s to 10 s, then in 0.1 s steps
+   * around the best. The estimate is the Hang Time at which the fitted
+   * flight, the one that follows the tracked positions and comes down to
+   * the ground at Hang Time, comes down nearest the Landing Location in
+   * the picture (the gap the blend has to close, plus the track error).
+   * The ball is still in the air on its last tracked frame, so the
+   * estimate is never shorter than that.
+   * It is an estimate for the Customer to change. Returns the estimate in
+   * tenths of a second and the fit at that Hang Time.
+   */
+  function estimateHang(options) {
+    var cache = {};
+    var floor = 1;
+    var list = trackList(options.track);
+    if (list.length) {
+      var lastFrame = list[list.length - 1].frame;
+      var tick = options.frameRate.denominator / options.frameRate.numerator;
+      floor = Math.max(1, Math.floor((lastFrame - options.itFrame) * tick * 10) + 1);
+    }
+    function at(tenths) {
+      if (cache[tenths]) return cache[tenths];
+      var copy = {};
+      Object.keys(options).forEach(function (key) { copy[key] = options[key]; });
+      copy.hang = tenths / 10;
+      var result = fit(copy);
+      var score = result.params.blendGapPx + result.params.rmsPx;
+      cache[tenths] = { tenths: tenths, score: score, flightFit: result };
+      return cache[tenths];
+    }
+    var best = null;
+    var tenths;
+    for (tenths = 5; tenths <= 100; tenths += 5) {
+      var row = at(Math.max(floor, tenths));
+      if (!best || row.score < best.score) best = row;
+    }
+    var centre = best.tenths;
+    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(100, centre + 4); tenths += 1) {
+      var fine = at(tenths);
+      if (fine.score < best.score) best = fine;
+    }
+    return { seconds: best.tenths / 10, tenths: best.tenths, flightFit: best.flightFit };
+  }
+
+  /*
    * One flight with given launch and camera, seen frame by frame. For
    * tests that need a known flight: no fitting, no blend.
    */
@@ -1035,6 +1092,7 @@
     RHO: RHO,
     GRAVITY: GRAVITY,
     fit: fit,
+    estimateHang: estimateHang,
     simulate: simulate,
     UNITS: UNITS,
     LENS_VERTICAL_FOV: LENS_VERTICAL_FOV,

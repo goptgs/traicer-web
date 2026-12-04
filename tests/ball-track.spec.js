@@ -47,6 +47,7 @@ test.beforeAll(() => {
   clipSha = crypto.createHash("sha256").update(fs.readFileSync(CLIP)).digest("hex");
 });
 
+// Flow v2: returns on Create Traice, while the Flight Modeller tracks.
 async function marked(page) {
   await openWithClip(page, CLIP);
   await drive.placeMarks(page, {
@@ -55,6 +56,7 @@ async function marked(page) {
     it: 31,
     lm: 211,
     frameCount: 240,
+    waitForTrack: false,
   });
 }
 
@@ -67,6 +69,11 @@ function editorWithoutTraice(page) {
     if (chip) chip.remove();
     const helper = root.querySelector("#export-helper");
     if (helper) helper.remove();
+    // Flow v2: the Watch panel moves from progress to the Hang Time field,
+    // and the tracked dots appear, when the Flight Fit arrives.
+    root.querySelectorAll("#step-title, #step-instruction, #fit-progress, #hang-time-label, #hang-time-input, #hang-time-unit, #hang-time-up, #hang-time-down, #step-fix, #export-progress, #step-commit, #track-dots, #step-header")
+      .forEach((node) => node.remove());
+    root.querySelectorAll("[id^=hang-time]").forEach((node) => node.remove());
     const button = root.querySelector("#export");
     if (button) {
       button.setAttribute("aria-disabled", "true");
@@ -77,7 +84,10 @@ function editorWithoutTraice(page) {
         rect.setAttribute("stroke", "#16344A");
         rect.setAttribute("stroke-width", "1");
       }
-      if (text) text.setAttribute("fill", "#C9D8E3");
+      if (text) {
+        text.setAttribute("fill", "#C9D8E3");
+        text.textContent = "Export";
+      }
     }
     return root.innerHTML;
   });
@@ -123,7 +133,7 @@ test("the Flight Modeller tracks the ball from the seed and does not move a mark
   });
 });
 
-test("moving Initial Ball Position while tracking settles on the new seed", async ({ page }) => {
+test("a new Ball at impact while tracking: the next Create Traice tracks from the new seed", async ({ page }) => {
   await marked(page);
   const during = await page.evaluate(() => ({
     status: window.FlightModeller.current.status,
@@ -131,16 +141,19 @@ test("moving Initial Ball Position while tracking settles on the new seed", asyn
   }));
   expect(during.status).toBe("tracking");
   expect(during.generation).toBe(1);
-  await page.mouse.click(IBP[0], IBP[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  expect(move).toBeTruthy();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+  await page.locator("#step-1").click();
+  await drive.goToFrame(page, 31, 240);
   await page.mouse.click(200, 148);
+  await drive.commitStep(page);
+  expect(await page.evaluate(() => window.FlightModeller.received.length)).toBe(1);
+  await drive.commitStep(page);
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   expect(settled.generation).toBe(2);
-  expect(settled.status).toBe("fitted");
+  // Nothing to follow from that seed: the Customer is asked to click the ball.
+  expect(settled.status).toBe("needs-ball");
   expect(settled.track.seed.x).toBeCloseTo(80, 0);
   expect(settled.track.seed.y).toBeCloseTo(100, 0);
   expect(settled.track.points).toEqual([]);
   expect(settled.track.stopReason).toBe("not-visible");
+  await expect(page.locator("#step-instruction")).toHaveText("Click the ball");
 });

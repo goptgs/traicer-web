@@ -84,6 +84,8 @@ async function exportLook(page) {
   });
 }
 
+// Flow v2: the button names the Token only when this Export would use one.
+// A copy of the Traicer just Exported is free, so it reads "Export".
 function expectAvailable(look) {
   expect(look).toEqual({
     disabled: "false",
@@ -101,7 +103,7 @@ function expectDimmed(look) {
     fill: "#0A1C2E",
     stroke: "#16344A",
     strokeWidth: "1",
-    text: "Export",
+    text: "Export (1 Token)",
     textFill: "#C9D8E3",
   });
 }
@@ -267,12 +269,8 @@ test.describe("free at zero", () => {
       window.__seen = [];
       window.Renderer.onChange((state) => { window.__seen.push(state); });
     });
-    await page.mouse.click(LL[0], LL[1]);
-    const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-    expect(move).toBeTruthy();
-    await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
     const next = drive.appPoint(900, 400, LANDSCAPE);
-    await page.mouse.click(next[0], next[1]);
+    await drive.movePlace(page, LL, next);
     await page.mouse.move(30, 760);
     await page.waitForFunction((line) => {
       const view = window.__renderer();

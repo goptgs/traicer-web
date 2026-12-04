@@ -71,8 +71,9 @@ print("%d %d %d" % im.getpixel((x, y)))
   return row.stdout.trim().split(" ").map(Number);
 }
 
-function cyanOrWhite(channels) {
-  return channels[2] > 190 && channels[1] > 170;
+// Flow v2 look (ruling 58): the Traice is warm, red-orange to yellow.
+function traiceColour(channels) {
+  return channels[0] > 190 && channels[0] > channels[2] + 60;
 }
 
 test.describe("paid iteration", () => {
@@ -213,7 +214,7 @@ test.describe("paid iteration", () => {
       Math.round(spot.x * video.width),
       Math.round(spot.y * video.height)
     );
-    expect(cyanOrWhite(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
+    expect(traiceColour(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
   });
 
   test("T13-copy of v2", async () => {

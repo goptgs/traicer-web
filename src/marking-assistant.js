@@ -6,6 +6,16 @@
  * It stays empty until the Customer enters it. Initial Ball Position,
  * Impact Timing and Landing Location do not change it.
  *
+ * There is no Landing Moment.
+ *
+ * Tracked Ball Positions are kept on the Clip too: one per frame after
+ * Impact Timing, each found by tracking or set by the Customer (corrected).
+ * A Customer-corrected position replaces whatever was on that frame.
+ *
+ * The flow step the Customer is on, and which steps are committed, are
+ * kept with the Clip (clip.flow), not on the page, so a Clip that is left
+ * keeps its place.
+ *
  * Frame timing is an input. This module does not read a Clip file.
  * Frame 1 is the first frame and its time is 0.
  *   constant frame rate, frames per second as a rational
@@ -164,7 +174,52 @@
         "Landing Location": null,
       },
       hangTime: null,
+      // True while Hang Time is the Flight Modeller's estimate, until the
+      // Customer changes it.
+      hangEstimated: false,
+      trackedBallPositions: [],
+      // Steps: 1 Ball at impact, 2 Landing, 3 Watch, 4 Export.
+      flow: {
+        step: 1,
+        checked: [false, false, false, false],
+        pending: null,
+        fixing: false,
+        autoplay: false,
+      },
     };
+  }
+
+  function assertPosition(value) {
+    if (!value || typeof value.x !== "number" || typeof value.y !== "number"
+      || !Number.isFinite(value.x) || !Number.isFinite(value.y)) {
+      throw new Error("A Tracked Ball Position needs x and y.");
+    }
+  }
+
+  // corrected: true when the Customer clicked the ball on that frame.
+  function setTrackedBallPosition(clip, frame, value, corrected) {
+    assertFrameOnClip(clip, frame);
+    assertPosition(value);
+    var impact = clip.marks[IMPACT_TIMING];
+    if (impact && frame <= impact.frame) {
+      throw new Error("A Tracked Ball Position is on a frame after Impact Timing.");
+    }
+    var list = clip.trackedBallPositions.filter(function (item) {
+      return item.frame !== frame;
+    });
+    list.push({ frame: frame, x: value.x, y: value.y, corrected: !!corrected });
+    list.sort(function (left, right) { return left.frame - right.frame; });
+    clip.trackedBallPositions = list;
+    return clip;
+  }
+
+  function clearTrackedBallPositions(clip) {
+    clip.trackedBallPositions = [];
+    return clip;
+  }
+
+  function trackedBallPositions(clip) {
+    return clip.trackedBallPositions.slice();
   }
 
   function markImpactTiming(clip, frame) {
@@ -238,5 +293,8 @@
     setHangTime: setHangTime,
     clearHangTime: clearHangTime,
     tenthsShown: tenthsShown,
+    setTrackedBallPosition: setTrackedBallPosition,
+    clearTrackedBallPositions: clearTrackedBallPositions,
+    trackedBallPositions: trackedBallPositions,
   };
 }));

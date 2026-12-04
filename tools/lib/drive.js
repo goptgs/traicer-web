@@ -58,61 +58,94 @@ function startServer() {
   }));
 }
 
-async function place(page, rowX, rowY, x, y) {
-  await page.mouse.click(rowX, rowY);
-  await page.mouse.click(x, y);
-}
-
-// Impact Timing: go to the frame, then click the Impact Timing row while
-// the Clip is paused. The row marks the frame on show.
-async function markFrame(page, rowX, rowY, frame, frameCount) {
+// Go to a frame with a click on the timeline, then wait for it.
+async function goToFrame(page, frame, frameCount) {
   await page.mouse.click(frameToX(frame, frameCount), 556);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent === "Frame " + n);
   }, frame);
   await page.evaluate(() => window.__frameReady);
-  await page.mouse.click(rowX, rowY);
-  await page.waitForFunction((n) => {
-    const clip = window.MarkingClip;
-    const mark = clip && clip.marks && clip.marks["Impact Timing"];
-    return !!(mark && mark.frame === n);
-  }, frame);
+}
+
+async function commitStep(page) {
+  await page.waitForFunction(() => {
+    const button = document.getElementById("step-commit");
+    return !!(button && !button.hidden && !button.disabled);
+  });
+  await page.locator("#step-commit").click();
 }
 
 async function hangSeconds(page, marks) {
   if (marks.hang != null && marks.hang !== "") return Number(marks.hang);
+  if (marks.lm == null) return null;
   const rate = await page.evaluate(() => window.__clipMetadata().frameRate);
   const seconds = (marks.lm - marks.it) * rate.denominator / rate.numerator;
   const tenths = Math.round(seconds * 10);
   return Math.min(10, Math.max(0.1, tenths / 10));
 }
 
+// On Watch, the Hang Time field.
 async function setHang(page, seconds) {
   const input = page.locator("#hang-time-input");
   await input.fill(String(seconds));
   await input.blur();
 }
 
-async function placeMarks(page, marks) {
-  const hang = await hangSeconds(page, marks);
-  await setHang(page, hang);
-  await place(page, 1090, 173, marks.ibp[0], marks.ibp[1]);
-  await place(page, 1090, 289, marks.ll[0], marks.ll[1]);
-  await markFrame(page, 1090, 231, marks.it, marks.frameCount);
-  await page.waitForFunction(() => {
-    const status = window.FlightModeller.current.status;
-    return status === "tracking" || status === "fitted" || status === "failed";
-  });
+// Click the ball on frames after Impact Timing, one frame per click
+// (auto-step), until Done is enabled, then Done.
+async function clickBall(page, points) {
+  for (const point of points) {
+    await page.mouse.click(point[0], point[1]);
+  }
+  await commitStep(page);
 }
 
-// Move, then a click. The editor places a spot that way.
+/*
+ * Flow v2: 1 Ball at impact (frame it, click ibp, commit), 2 Landing
+ * (click ll, Create Traice), 3 Watch. A test that names a Hang Time has
+ * it put on the Clip before Create Traice, as if the Customer had entered
+ * it, so the first Flight Fit uses it and no estimate is made. When the
+ * track finds fewer than three positions, the ball is clicked on three
+ * frames (marks.clicks, or points between ibp and ll).
+ */
+async function placeMarks(page, marks) {
+  const hang = await hangSeconds(page, marks);
+  await goToFrame(page, marks.it, marks.frameCount);
+  await page.mouse.click(marks.ibp[0], marks.ibp[1]);
+  await commitStep(page);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
+  await page.mouse.click(marks.ll[0], marks.ll[1]);
+  if (!marks.autoplay) await page.evaluate(() => { window.__noAutoplay = true; });
+  if (hang != null) {
+    await page.evaluate((h) => {
+      window.MarkingAssistant.setHangTime(window.MarkingClip, h);
+      window.MarkingClip.hangEstimated = false;
+    }, hang);
+  }
+  await commitStep(page);
+  await page.waitForFunction(() => {
+    const status = window.FlightModeller.current.status;
+    return status === "tracking" || status === "fitted" || status === "failed" || status === "needs-ball";
+  });
+  if (marks.waitForTrack === false) return;
+  const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((c) => c.status));
+  if (settled === "needs-ball" || settled === "failed") {
+    const clicks = marks.clicks || [1, 2, 3].map((k) => [
+      marks.ibp[0] + (marks.ll[0] - marks.ibp[0]) * k / 12,
+      marks.ibp[1] - 12 * k,
+    ]);
+    await clickBall(page, clicks);
+  }
+}
+
+// Re-traice with a new Landing Location: back to the Landing step, click
+// the new spot, Create Traice. (from is where the mark was; unused.)
 async function movePlace(page, from, to) {
-  await page.mouse.click(from[0], from[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  if (!move) throw new Error("Move is not on screen.");
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+  await page.locator("#step-2").click();
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
   await page.mouse.click(to[0], to[1]);
+  await commitStep(page);
 }
 
 module.exports = {
@@ -121,6 +154,9 @@ module.exports = {
   appPoint,
   placeMarks,
   setHang,
+  goToFrame,
+  commitStep,
+  clickBall,
   movePlace,
   frameToX,
 };

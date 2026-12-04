@@ -1,5 +1,6 @@
 /*
- * T-03 marking on the editor. Hang Time is the number the Customer enters.
+ * The editor: flow v2 (four steps), playback, Export.
+ * Hang Time is the Flight Modeller's estimate until the Customer enters it.
  * Frame rate and frame count are read from the Customer's Clip at Intake (T-02a):
  * the stated average frame rate, frames counted from Frame 1.
  * The Clip reference's picture size is the Metadata picture size (T-02b).
@@ -14,12 +15,6 @@
   var SVG_NS = "http://www.w3.org/2000/svg";
   var XHTML_NS = "http://www.w3.org/1999/xhtml";
 
-  var ROWS = {
-    "Initial Ball Position": { id: "mark-initial-ball-position", status: "status-initial-ball-position", top: 146, kind: "place" },
-    "Impact Timing": { id: "mark-impact-timing", status: "status-impact-timing", top: 204, kind: "moment" },
-    "Landing Location": { id: "mark-landing-location", status: "status-landing-location", top: 262, kind: "place" }
-  };
-
   var state = null;
   var seekChain = null;
   var markingTimeStopsAtFirstRender = false;
@@ -28,6 +23,7 @@
   // The Blob stays in memory only. A reload drops it with the Clip.
   var lastExport = null;
   var exporting = false;
+  var exportPercent = 0;
   var exportWired = false;
   // The reason line the Customer chose to see. It stays until an
   // availability input changes, or until Export is available again.
@@ -98,49 +94,6 @@
     }
   }
 
-  function isPlace(name) {
-    return ROWS[name] && ROWS[name].kind === "place";
-  }
-
-  function isMoment(name) {
-    return ROWS[name] && ROWS[name].kind === "moment";
-  }
-
-  function markRecord(name) {
-    return state.clip.marks[name];
-  }
-
-  function paused() {
-    return !state.playing && !state.scrubbing;
-  }
-
-  function paintRail() {
-    var any = false;
-    Object.keys(ROWS).forEach(function (name) {
-      var row = ROWS[name];
-      var record = markRecord(name);
-      var circle = $(row.id).querySelector("circle");
-      var status = $(row.status);
-      if (record) {
-        any = true;
-        circle.setAttribute("fill", "#2EE8FF");
-        circle.setAttribute("stroke", "#2EE8FF");
-        status.textContent = isPlace(name) ? "On the picture" : "Frame " + record.frame;
-      } else {
-        circle.setAttribute("fill", "none");
-        circle.setAttribute("stroke", "#007A94");
-        status.textContent = "Not marked yet";
-      }
-    });
-    show($("thumbnail-pip"), any);
-    if (state.active && ROWS[state.active]) {
-      $("row-highlight").setAttribute("y", String(ROWS[state.active].top));
-      show($("row-highlight"), true);
-    } else {
-      show($("row-highlight"), false);
-    }
-  }
-
   function ensureText(parent, id, attrs, value) {
     var node = $(id);
     if (!node) {
@@ -153,14 +106,6 @@
     });
     node.textContent = value;
     return node;
-  }
-
-  function paintHang() {
-    var input = $("hang-time-input");
-    if (!input || document.activeElement === input) return;
-    var hang = state.clip.hangTime;
-    var shown = hang ? hang.seconds.toFixed(1) : "";
-    if (input.value !== shown) input.value = shown;
   }
 
   function paintTransport() {
@@ -279,161 +224,477 @@
     return list;
   }
 
+  /*
+   * Flow v2 (PM, 4 Dec 2026; scope change 8:24 AM ET). Four steps, each
+   * with one instruction line and one primary button:
+   *   1 Ball at impact  one click is Initial Ball Position and Impact
+   *                     Timing; "Set ball at impact (frame N)" commits both.
+   *   2 Landing         click the Landing Location; "Create Traice".
+   *   3 Watch           the Flight Modeller tracks the ball from N+1 and
+   *                     estimates Hang Time; the Traice plays from impact.
+   *                     Hang Time can be changed; "Fix the ball track"
+   *                     lets the Customer click the ball, one frame per click.
+   *   4 Export          the #export control at the top right.
+   * The step, which steps are checked, and the pending impact click are
+   * kept on the Clip (clip.flow), not on the page.
+   */
+  var STEPS = ["Ball at impact", "Landing", "Watch", "Export"];
+  var STEP_X = [250, 440, 590, 720];
+  var COPY = {
+    impact: "Step to the first frame where the ball has been struck, then click the ball.",
+    landing: "Click where the ball landed.",
+    watch: "Watch your Traice.",
+    clickBall: "Click the ball",
+    exportStep: "Export your Traicer with the button at the top right.",
+    setImpact: "Set ball at impact",
+    create: "Create Traice",
+    toExport: "Continue to Export",
+    done: "Done \u2013 ball no longer visible",
+    fix: "Fix the ball track",
+    hang: "Hang Time",
+    hangEstimated: "Hang Time (estimated)",
+    making: "Making your Traice\u2026 ",
+    exporting: "Exporting\u2026 ",
+  };
+  var MIN_POSITIONS = 3;
+
+  function flow() {
+    return state.clip.flow;
+  }
+
+  function markRecord(name) {
+    return state.clip.marks[name];
+  }
+
+  function paused() {
+    return !state.playing && !state.scrubbing;
+  }
+
+  function impactFrame() {
+    var mark = markRecord("Impact Timing");
+    return mark ? mark.frame : null;
+  }
+
+  function positions() {
+    return window.MarkingAssistant.trackedBallPositions(state.clip);
+  }
+
+  // Where a click on the picture goes, or null.
+  function placing() {
+    if (!state || exporting) return null;
+    var step = flow().step;
+    if (step === 1) return "impact";
+    if (step === 2) return "landing";
+    if (step === 3 && flow().fixing) return "ball";
+    return null;
+  }
+
+  function modellerBusy() {
+    var current = window.FlightModeller.current;
+    return !!(state.sentGen && current.generation === state.sentGen && current.status === "tracking");
+  }
+
+  function paintHeader() {
+    var host = $("step-header");
+    if (!host) return;
+    var f = flow();
+    STEPS.forEach(function (name, index) {
+      var n = index + 1;
+      var group = $("step-" + n);
+      var checked = f.checked[index];
+      var current = f.step === n;
+      group.setAttribute("data-checked", checked ? "true" : "false");
+      group.setAttribute("aria-current", current ? "step" : "false");
+      group.setAttribute("aria-disabled", checked || current ? "false" : "true");
+      var circle = group.querySelector("circle");
+      var mark = group.querySelector(".step-mark");
+      var label = group.querySelector(".step-label");
+      circle.setAttribute("fill", checked ? "#2EE8FF" : (current ? "#0D2438" : "none"));
+      circle.setAttribute("stroke", checked || current ? "#2EE8FF" : "#16344A");
+      mark.textContent = checked ? "\u2713" : String(n);
+      mark.setAttribute("fill", checked ? "#0A1A2C" : (current ? "#2EE8FF" : "#C9D8E3"));
+      label.setAttribute("fill", current ? "#FFFFFF" : "#C9D8E3");
+    });
+  }
+
+  function setPanelText(id, text) {
+    var node = $(id);
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+
+  function hidden(id, hide) {
+    var node = $(id);
+    if (node) node.hidden = !!hide;
+  }
+
+  function paintProgress(id, label, percent) {
+    var node = $(id);
+    if (!node) return;
+    if (percent === null) {
+      node.hidden = true;
+      return;
+    }
+    node.hidden = false;
+    node.setAttribute("aria-valuenow", String(percent));
+    node.querySelector(".progress-fill").style.width = percent + "%";
+    node.querySelector(".progress-text").textContent = label + percent + "%";
+  }
+
+  function paintPanel() {
+    var f = flow();
+    var step = f.step;
+    var commit = $("step-commit");
+    setPanelText("step-title", step + "  " + STEPS[step - 1]);
+    var instruction;
+    var label = null;
+    var enabled = false;
+    if (step === 1) {
+      instruction = COPY.impact;
+      label = f.pending ? COPY.setImpact + " (frame " + f.pending.frame + ")" : COPY.setImpact;
+      enabled = !!f.pending;
+    } else if (step === 2) {
+      instruction = COPY.landing;
+      label = COPY.create;
+      enabled = !!markRecord("Landing Location");
+    } else if (step === 3) {
+      if (f.fixing) {
+        instruction = COPY.clickBall;
+        label = COPY.done;
+        enabled = positions().length >= MIN_POSITIONS;
+      } else {
+        instruction = COPY.watch;
+        label = COPY.toExport;
+        enabled = window.Renderer.state() === "ready";
+      }
+    } else {
+      instruction = COPY.exportStep;
+    }
+    setPanelText("step-instruction", instruction);
+    if (label === null) {
+      commit.hidden = true;
+    } else {
+      commit.hidden = false;
+      if (commit.textContent !== label) commit.textContent = label;
+      commit.disabled = !enabled;
+    }
+    var current = window.FlightModeller.current;
+    var busy = modellerBusy();
+    paintProgress("fit-progress", COPY.making, busy ? Math.round(current.progress || 0) : null);
+    var showHang = step === 3 && !!state.clip.hangTime;
+    ["hang-time-label", "hang-time-input", "hang-time-unit", "hang-time-down", "hang-time-up"].forEach(function (id) {
+      hidden(id, !showHang);
+    });
+    setPanelText("hang-time-label", state.clip.hangEstimated ? COPY.hangEstimated : COPY.hang);
+    var fix = $("step-fix");
+    fix.hidden = !(step === 3 && !f.fixing && !busy && (window.Renderer.state() === "ready" || positions().length));
+    paintProgress("export-progress", COPY.exporting, exporting ? exportPercent : null);
+  }
+
+  function paintMark(host, name, x, y, obstacles) {
+    var cx = CLIP_X + x * CLIP_W;
+    var cy = CLIP_Y + y * CLIP_H;
+    var ring = { x: cx - 11, y: cy - 11, w: 22, h: 22 };
+    ring.x2 = ring.x + ring.w;
+    ring.y2 = ring.y + ring.h;
+    obstacles.push(ring);
+    var group = el("g", { "data-mark": name, "pointer-events": "none" });
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "2" }));
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: "2.5", fill: "#2EE8FF" }));
+    var label = el("text", {
+      x: cx + 19, y: cy + 4, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#FFFFFF"
+    });
+    label.textContent = name;
+    group.appendChild(label);
+    host.appendChild(group);
+    var width = label.getComputedTextLength();
+    var moved = nudge({ x: cx + 19, y: cy + 4 - 12, w: width, h: 14 }, obstacles);
+    label.setAttribute("x", String(moved.x));
+    obstacles.push(moved);
+  }
+
+  // Step 1 shows Initial Ball Position (the pending click, else the mark).
+  // Step 2 shows Landing Location. Watch shows the Tracked Ball Positions
+  // as small dots; the Traice itself has no markers.
   function paintPlaceMarks() {
     var host = $("place-marks");
     while (host.firstChild) host.removeChild(host.firstChild);
     var obstacles = fixedObstacles();
-    var marks = [];
-    ["Initial Ball Position", "Landing Location"].forEach(function (name) {
-      var record = markRecord(name);
-      if (!record) return;
-      var cx = CLIP_X + record.x * CLIP_W;
-      var cy = CLIP_Y + record.y * CLIP_H;
-      var selected = state.selected === name;
-      var radius = selected ? 13 : 11;
-      var labelX = cx + (selected ? 21 : 19);
-      var ring = { x: cx - radius, y: cy - radius, w: radius * 2, h: radius * 2 };
-      ring.x2 = ring.x + ring.w;
-      ring.y2 = ring.y + ring.h;
-      obstacles.push(ring);
-      marks.push(ring);
-      var group = el("g", { "data-mark": name });
-      group.appendChild(el("circle", { cx: cx, cy: cy, r: radius, fill: "none", stroke: "#2EE8FF", "stroke-width": "2" }));
-      group.appendChild(el("circle", { cx: cx, cy: cy, r: "2.5", fill: "#2EE8FF" }));
-      var label = el("text", {
-        x: labelX,
-        y: cy + 4,
-        "font-family": "Inter",
-        "font-size": "12",
-        "font-weight": "500",
-        fill: "#FFFFFF"
+    var f = flow();
+    if (f.step === 1) {
+      var ibp = f.pending ? f.pending.ibp : markRecord("Initial Ball Position");
+      if (ibp) paintMark(host, "Initial Ball Position", ibp.x, ibp.y, obstacles);
+    } else if (f.step === 2) {
+      var ll = markRecord("Landing Location");
+      if (ll) paintMark(host, "Landing Location", ll.x, ll.y, obstacles);
+    } else if (f.step === 3) {
+      var dots = el("g", { id: "track-dots", "pointer-events": "none" });
+      positions().forEach(function (item) {
+        var cx = CLIP_X + item.x * CLIP_W;
+        var cy = CLIP_Y + item.y * CLIP_H;
+        var on = item.frame === state.frame;
+        dots.appendChild(el("circle", {
+          cx: cx, cy: cy, r: on ? 4 : 2.5,
+          fill: item.corrected ? "#FFFFFF" : "#2EE8FF",
+          stroke: on ? "#FFFFFF" : "#071526",
+          "stroke-width": on ? "1.5" : "0.75",
+          "data-frame": String(item.frame),
+          "data-corrected": item.corrected ? "true" : "false"
+        }));
       });
-      label.textContent = name;
-      group.appendChild(label);
-      host.appendChild(group);
-      var width = label.getComputedTextLength();
-      var labelBox = { x: labelX, y: cy + 4 - 12, w: width, h: 14 };
-      var moved = nudge(labelBox, obstacles);
-      label.setAttribute("x", String(moved.x));
-      obstacles.push({ x: moved.x, y: moved.y, w: moved.w, h: moved.h, x2: moved.x2, y2: moved.y2 });
-      marks.push({ x: moved.x, y: moved.y, w: moved.w, h: moved.h, x2: moved.x2, y2: moved.y2 });
-      group.addEventListener("click", function (event) {
-        event.stopPropagation();
-        state.active = name;
-        state.selected = name;
-        render();
-      });
-    });
-    return marks;
+      host.appendChild(dots);
+    }
   }
 
   function paintTicks() {
     var host = $("moment-ticks");
     while (host.firstChild) host.removeChild(host.firstChild);
-    var marks = [];
-    ["Impact Timing"].forEach(function (name) {
-      var record = markRecord(name);
-      if (!record) return;
-      var x = frameToX(record.frame);
-      var group = el("g", { "data-mark": name, role: "button" });
-      group.setAttribute("aria-label", name);
-      if (state.selected === name) {
-        group.appendChild(el("circle", {
-          cx: x, cy: 556, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "1.5"
-        }));
-      }
-      group.appendChild(el("polygon", {
-        points: [x, 548, x + 6, 556, x, 564, x - 6, 556].join(" "),
-        fill: "#2EE8FF"
-      }));
-      var tickBox = state.selected === name
-        ? { x: x - 11, y: 545, w: 22, h: 22 }
-        : { x: x - 6, y: 548, w: 12, h: 16 };
-      tickBox.x2 = tickBox.x + tickBox.w;
-      tickBox.y2 = tickBox.y + tickBox.h;
-      marks.push(tickBox);
-      host.appendChild(group);
-      group.addEventListener("pointerdown", function (event) {
-        event.stopPropagation();
-        event.preventDefault();
-        state.active = name;
-        state.selected = name;
-        render();
-      });
-    });
-    return marks;
+    var frame = flow().step === 1 && flow().pending ? flow().pending.frame : impactFrame();
+    if (!frame) return;
+    var x = frameToX(frame);
+    var group = el("g", { "data-mark": "Impact Timing", "pointer-events": "none" });
+    group.setAttribute("aria-label", "Impact Timing");
+    group.appendChild(el("polygon", {
+      points: [x, 548, x + 6, 556, x, 564, x - 6, 556].join(" "),
+      fill: "#2EE8FF"
+    }));
+    host.appendChild(group);
   }
 
-  function paintSelection(markObstacles) {
-    var host = $("selection-ui");
-    while (host.firstChild) host.removeChild(host.firstChild);
-    if (!state.selected || !markRecord(state.selected)) return;
-    var name = state.selected;
-    var obstacles = fixedObstacles().concat(markObstacles || []);
-    if (isPlace(name)) {
-      var record = markRecord(name);
-      var cx = CLIP_X + record.x * CLIP_W;
-      var cy = CLIP_Y + record.y * CLIP_H;
-      var box = nudge({ x: cx + 148, y: cy - 28, w: 88, h: 50 }, obstacles);
-      var dx = box.x - (cx + 148);
-      var dy = box.y - (cy - 28);
-      var group = el("g", {});
-      group.appendChild(el("rect", {
-        x: box.x, y: box.y, width: 88, height: 50, rx: 8, ry: 8, fill: "#0D2438", stroke: "#2EE8FF", "stroke-width": "1"
-      }));
-      var move = el("text", {
-        x: cx + 160 + dx, y: cy - 8 + dy, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
-      });
-      move.textContent = "Move";
-      var clear = el("text", {
-        x: cx + 160 + dx, y: cy + 12 + dy, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
-      });
-      clear.textContent = "Clear";
-      group.appendChild(move);
-      group.appendChild(clear);
-      host.appendChild(group);
-      move.addEventListener("click", function (event) {
-        event.stopPropagation();
-        state.active = name;
-        state.selected = null;
-        render();
-      });
-      clear.addEventListener("click", function (event) {
-        event.stopPropagation();
-        clearMark(name);
-      });
-    } else {
-      var x = frameToX(markRecord(name).frame);
-      var momentBox = nudge({ x: x + 16, y: 592, w: 88, h: 28 }, obstacles);
-      var shiftX = momentBox.x - (x + 16);
-      var shiftY = momentBox.y - 592;
-      var groupMoment = el("g", {});
-      groupMoment.appendChild(el("rect", {
-        x: momentBox.x, y: momentBox.y, width: 88, height: 28, rx: 6, ry: 6, fill: "#0D2438", stroke: "#2EE8FF", "stroke-width": "1"
-      }));
-      var moveMoment = el("text", {
-        x: x + 28 + shiftX, y: 611 + shiftY, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
-      });
-      moveMoment.textContent = "Move";
-      var clearMoment = el("text", {
-        x: x + 68 + shiftX, y: 611 + shiftY, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
-      });
-      clearMoment.textContent = "Clear";
-      groupMoment.appendChild(moveMoment);
-      groupMoment.appendChild(clearMoment);
-      host.appendChild(groupMoment);
-      moveMoment.addEventListener("click", function (event) {
-        event.stopPropagation();
-        state.active = name;
-        state.selected = null;
-        render();
-      });
-      clearMoment.addEventListener("click", function (event) {
-        event.stopPropagation();
-        clearMark(name);
-      });
+  function goStep(n) {
+    var f = flow();
+    if (n === 1 && !f.pending && markRecord("Initial Ball Position") && markRecord("Impact Timing")) {
+      f.pending = { ibp: markRecord("Initial Ball Position"), frame: impactFrame() };
+    }
+    if (n !== 1) f.pending = null;
+    if (n !== 3) f.fixing = false;
+    f.step = n;
+    render();
+  }
+
+  function onHeader(n) {
+    var f = flow();
+    if (exporting) return;
+    if (f.step === n || !f.checked[n - 1]) return;
+    goStep(n);
+  }
+
+  function uncheckFrom(n) {
+    var f = flow();
+    var index;
+    for (index = n - 1; index < f.checked.length; index += 1) f.checked[index] = false;
+  }
+
+  // The Traice goes until the Customer makes it again.
+  function withdraw() {
+    state.lastSent = null;
+    state.sentGen = 0;
+    flow().autoplay = false;
+    window.Renderer.handOffChanged(null);
+  }
+
+  function dropEstimate() {
+    if (state.clip.hangEstimated) {
+      window.MarkingAssistant.setHangTime(state.clip, null);
+      state.clip.hangEstimated = false;
     }
   }
+
+  function windowFraction(pt) {
+    var picture = state.metadata.pictureSize;
+    var scale = Math.max(CLIP_W / picture.width, CLIP_H / picture.height);
+    var drawnW = picture.width * scale;
+    var drawnH = picture.height * scale;
+    return {
+      x: (pt.x * drawnW + (CLIP_W - drawnW) / 2) / CLIP_W,
+      y: (pt.y * drawnH + (CLIP_H - drawnH) / 2) / CLIP_H,
+    };
+  }
+
+  function storeTrack(list) {
+    window.MarkingAssistant.clearTrackedBallPositions(state.clip);
+    var it = impactFrame();
+    (list || []).forEach(function (item) {
+      if (item.frame <= it) return;
+      window.MarkingAssistant.setTrackedBallPosition(state.clip, item.frame, windowFraction(item), !!item.corrected);
+    });
+  }
+
+  function send(autoplay) {
+    var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
+    if (!record) return;
+    flow().autoplay = !!autoplay;
+    state.lastSent = window.FlightModeller.receive(record);
+    state.sentGen = window.FlightModeller.current.generation;
+    window.Renderer.handOffChanged(record);
+    render();
+  }
+
+  function onModeller(current) {
+    if (!state || !state.sentGen || current.generation !== state.sentGen) return;
+    if (current.status === "needs-ball" || current.status === "failed") {
+      if (current.track && positions().length < MIN_POSITIONS) storeTrack(current.track.points);
+      state.sentGen = 0;
+      window.Renderer.handOffChanged(null);
+      var f = flow();
+      f.fixing = true;
+      f.autoplay = false;
+      var list = positions();
+      var next = list.length ? list[list.length - 1].frame + 1 : impactFrame() + 1;
+      showFrame(next);
+      return;
+    }
+    if (current.status === "fitted") {
+      var record = current.record;
+      if (positions().length < MIN_POSITIONS && record["Tracked Ball Positions"]) {
+        storeTrack(record["Tracked Ball Positions"]);
+      }
+      if (!state.clip.hangTime && record["Hang Time"]) {
+        window.MarkingAssistant.setHangTime(state.clip, record["Hang Time"].seconds);
+        state.clip.hangEstimated = !!record["Hang Time"].estimated;
+      }
+      state.lastSent = record;
+    }
+    render();
+  }
+
+  function onRendered(phase) {
+    if (!state) return;
+    var f = flow();
+    if (phase === "ready" && f.autoplay && f.step === 3) {
+      f.autoplay = false;
+      // window.__noAutoplay: a test may set it to keep the Clip paused
+      // after Create Traice. It has no effect in normal use.
+      if (window.__noAutoplay) {
+        render();
+        return;
+      }
+      playFrom(impactFrame());
+      return;
+    }
+    render();
+  }
+
+  function onCommit() {
+    if (!state || exporting) return;
+    var f = flow();
+    if (f.step === 1) {
+      if (!f.pending) return;
+      var before = markRecord("Initial Ball Position");
+      var changed = !before || before.x !== f.pending.ibp.x || before.y !== f.pending.ibp.y || impactFrame() !== f.pending.frame;
+      if (changed) {
+        window.MarkingAssistant.markInitialBallPosition(state.clip, { x: f.pending.ibp.x, y: f.pending.ibp.y });
+        window.MarkingAssistant.markImpactTiming(state.clip, f.pending.frame);
+        window.MarkingAssistant.clearTrackedBallPositions(state.clip);
+        dropEstimate();
+        uncheckFrom(2);
+        withdraw();
+      }
+      if (!state.markingTime.started) window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
+      f.checked[0] = true;
+      goStep(2);
+      return;
+    }
+    if (f.step === 2) {
+      if (!markRecord("Landing Location")) return;
+      f.checked[1] = true;
+      f.step = 3;
+      f.fixing = false;
+      if (window.Renderer.state() === "ready" && state.lastSent) {
+        render();
+        return;
+      }
+      send(true);
+      return;
+    }
+    if (f.step === 3) {
+      if (f.fixing) {
+        if (positions().length < MIN_POSITIONS) return;
+        f.fixing = false;
+        dropEstimate();
+        uncheckFrom(3);
+        withdraw();
+        send(true);
+        return;
+      }
+      if (window.Renderer.state() !== "ready") return;
+      f.checked[2] = true;
+      goStep(4);
+    }
+  }
+
+  function onFix() {
+    if (!state || flow().step !== 3 || exporting) return;
+    flow().fixing = true;
+    flow().autoplay = false;
+    showFrame(impactFrame() + 1);
+  }
+
+  function onPicture(point) {
+    var where = placing();
+    if (!where) return;
+    if (state.playing) showFrame(state.frame);
+    var value = { x: (point.x - CLIP_X) / CLIP_W, y: (point.y - CLIP_Y) / CLIP_H };
+    var f = flow();
+    if (where === "impact") {
+      // Clicking again before commit only moves the mark.
+      f.pending = { ibp: value, frame: state.frame };
+      render();
+      return;
+    }
+    if (where === "landing") {
+      window.MarkingAssistant.markLandingLocation(state.clip, value);
+      if (f.checked[1] || state.lastSent) {
+        dropEstimate();
+        uncheckFrom(2);
+        withdraw();
+      }
+      render();
+      return;
+    }
+    var frame = state.frame;
+    var it = impactFrame();
+    if (!it || frame <= it) return;
+    window.MarkingAssistant.setTrackedBallPosition(state.clip, frame, value, true);
+    uncheckFrom(3);
+    // Auto-step: each click advances one frame.
+    showFrame(frame + 1);
+  }
+
+  function paintHang() {
+    var input = $("hang-time-input");
+    if (!input || document.activeElement === input) return;
+    var hang = state.clip.hangTime;
+    var shown = hang ? hang.seconds.toFixed(1) : "";
+    if (input.value !== shown) input.value = shown;
+  }
+
+  function render() {
+    paintHeader();
+    paintPanel();
+    paintHang();
+    paintTransport();
+    paintPlaceMarks();
+    paintTicks();
+    show($("thumbnail-pip"), !!(markRecord("Initial Ball Position") || markRecord("Landing Location")));
+    if (!state.pointer) paintHint(null);
+    else paintHint(state.pointer);
+    if (window.Renderer) window.Renderer.frameShown(state.frame);
+    paintHelper();
+  }
+
+  function clipReference() {
+    var video = state.video;
+    if (!video || video.readyState < 1 || !video.videoWidth || !video.videoHeight) return null;
+    var picture = state.metadata && state.metadata.pictureSize;
+    if (!picture || !picture.width || !picture.height) return null;
+    return {
+      src: state.src,
+      frameRate: { numerator: state.frameRate.numerator, denominator: state.frameRate.denominator },
+      frameCount: state.frameCount,
+      pictureSize: { width: picture.width, height: picture.height },
+    };
+  }
+
 
   function picturePixel(point) {
     var picture = state.metadata && state.metadata.pictureSize;
@@ -458,10 +719,10 @@
     var bubble = $("hover-zoom");
     if (!bubble) return;
     var mouse = !state.pointerType || state.pointerType === "mouse";
-    var placing = state.active && isPlace(state.active) && point && mouse;
+    var placingNow = !!placing() && point && mouse;
     var picture = state.metadata && state.metadata.pictureSize;
     var source = state.video || $("clip-still");
-    if (!placing || !picture || !source || !picture.width || !picture.height) {
+    if (!placingNow || !picture || !source || !picture.width || !picture.height) {
       bubble.hidden = true;
       return;
     }
@@ -517,133 +778,18 @@
 
   function paintHint(pointer) {
     var cross = $("crosshair");
-    var svg = $("screen-editor").querySelector("svg");
-    var hint = $("place-hint");
-    var showHint = state.active && isPlace(state.active) && pointer;
-    if (!showHint) {
-      if (hint) hint.remove();
+    var old = $("place-hint");
+    if (old) old.remove();
+    if (!placing() || !pointer) {
       show(cross, false);
       hideZoom();
       paintReason();
       return;
     }
     paintZoom(pointer);
-    var hintY = 660;
-    if ($("message-5a").getAttribute("display") !== "none") hintY = 620;
-    var copy = state.active === "Landing Location"
-      ? "Click on the picture to place Landing Location."
-      : "Click on the picture to place Initial Ball Position.";
-    ensureText(svg, "place-hint", {
-      x: 152, y: hintY, "font-family": "Inter", "font-size": "12", "font-weight": "400", fill: "#C9D8E3"
-    }, copy);
     cross.setAttribute("transform", "translate(" + pointer.x + " " + pointer.y + ")");
     show(cross, true);
     paintReason();
-  }
-
-  function render() {
-    paintRail();
-    paintHang();
-    paintTransport();
-    var placed = paintPlaceMarks();
-    var ticks = paintTicks();
-    paintSelection(placed.concat(ticks));
-    if (!state.pointer) paintHint(null);
-    else paintHint(state.pointer);
-    if (window.Renderer) window.Renderer.frameShown(state.frame);
-    paintHelper();
-  }
-
-  function placeMark(name, x, y) {
-    var value = { x: (x - CLIP_X) / CLIP_W, y: (y - CLIP_Y) / CLIP_H };
-    if (name === "Initial Ball Position") {
-      window.MarkingAssistant.markInitialBallPosition(state.clip, value);
-    } else {
-      window.MarkingAssistant.markLandingLocation(state.clip, value);
-    }
-    state.selected = null;
-    render();
-    afterMarksChange();
-  }
-
-  function setMoment(name, frame) {
-    if (name === "Impact Timing") {
-      window.MarkingAssistant.markImpactTiming(state.clip, frame);
-    }
-    render();
-    afterMarksChange();
-  }
-
-  function clearMark(name) {
-    if (name === "Initial Ball Position") window.MarkingAssistant.clearInitialBallPosition(state.clip);
-    else if (name === "Landing Location") window.MarkingAssistant.clearLandingLocation(state.clip);
-    else if (name === "Impact Timing") window.MarkingAssistant.clearImpactTiming(state.clip);
-    state.selected = null;
-    render();
-    afterMarksChange();
-  }
-
-  function marksBlockHandOff() {
-    var marks = state.clip.marks;
-    if (!marks["Initial Ball Position"] || !marks["Impact Timing"] || !marks["Landing Location"]) {
-      return true;
-    }
-    return !state.clip.hangTime;
-  }
-
-  function clipReference() {
-    var video = state.video;
-    if (!video || video.readyState < 1 || !video.videoWidth || !video.videoHeight) return null;
-    var picture = state.metadata && state.metadata.pictureSize;
-    if (!picture || !picture.width || !picture.height) return null;
-    return {
-      src: state.src,
-      frameRate: { numerator: state.frameRate.numerator, denominator: state.frameRate.denominator },
-      frameCount: state.frameCount,
-      pictureSize: { width: picture.width, height: picture.height },
-    };
-  }
-
-  function afterMarksChange() {
-    if (state.hangTimer) {
-      clearTimeout(state.hangTimer);
-      state.hangTimer = null;
-    }
-    var marks = state.clip.marks;
-    if (!state.markingTime.started && (marks["Initial Ball Position"] || marks["Impact Timing"] || marks["Landing Location"])) {
-      window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
-    }
-    var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
-    if (!record) {
-      if (marksBlockHandOff()) state.lastSent = null;
-      if (window.Renderer) window.Renderer.handOffChanged(null);
-      return;
-    }
-    if (!(state.lastSent && window.MarkingHandOff.sameRecord(state.lastSent, record))) {
-      state.lastSent = window.FlightModeller.receive(record);
-    }
-    if (window.Renderer) window.Renderer.handOffChanged(record);
-  }
-
-  // Clicking the Impact Timing row while the Clip is paused marks the
-  // frame on show. It is the one control for Impact Timing.
-  function onRow(name) {
-    if (isMoment(name) && paused()) {
-      var record = markRecord(name);
-      state.active = name;
-      if (!record || record.frame !== state.frame) {
-        state.selected = null;
-        setMoment(name, state.frame);
-        return;
-      }
-      state.selected = name;
-      render();
-      return;
-    }
-    if (state.active === name) return;
-    state.active = name;
-    state.selected = markRecord(name) ? name : null;
-    render();
   }
 
   function stopOnLast() {
@@ -807,18 +953,38 @@
     }
   }
 
+  // Play starts from the frame on show, not from wherever the video
+  // element's clock happens to be.
   function beginPlayback() {
     var video = state.video;
     if (!video || !state.playing) return;
     video.loop = false;
+    var target = frameMediaTime(clamp(state.targetFrame, 1, state.frameCount));
+    if (Math.abs(video.currentTime - target) > 0.5 * state.frameRate.denominator / state.frameRate.numerator) {
+      assignTime(video, target);
+    }
     var pending = video.play();
     if (pending && pending.catch) pending.catch(function () {});
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(watchPlay);
   }
 
+  // Play at the end of the Clip restarts from Impact Timing, or from
+  // Frame 1 when there is no Impact Timing yet.
+  function playFrom(frame) {
+    showFrame(frame || 1);
+    return ensureSeek().then(function () {
+      if (!state || state.playing) return;
+      togglePlay();
+    });
+  }
+
   function togglePlay() {
     if (state.playing) {
       showFrame(state.targetFrame);
+      return;
+    }
+    if (state.targetFrame >= state.frameCount) {
+      playFrom(impactFrame() || 1);
       return;
     }
     state.playing = true;
@@ -912,7 +1078,7 @@
     var editor = $("screen-editor");
     editor.appendChild(video);
     editor.appendChild(overlay);
-    ["picture-hit", "place-marks", "crosshair", "selection-ui"].forEach(function (id) {
+    ["picture-hit", "place-marks", "crosshair"].forEach(function (id) {
       var node = $(id);
       if (id !== "crosshair") node.style.pointerEvents = "auto";
       overlay.appendChild(node);
@@ -927,10 +1093,6 @@
       if (!state || state.video !== video || !state.playing) return;
       if (video.ended || frameFromMediaTime(video.currentTime) >= state.frameCount) stopOnLast();
     });
-    video.addEventListener("loadedmetadata", function () {
-      if (!state || state.video !== video) return;
-      afterMarksChange();
-    });
     video.src = state.src;
     video.addEventListener("error", function () {
       video.remove();
@@ -943,20 +1105,22 @@
 
   function commitHangText(text) {
     var trimmed = String(text).trim();
-    if (trimmed === "") {
-      window.MarkingAssistant.setHangTime(state.clip, null);
-      return true;
-    }
+    if (trimmed === "") return false;
     if (!/^\d+(\.\d+)?$/.test(trimmed)) return false;
     window.MarkingAssistant.setHangTime(state.clip, Number(trimmed));
+    state.clip.hangEstimated = false;
     return true;
   }
 
+  // A changed Hang Time refits and redraws the Traice.
   function scheduleHang() {
     if (state.hangTimer) clearTimeout(state.hangTimer);
+    uncheckFrom(3);
+    render();
     state.hangTimer = setTimeout(function () {
       state.hangTimer = null;
-      afterMarksChange();
+      if (!state || flow().fixing || flow().step !== 3) return;
+      send(false);
     }, HANG_DEBOUNCE);
   }
 
@@ -966,25 +1130,35 @@
     var next = tenths === 0 ? 1 : tenths + direction;
     if (next < 1) next = 1;
     if (next > 100) next = 100;
+    if (next === tenths) return;
     window.MarkingAssistant.setHangTime(state.clip, next / 10);
+    state.clip.hangEstimated = false;
     var input = $("hang-time-input");
     if (input) input.value = (next / 10).toFixed(1);
     scheduleHang();
   }
 
   function bind() {
-    Object.keys(ROWS).forEach(function (name) {
-      $(ROWS[name].id).addEventListener("click", function (event) {
+    STEPS.forEach(function (name, index) {
+      $("step-" + (index + 1)).addEventListener("click", function (event) {
         event.stopPropagation();
-        onRow(name);
+        onHeader(index + 1);
       });
+    });
+    $("step-commit").addEventListener("click", function (event) {
+      event.stopPropagation();
+      onCommit();
+    });
+    $("step-fix").addEventListener("click", function (event) {
+      event.stopPropagation();
+      onFix();
     });
     var hangInput = $("hang-time-input");
     hangInput.addEventListener("input", function () {
       if (commitHangText(hangInput.value)) scheduleHang();
     });
     hangInput.addEventListener("change", function () {
-      if (commitHangText(hangInput.value)) scheduleHang();
+      commitHangText(hangInput.value);
       var hang = state.clip.hangTime;
       hangInput.value = hang ? hang.seconds.toFixed(1) : "";
     });
@@ -1014,7 +1188,7 @@
     });
     $("picture-hit").addEventListener("pointermove", function (event) {
       state.pointerType = event.pointerType;
-      if (!(state.active && isPlace(state.active))) {
+      if (!placing()) {
         state.pointer = null;
         paintHint(null);
         return;
@@ -1030,13 +1204,7 @@
     });
     $("picture-hit").addEventListener("click", function (event) {
       event.stopPropagation();
-      var point = svgPoint(event);
-      if (state.active && isPlace(state.active)) {
-        placeMark(state.active, point.x, point.y);
-        return;
-      }
-      state.selected = null;
-      render();
+      onPicture(svgPoint(event));
     });
     function beginScrub(event) {
       event.stopPropagation();
@@ -1064,11 +1232,6 @@
     });
     document.addEventListener("keydown", function (event) {
       if (!state) return;
-      if (event.key === "Escape" && state.selected) {
-        state.selected = null;
-        render();
-        return;
-      }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       var target = event.target;
       var tag = target && target.tagName;
@@ -1076,15 +1239,6 @@
       if (target && target.isContentEditable) return;
       event.preventDefault();
       stepBy(event.key === "ArrowLeft" ? -1 : 1);
-    });
-    document.addEventListener("click", function (event) {
-      if (!state || !state.selected) return;
-      var node = event.target;
-      if (node.closest && (node.closest("#selection-ui") || node.closest("[data-mark]") || node.closest("#" + ROWS[state.selected].id))) {
-        return;
-      }
-      state.selected = null;
-      render();
     });
     document.addEventListener("visibilitychange", function () {
       if (!state) return;
@@ -1094,7 +1248,6 @@
       }, performance.now());
     });
   }
-
   // One Cashier for this page load. The balance starts at 10, or at
   // window.__startTokens when a test set that number before load.
   function tokenStart() {
@@ -1199,11 +1352,16 @@
     if (exporting) return;
     var button = $("export");
     if (!button) return;
-    var ready = currentAvailability().available;
+    var decision = currentAvailability();
+    var ready = decision.available;
     button.setAttribute("aria-disabled", ready ? "false" : "true");
     var rect = button.querySelector("rect");
     var label = button.querySelector("text");
     if (!rect || !label) return;
+    // One Export of one Traicer: the label names the Token only when one
+    // would be collected. An unchanged copy (C2) does not claim one.
+    var text = decision.reason !== "no-traicer" && decision.collects ? "Export (1 Token)" : "Export";
+    if (label.textContent !== text) label.textContent = text;
     if (ready) {
       rect.setAttribute("fill", "#2EE8FF");
       rect.removeAttribute("stroke");
@@ -1267,18 +1425,27 @@
     // and the same vN. No recording, and no Token is collected.
     if (!decision.collects) {
       window.Exporter.download(lastExport.blob, lastExport.filename);
-      paintHelper();
+      exported();
       return;
     }
     var traicer = window.Renderer.currentTraicer();
     var key = window.ExportRules.traicerKey(traicer);
     exporting = true;
+    exportPercent = 0;
+    if (state.playing) showFrame(state.frame);
+    render();
     var clipName = traicer.clip.name;
     var pending;
     try {
-      pending = window.Exporter.record(traicer);
+      pending = window.Exporter.record(traicer, {
+        onProgress: function (percent) {
+          exportPercent = percent;
+          if (state) paintPanel();
+        }
+      });
     } catch (err) {
       exporting = false;
+      render();
       console.info("Export did not happen:", err);
       paintExportAvailability();
       return;
@@ -1292,15 +1459,31 @@
       paintBalance();
       paintHelper();
       window.Exporter.download(blob, downloadName);
+      exporting = false;
+      exported();
     }, function (reason) {
       console.info("Export did not happen:", reason);
     }).then(function () {
       exporting = false;
       paintExportAvailability();
+      if (state) render();
     }, function () {
       exporting = false;
       paintExportAvailability();
+      if (state) render();
     });
+  }
+
+  // A saved Export checks Watch and Export.
+  function exported() {
+    if (!state) return;
+    var f = flow();
+    f.checked[2] = true;
+    f.checked[3] = true;
+    f.fixing = false;
+    f.step = 4;
+    paintHelper();
+    render();
   }
 
   function wireExport() {
@@ -1313,10 +1496,15 @@
         paintExportAvailability();
         paintHelper();
       });
-      window.Renderer.onChange(function () {
+      window.Renderer.onChange(function (phase) {
         paintBalance();
         paintExportAvailability();
         paintHelper();
+        onRendered(phase);
+      });
+      window.FlightModeller.onChange(onModeller);
+      window.FlightModeller.onProgress(function () {
+        if (state) paintPanel();
       });
     }
     paintBalance();
@@ -1336,9 +1524,8 @@
       frame: 1,
       playing: false,
       scrubbing: false,
-      active: null,
-      selected: null,
       pointer: null,
+      sentGen: 0,
       playTimer: null,
       hangTimer: null,
       pointerType: null,
@@ -1383,7 +1570,6 @@
       style: state.style
     });
     wireExport();
-    if (state.video && state.video.readyState >= 1) afterMarksChange();
     bind();
     showFrame(1);
     window.__testingShowFrame = showFrame;

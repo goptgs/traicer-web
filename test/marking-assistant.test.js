@@ -78,3 +78,30 @@ test("Impact Timing still rejects a frame that is not on the Clip", () => {
 test("tenthsShown throws when Hang Time is empty", () => {
   assert.throws(() => marking.tenthsShown(null), /no Hang Time/);
 });
+
+test("Tracked Ball Positions are kept on the Clip, one per frame, a correction replaces that frame", () => {
+  const clip = clipAt120();
+  assert.deepEqual(clip.trackedBallPositions, []);
+  marking.markImpactTiming(clip, 318);
+  marking.setTrackedBallPosition(clip, 321, { x: 0.3, y: 0.3 }, false);
+  marking.setTrackedBallPosition(clip, 319, { x: 0.26, y: 0.31 }, false);
+  marking.setTrackedBallPosition(clip, 321, { x: 0.31, y: 0.29 }, true);
+  assert.deepEqual(marking.trackedBallPositions(clip), [
+    { frame: 319, x: 0.26, y: 0.31, corrected: false },
+    { frame: 321, x: 0.31, y: 0.29, corrected: true },
+  ]);
+  assert.throws(() => marking.setTrackedBallPosition(clip, 318, { x: 0.1, y: 0.1 }, true));
+  assert.throws(() => marking.setTrackedBallPosition(clip, 330, { x: NaN, y: 0.1 }, true));
+  marking.clearTrackedBallPositions(clip);
+  assert.deepEqual(clip.trackedBallPositions, []);
+});
+
+test("the flow step is kept with the Clip and starts on step 1, none checked", () => {
+  const clip = clipAt120();
+  assert.equal(clip.flow.step, 1);
+  assert.deepEqual(clip.flow.checked, [false, false, false, false]);
+  assert.equal(clip.hangEstimated, false);
+  const other = clipAt120();
+  clip.flow.step = 3;
+  assert.equal(other.flow.step, 1);
+});

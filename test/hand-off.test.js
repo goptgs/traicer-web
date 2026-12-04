@@ -11,6 +11,11 @@ const readyClip = {
     "Landing Location": { x: 0.5, y: 0.5 },
   },
   hangTime: { seconds: 2.3, exact: { numerator: 23, denominator: 10 } },
+  trackedBallPositions: [
+    { frame: 11, x: 0.26, y: 0.7, corrected: false },
+    { frame: 12, x: 0.27, y: 0.65, corrected: true },
+    { frame: 13, x: 0.28, y: 0.6, corrected: false },
+  ],
 };
 
 const clipRef = {
@@ -20,7 +25,7 @@ const clipRef = {
   pictureSize: { width: 1280, height: 720 },
 };
 
-test("handOffRecord returns null until the three marks, Hang Time and the Clip are ready", () => {
+test("U9: handOffRecord returns null until the three marks and the Clip are ready; Hang Time and positions are optional", () => {
   for (const name of ["Initial Ball Position", "Impact Timing", "Landing Location"]) {
     const clip = JSON.parse(JSON.stringify(readyClip));
     clip.marks[name] = null;
@@ -28,8 +33,14 @@ test("handOffRecord returns null until the three marks, Hang Time and the Clip a
   }
   const before = JSON.parse(JSON.stringify(readyClip));
   before.hangTime = null;
-  assert.equal(handOff.handOffRecord(before, clipRef), null);
+  assert.equal(Object.hasOwn(handOff.handOffRecord(before, clipRef), "Hang Time"), false, "no Hang Time yet: the Flight Modeller estimates it");
   assert.equal(handOff.handOffRecord(readyClip, null), null);
+  const two = JSON.parse(JSON.stringify(readyClip));
+  two.trackedBallPositions.pop();
+  assert.equal(Object.hasOwn(handOff.handOffRecord(two, clipRef), "Tracked Ball Positions"), false, "fewer than three: the Flight Modeller tracks");
+  const early = JSON.parse(JSON.stringify(readyClip));
+  early.trackedBallPositions[0].frame = 10;
+  assert.equal(Object.hasOwn(handOff.handOffRecord(early, clipRef), "Tracked Ball Positions"), false, "a position on the impact frame does not count");
 
   const record = handOff.handOffRecord(readyClip, clipRef);
   assert.deepEqual(Object.keys(record).sort(), [
@@ -38,8 +49,12 @@ test("handOffRecord returns null until the three marks, Hang Time and the Clip a
     "Impact Timing",
     "Initial Ball Position",
     "Landing Location",
+    "Tracked Ball Positions",
   ]);
   assert.equal(Object.hasOwn(record, "Landing Moment"), false);
+  assert.deepEqual(record["Tracked Ball Positions"].map((p) => [p.frame, p.corrected]), [[11, false], [12, true], [13, false]]);
+  assert.equal(Object.isFrozen(record["Tracked Ball Positions"][0]), true);
+  assert.equal(record["Hang Time"].estimated, false);
 });
 
 test("pictureFraction is the identity for 16:9 and crops the other shapes", () => {

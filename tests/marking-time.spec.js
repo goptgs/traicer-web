@@ -48,14 +48,19 @@ async function toFrame(page, n) {
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + n);
 }
 
-async function place(page, rowId, x, y) {
-  await page.locator(rowId).click();
-  await page.mouse.click(x, y);
+// Flow v2 (PM, 4 Dec 2026, 8:24 AM ET). The first mark is made when the
+// Customer sets Ball at impact (step 1): Initial Ball Position and Impact
+// Timing together. A click before that is only pending.
+async function commit(page) {
+  await expect(page.locator('#step-commit')).toBeEnabled();
+  await page.locator('#step-commit').click();
 }
 
-async function markFrame(page, rowId, n) {
-  await toFrame(page, n);
-  await page.locator(rowId).click();
+async function ballAtImpact(page, frame, point) {
+  await toFrame(page, frame);
+  await page.mouse.click(point.x, point.y);
+  await commit(page);
+  await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
 }
 
 async function mt(page) {
@@ -70,18 +75,7 @@ async function show(page) {
   await page.evaluate(() => window.__setVisibility('visible'));
 }
 
-async function clickWord(page, word) {
-  await page.locator('#selection-ui text').filter({ hasText: word }).click();
-}
-
-async function selectTick(page, frame) {
-  const showing = await page.locator('#frame-indicator').textContent();
-  const y = showing === 'Frame ' + frame ? 549 : 556;
-  await page.mouse.click(frameX(frame), y);
-}
-
 async function nonMarking(page) {
-  await page.locator('#mark-initial-ball-position').click();
   await page.locator('#timeline-play').click();
   await page.waitForTimeout(500);
   await page.locator('#timeline-play').click();
@@ -107,10 +101,10 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a'].forEach((id) => {
       consider(document.getElementById(id));
     });
-    document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
+    document.querySelectorAll('#place-marks text').forEach(consider);
     return pick;
   });
   expect(boxes.length).toBeGreaterThan(4);
@@ -138,84 +132,51 @@ test('T09a-S3-H8 upload and the time before the first mark are not counted', asy
   reads.push({ step: 'openEditor, then wait 1500 ms', markingTime: before });
   expect(before).toEqual({ started: false, counting: false, milliseconds: 0 });
 
-  await page.locator('#mark-landing-location').click();
+  await toFrame(page, 189);
+  await page.mouse.click(IBP.x, IBP.y);
   await page.waitForTimeout(500);
-  const rowOnly = await mt(page);
-  reads.push({ step: 'click Landing Location row, then wait 500 ms', markingTime: rowOnly });
-  expect(rowOnly).toEqual({ started: false, counting: false, milliseconds: 0 });
+  const pendingOnly = await mt(page);
+  reads.push({ step: 'Frame 189, click the ball at (501, 336) (not set yet), then wait 500 ms', markingTime: pendingOnly });
+  expect(pendingOnly).toEqual({ started: false, counting: false, milliseconds: 0 });
 
-  await page.mouse.click(LL.x, LL.y);
+  await commit(page);
   const started = await mt(page);
-  reads.push({ step: 'page.mouse.click Landing Location at (623, 294)', markingTime: started });
+  reads.push({ step: 'Set ball at impact (frame 189)', markingTime: started });
   expect(started.started).toBe(true);
   expect(started.counting).toBe(true);
   expect(started.milliseconds).toBeLessThan(300);
   writeJson('mt1-start.json', { reads });
 });
 
-test('T09a-F305 the first mark starts it, whichever of the four', async ({ page }) => {
+test('T09a-F305 Set ball at impact starts it; playing, stepping and a pending click do not', async ({ page }) => {
   const cases = [];
-
-  await openEditor(page);
-  const initialBefore = await nonMarking(page);
-  await page.locator('#mark-initial-ball-position').click();
-  await page.mouse.click(IBP.x, IBP.y);
-  const initialAfter = await mt(page);
-  expect(initialAfter.started).toBe(true);
-  expect(initialAfter.counting).toBe(true);
-  expect(initialAfter.milliseconds).toBeLessThan(300);
-  cases.push({
-    mark: 'Initial Ball Position',
-    afterNonMarking: initialBefore,
-    afterMark: initialAfter,
-  });
-
-  await openEditor(page);
-  const impactBefore = await nonMarking(page);
-  await toFrame(page, 1);
-  const impactAtFrame1 = await mt(page);
-  expect(impactAtFrame1).toEqual({ started: false, counting: false, milliseconds: 0 });
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
-  await page.locator('#mark-impact-timing').click();
-  const impactAfter = await mt(page);
-  expect(impactAfter.started).toBe(true);
-  expect(impactAfter.counting).toBe(true);
-  expect(impactAfter.milliseconds).toBeLessThan(300);
-  cases.push({
-    mark: 'Impact Timing',
-    afterNonMarking: impactBefore,
-    afterReturnToFrame1: impactAtFrame1,
-    afterMark: impactAfter,
-  });
-
-  await openEditor(page);
-  const locationBefore = await nonMarking(page);
-  await page.locator('#mark-landing-location').click();
-  await page.mouse.click(LL.x, LL.y);
-  const locationAfter = await mt(page);
-  expect(locationAfter.started).toBe(true);
-  expect(locationAfter.counting).toBe(true);
-  expect(locationAfter.milliseconds).toBeLessThan(300);
-  cases.push({
-    mark: 'Landing Location',
-    afterNonMarking: locationBefore,
-    afterMark: locationAfter,
-  });
-
+  for (const frame of [189, 1]) {
+    await openEditor(page);
+    const before = await nonMarking(page);
+    await toFrame(page, frame);
+    await page.mouse.click(IBP.x, IBP.y);
+    const pending = await mt(page);
+    expect(pending).toEqual({ started: false, counting: false, milliseconds: 0 });
+    await commit(page);
+    const after = await mt(page);
+    expect(after.started).toBe(true);
+    expect(after.counting).toBe(true);
+    expect(after.milliseconds).toBeLessThan(300);
+    cases.push({ mark: 'Ball at impact on Frame ' + frame, afterNonMarking: before, afterPendingClick: pending, afterMark: after });
+  }
   writeJson('mt2-whichever.json', { cases });
 });
 
 test('T09a-S3-H8 aggregate time keeps counting while visible', async ({ page }) => {
   await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await ballAtImpact(page, 189, IBP);
   await page.waitForTimeout(1000);
   const earlier = await mt(page);
   expect(earlier.counting).toBe(true);
   expect(earlier.milliseconds).toBeGreaterThanOrEqual(950);
   expect(earlier.milliseconds).toBeLessThanOrEqual(1600);
 
-  await markFrame(page, '#mark-impact-timing', 189);
-  await place(page, '#mark-landing-location', LL.x, LL.y);
+  await page.mouse.click(LL.x, LL.y);
   const later = await mt(page);
   expect(later.started).toBe(true);
   expect(later.counting).toBe(true);
@@ -225,11 +186,11 @@ test('T09a-S3-H8 aggregate time keeps counting while visible', async ({ page }) 
 test('T09a-T396 a hidden page does not count', async ({ page }) => {
   const reads = [];
   await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
+  await ballAtImpact(page, 189, IBP);
   await page.waitForTimeout(500);
   await hide(page);
   const hidden = await mt(page);
-  reads.push({ step: 'place Initial Ball Position, wait 500 ms, hide', markingTime: hidden });
+  reads.push({ step: 'Set ball at impact, wait 500 ms, hide', markingTime: hidden });
   expect(hidden.counting).toBe(false);
 
   await page.waitForTimeout(1500);
@@ -260,82 +221,50 @@ test('T09a-T396 a hidden page does not count', async ({ page }) => {
   writeJson('mt4-hidden.json', { reads });
 });
 
-test('T09a-T397 every Clear keeps the start', async ({ page }) => {
+test('T09a-T397 redoing a step keeps the start', async ({ page }) => {
   const reads = [];
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; });
   await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
-  await place(page, '#mark-landing-location', LL.x, LL.y);
-  await markFrame(page, '#mark-impact-timing', 189);
-  await page.waitForTimeout(600);
-  const beforeClear = await mt(page);
-  reads.push({ step: 'place Initial Ball Position, Landing Location and Impact Timing at 189, wait 600 ms', markingTime: beforeClear });
-
-  await page.mouse.click(IBP.x, IBP.y);
-  await clickWord(page, 'Clear');
+  await ballAtImpact(page, 189, IBP);
   await page.mouse.click(LL.x, LL.y);
-  await clickWord(page, 'Clear');
-  await selectTick(page, 189);
-  await clickWord(page, 'Clear');
-  await expect(page.locator('#status-initial-ball-position')).toHaveText('Not marked yet');
-  await expect(page.locator('#status-landing-location')).toHaveText('Not marked yet');
-  await expect(page.locator('#status-impact-timing')).toHaveText('Not marked yet');
-  const afterClear = await mt(page);
-  reads.push({ step: 'Clear Initial Ball Position, Landing Location and Impact Timing', markingTime: afterClear });
-  expect(afterClear.started).toBe(true);
-  expect(afterClear.counting).toBe(true);
-  expect(afterClear.milliseconds).toBeGreaterThanOrEqual(beforeClear.milliseconds);
+  await page.waitForTimeout(600);
+  const beforeRedo = await mt(page);
+  reads.push({ step: 'Set ball at impact (frame 189), click Landing Location, wait 600 ms', markingTime: beforeRedo });
+
+  await page.locator('#step-1').click();
+  await toFrame(page, 121);
+  await page.mouse.click(IBP2.x, IBP2.y);
+  await commit(page);
+  const afterRedo = await mt(page);
+  reads.push({ step: 'Back to Ball at impact, set it again on Frame 121 at (501, 384)', markingTime: afterRedo });
+  expect(afterRedo.started).toBe(true);
+  expect(afterRedo.counting).toBe(true);
+  expect(afterRedo.milliseconds).toBeGreaterThanOrEqual(beforeRedo.milliseconds);
 
   await page.waitForTimeout(500);
   const stillGrowing = await mt(page);
-  reads.push({ step: 'wait 500 ms after every Clear', markingTime: stillGrowing });
-  expect(stillGrowing.started).toBe(true);
+  reads.push({ step: 'wait 500 ms', markingTime: stillGrowing });
   expect(stillGrowing.counting).toBe(true);
-  expect(stillGrowing.milliseconds).toBeGreaterThan(afterClear.milliseconds);
+  expect(stillGrowing.milliseconds).toBeGreaterThan(afterRedo.milliseconds);
 
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
-  const replaced = await mt(page);
-  reads.push({ step: 'place Initial Ball Position again at (501, 336)', markingTime: replaced });
-  expect(replaced.milliseconds).toBeGreaterThanOrEqual(stillGrowing.milliseconds);
+  await page.mouse.click(LL.x + 20, LL.y);
+  const newLanding = await mt(page);
+  reads.push({ step: 'a new Landing Location', markingTime: newLanding });
+  expect(newLanding.milliseconds).toBeGreaterThanOrEqual(stillGrowing.milliseconds);
   writeJson('mt5-clear.json', { reads });
-});
-
-test('T09a-Move does not restart it', async ({ page }) => {
-  await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
-  await page.waitForTimeout(800);
-  const beforeMove = await mt(page);
-
-  await page.mouse.click(IBP.x, IBP.y);
-  await clickWord(page, 'Move');
-  await page.mouse.click(IBP2.x, IBP2.y);
-  const afterPlaceMove = await mt(page);
-  expect(afterPlaceMove.milliseconds).toBeGreaterThanOrEqual(beforeMove.milliseconds);
-  expect(afterPlaceMove.started).toBe(true);
-
-  await markFrame(page, '#mark-impact-timing', 189);
-  const afterMoment = await mt(page);
-  expect(afterMoment.milliseconds).toBeGreaterThanOrEqual(afterPlaceMove.milliseconds);
-  await selectTick(page, 189);
-  await clickWord(page, 'Move');
-  await toFrame(page, 121);
-  await page.locator('#mark-impact-timing').click();
-  const afterMomentMove = await mt(page);
-  expect(afterMomentMove.milliseconds).toBeGreaterThanOrEqual(afterMoment.milliseconds);
-  expect(afterMomentMove.started).toBe(true);
-  expect(afterMomentMove.counting).toBe(true);
 });
 
 test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   const logs = [];
   page.on('console', (message) => logs.push(message.text()));
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; });
   await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
-  await markFrame(page, '#mark-impact-timing', 189);
-  await place(page, '#mark-landing-location', LL.x, LL.y);
-  await page.locator('#hang-time-input').fill('2.4');
-  await page.locator('#hang-time-input').blur();
+  await ballAtImpact(page, 189, IBP);
+  await page.mouse.click(LL.x, LL.y);
+  await commit(page);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
-  // The place hint follows the pointer. Leave the picture so that hint is gone before the snapshot.
+  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
+  // Leave the picture so the hover zoom is gone before the snapshot.
   await page.mouse.move(30, 760);
   async function calm(target) {
     return target.evaluate(() => {
@@ -401,7 +330,7 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   const sent = await page.evaluate(() => window.FlightModeller.received.map((record) => Object.keys(record).sort()));
   expect(sent).toHaveLength(1);
   expect(sent[0]).toEqual([
-    'Clip', 'Hang Time', 'Impact Timing', 'Initial Ball Position', 'Landing Location',
+    'Clip', 'Impact Timing', 'Initial Ball Position', 'Landing Location',
   ]);
   const consoleText = logs.join('\n');
   expect(consoleText.includes('Marking Time')).toBe(false);
@@ -414,9 +343,8 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
   const requests = [];
   page.on('request', (request) => requests.push({ url: request.url(), method: request.method() }));
   await openEditor(page);
-  await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
-  await markFrame(page, '#mark-impact-timing', 189);
-  await place(page, '#mark-landing-location', LL.x, LL.y);
+  await ballAtImpact(page, 189, IBP);
+  await page.mouse.click(LL.x, LL.y);
   await page.waitForTimeout(400);
   await hide(page);
   await show(page);
@@ -532,6 +460,8 @@ async function placeArcMarks(page) {
     it: ARC_IT,
     lm: ARC_LM,
     frameCount: ARC_FRAMES,
+    // Return on Create Traice, while the Flight Modeller is still working.
+    waitForTrack: false,
   });
 }
 
@@ -629,12 +559,9 @@ test.describe('T-09b', () => {
       window.__seen = [];
       window.Renderer.onChange((state) => { window.__seen.push(state); });
     });
-    await page.mouse.click(ARC_LL[0], ARC_LL[1]);
-    const move = await page.locator('#selection-ui text').filter({ hasText: 'Move' }).boundingBox();
-    expect(move).toBeTruthy();
-    await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+    // A new Landing Location, then Create Traice.
     const next = drive.appPoint(900, 400, ARC_PICTURE);
-    await page.mouse.click(next[0], next[1]);
+    await drive.movePlace(page, ARC_LL, next);
 
     await page.waitForFunction(() => window.__renderer().state === 'waiting', null, { timeout: 60000 });
     const whileWaiting = await mt(page);
@@ -681,19 +608,23 @@ test.describe('T-09b', () => {
     await placeArcMarks(page);
     await page.mouse.move(30, 760);
     expect(await page.evaluate(() => window.__renderer().state)).toBe('waiting');
-    const before = await editorSnapshot(page);
-
+    // Flow v2: the Watch panel changes at the first Render (progress gives
+    // way to the Hang Time field), so compare the editor at that Render
+    // with the editor a while after it, across hide and show.
     await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300);
+    const before = await editorSnapshot(page);
+    await page.waitForTimeout(1200);
+    await hide(page);
+    await show(page);
     const after = await editorSnapshot(page);
 
-    expect(after.raw).not.toBe(before.raw);
     expect(after.text).toBe(before.text);
     expect(after.html).toBe(before.html);
     expect(after.exportText).toEqual(before.exportText);
     expect(after.tokenText).toEqual(before.tokenText);
     expect(after.tokenText).toEqual(['10 Tokens']);
-    expect(after.exportText).toEqual(['Export']);
+    expect(after.exportText).toEqual(['Export (1 Token)']);
     for (const word of ['marking time', 'ms', 'sec']) {
       expect(new RegExp('\\b' + word + '\\b', 'i').test(after.text), word).toBe(false);
     }

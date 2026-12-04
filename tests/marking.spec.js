@@ -3,7 +3,11 @@ const fs = require('node:fs');
 const { openWithClip, uploadChooser, isLocalRequest } = require('./helpers/clip');
 const { ensureC1382 } = require('../test/make-clips');
 
+// Flow v2 (PM, 4 Dec 2026; 8:24 AM ET): 1 Ball at impact, 2 Landing,
+// 3 Watch, 4 Export. The Marks rail, "any order" and "Mark this frame"
+// are withdrawn.
 const FRAME_COUNT = 1382;
+const STEP1 = 'Step to the first frame where the ball has been struck, then click the ball.';
 const IBP = { x: 501.1, y: 336.3 };
 const LL = { x: 623.3, y: 294 };
 
@@ -44,10 +48,10 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a'].forEach((id) => {
       consider(document.getElementById(id));
     });
-    document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
+    document.querySelectorAll('#place-marks text').forEach(consider);
     return pick;
   });
   expect(boxes.length).toBeGreaterThan(4);
@@ -65,6 +69,19 @@ async function assertLaidOut(page) {
       expect(hit, a.name + ' overlaps ' + b.name).toBe(false);
     }
   }
+}
+
+async function commit(page) {
+  await expect(page.locator('#step-commit')).toBeEnabled();
+  await page.locator('#step-commit').click();
+}
+
+// Step 1 on a frame, then commit: Initial Ball Position and Impact Timing.
+async function ballAtImpact(page, frame, point) {
+  await goToFrame(page, frame);
+  await page.mouse.click(point.x, point.y);
+  await commit(page);
+  await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
 }
 
 async function readFrameCode(page) {
@@ -131,28 +148,30 @@ test('M1 F76 play, pause, and frame step', async ({ page }) => {
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + FRAME_COUNT);
 });
 
-test('M2 S3-H2 U11 any order, no detection', async ({ page }) => {
+test('M2 S3-H2 U11 one click at impact is both marks; no detection', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-landing-location').click();
-  await page.mouse.click(LL.x, LL.y);
-  await page.locator('#mark-initial-ball-position').click();
-  await page.mouse.click(IBP.x, IBP.y);
   await goToFrame(page, 189);
-  await page.locator('#mark-impact-timing').click();
+  await page.mouse.click(IBP.x, IBP.y);
+  await expect(page.locator('#step-commit')).toHaveText('Set ball at impact (frame 189)');
+  expect(await page.evaluate(() => window.MarkingClip.marks['Impact Timing'])).toBeNull();
+  await commit(page);
+  const marks = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
+  expect(marks['Impact Timing']).toEqual({ frame: 189 });
+  expect(Math.abs(marks['Initial Ball Position'].x * 768 + 152 - IBP.x)).toBeLessThanOrEqual(1);
+  await expect(page.locator('#step-instruction')).toHaveText('Click where the ball landed.');
+  await page.mouse.click(LL.x, LL.y);
   await expect(page.locator('#hang-time-input')).toHaveValue('');
-  await expect(page.locator('#place-marks [data-mark]')).toHaveCount(2);
+  await expect(page.locator('#place-marks [data-mark]')).toHaveCount(1);
   await expect(page.locator('#moment-ticks [data-mark]')).toHaveCount(1);
-  await expect(page.locator('#status-initial-ball-position')).toHaveText('On the picture');
-  await expect(page.locator('#status-landing-location')).toHaveText('On the picture');
-  await expect(page.locator('#status-impact-timing')).toHaveText('Frame 189');
+  expect(await page.evaluate(() => Object.keys(window.MarkingClip.marks).sort())).toEqual(['Impact Timing', 'Initial Ball Position', 'Landing Location']);
+  expect(await page.evaluate(() => window.MarkingClip.hangTime)).toBeNull();
   await expect(page.locator('#mark-landing-moment')).toHaveCount(0);
-  const disabled = await page.locator('#marks-rail [aria-disabled="true"]').count();
-  expect(disabled).toBe(0);
+  await expect(page.locator('#marks-rail')).toHaveCount(0);
 });
 
-test('M3 drawn ring, tick, and rail lines', async ({ page }) => {
+test('M3 drawn ring and tick', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
+  await goToFrame(page, 189);
   await page.mouse.click(IBP.x, IBP.y);
   const ring = page.locator('#place-marks [data-mark="Initial Ball Position"] circle').first();
   const cx = Number(await ring.getAttribute('cx'));
@@ -162,19 +181,15 @@ test('M3 drawn ring, tick, and rail lines', async ({ page }) => {
   expect(Math.abs(cy - IBP.y)).toBeLessThanOrEqual(1);
   expect(radius).toBe(11);
   await expect(page.locator('#place-marks text')).toHaveText('Initial Ball Position');
-  await goToFrame(page, 189);
-  await page.locator('#mark-impact-timing').click();
   const tick = page.locator('#moment-ticks polygon');
   const points = await tick.getAttribute('points');
   const tickX = Number(points.split(/[ ,]/)[0]);
   expect(Math.abs(tickX - frameX(189))).toBeLessThanOrEqual(0.5);
-  await expect(page.locator('#status-impact-timing')).toHaveText('Frame 189');
-  await expect(page.locator('#status-initial-ball-position')).toHaveText('On the picture');
 });
 
 test('M12 crosshair follows the pointer', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-landing-location').click();
+  await ballAtImpact(page, 189, IBP);
   for (const point of [{ x: 300, y: 200 }, { x: 640, y: 300 }, { x: 800, y: 400 }]) {
     await page.mouse.move(point.x, point.y);
     const transform = await page.locator('#crosshair').getAttribute('transform');
@@ -182,7 +197,8 @@ test('M12 crosshair follows the pointer', async ({ page }) => {
     expect(Math.abs(Number(match[1]) - point.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(Number(match[2]) - point.y)).toBeLessThanOrEqual(1);
   }
-  await expect(page.locator('#place-hint')).toHaveText('Click on the picture to place Landing Location.');
+  await expect(page.locator('#step-instruction')).toHaveText('Click where the ball landed.');
+  await expect(page.locator('#place-hint')).toHaveCount(0);
   await expect(page.locator('#hover-zoom')).toBeVisible();
   const zoom = await page.locator('#hover-zoom-canvas').evaluate((canvas) => ({
     width: canvas.width,
@@ -195,33 +211,45 @@ test('M12 crosshair follows the pointer', async ({ page }) => {
   await page.screenshot({ path: 'proof/t03/step-2a-landing-location.png' });
 });
 
-test('M5 Hang Time is entered, and Landing Location does not change it', async ({ page }) => {
+test('M5 Hang Time on Watch: estimated, then entered; Landing Location does not change it', async ({ page }) => {
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; });
   await openEditor(page);
-  await expect(page.locator('#hang-time-input')).toHaveValue('');
+  await ballAtImpact(page, 189, IBP);
+  await expect(page.locator('#hang-time-input')).toBeHidden();
+  await page.mouse.click(LL.x, LL.y);
+  await commit(page);
+  // No ball is found on this Clip: the Customer clicks it, one frame per click.
+  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
+  for (let k = 1; k <= 3; k += 1) {
+    await page.mouse.click(IBP.x + 4 * k, IBP.y - 10 * k);
+    await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + (190 + k));
+  }
+  await commit(page);
+  await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
+  await expect(page.locator('#hang-time-label')).toHaveText('Hang Time (estimated)');
+  const estimate = await page.evaluate(() => window.MarkingClip.hangTime.seconds);
+  expect(estimate).toBeGreaterThanOrEqual(0.1);
+  expect(estimate).toBeLessThanOrEqual(10);
   await page.locator('#hang-time-up').click();
-  await expect(page.locator('#hang-time-input')).toHaveValue('0.1');
-  await page.locator('#hang-time-down').click();
-  await expect(page.locator('#hang-time-input')).toHaveValue('0.1');
+  await expect(page.locator('#hang-time-label')).toHaveText('Hang Time');
+  expect(await page.evaluate(() => window.MarkingClip.hangTime.seconds)).toBe(Math.min(10, Math.round(estimate * 10 + 1) / 10));
   await page.locator('#hang-time-input').fill('2.34');
   await page.locator('#hang-time-input').blur();
   await expect(page.locator('#hang-time-input')).toHaveValue('2.3');
-  const before = await page.evaluate(() => window.MarkingClip.hangTime.seconds);
-  expect(before).toBe(2.3);
-  await page.locator('#mark-landing-location').click();
-  await page.mouse.click(LL.x, LL.y);
-  await page.locator('#mark-landing-location').click();
-  await page.mouse.click(700, 250);
-  const after = await page.evaluate(() => window.MarkingClip.hangTime.seconds);
-  expect(after).toBe(2.3);
-  await page.locator('#hang-time-input').fill('');
+  expect(await page.evaluate(() => window.MarkingClip.hangTime.seconds)).toBe(2.3);
+  await page.locator('#hang-time-input').fill('99');
   await page.locator('#hang-time-input').blur();
-  await expect(page.locator('#hang-time-input')).toHaveValue('');
-  expect(await page.evaluate(() => window.MarkingClip.hangTime)).toBeNull();
+  await expect(page.locator('#hang-time-input')).toHaveValue('10.0');
+  await page.locator('#hang-time-input').fill('2.3');
+  await page.locator('#hang-time-input').blur();
+  await page.locator('#step-2').click();
+  await page.mouse.click(700, 250);
+  expect(await page.evaluate(() => window.MarkingClip.hangTime.seconds)).toBe(2.3);
+  expect(await page.evaluate(() => window.MarkingClip.hangEstimated)).toBe(false);
 });
 
 test('M8 5b is not built', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(200, 120);
   const text = await page.locator('#screen-editor').innerText();
   expect(text.toLowerCase()).not.toContain('not on a visible ball');
@@ -230,12 +258,10 @@ test('M8 5b is not built', async ({ page }) => {
 test('M9 pip', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#thumbnail-pip')).toBeHidden();
-  await page.locator('#mark-impact-timing').click();
-  await expect(page.locator('#thumbnail-pip')).toBeVisible();
-  await page.locator('#mark-landing-location').click();
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
+  await page.mouse.click(IBP.x, IBP.y);
   await expect(page.locator('#thumbnail-pip')).toBeHidden();
+  await commit(page);
+  await expect(page.locator('#thumbnail-pip')).toBeVisible();
 });
 
 test('M10 real frame numbers and hidden words', async ({ page }) => {
@@ -248,45 +274,35 @@ test('M10 real frame numbers and hidden words', async ({ page }) => {
   expect(text).not.toContain('Marked');
 });
 
-test('M4 Move and Clear', async ({ page }) => {
+test('M4 a second click before commit moves the mark; a checked step can be redone', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
+  await goToFrame(page, 189);
   await page.mouse.click(IBP.x, IBP.y);
   await page.mouse.click(400, 200);
-  await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
-  const box = await page.locator('#selection-ui rect').boundingBox();
-  const ring = await page.locator('#place-marks circle').first().boundingBox();
-  expect(Math.abs(box.x - (400 + 148))).toBeLessThanOrEqual(1);
-  expect(Math.abs(box.y - (200 - 28))).toBeLessThanOrEqual(1);
-  expect(box.x).toBeGreaterThan(ring.x);
-  await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
-  await expect(page.locator('#status-initial-ball-position')).toHaveText('Not marked yet');
-  await expect(page.locator('#mark-initial-ball-position circle')).toHaveAttribute('stroke', '#007A94');
-  await page.locator('#mark-initial-ball-position').click();
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
-  await page.locator('#selection-ui text').filter({ hasText: 'Move' }).click();
+  await expect(page.locator('#place-marks [data-mark]')).toHaveCount(1);
+  const cx = Number(await page.locator('#place-marks circle').first().getAttribute('cx'));
+  expect(Math.abs(cx - 400)).toBeLessThanOrEqual(1);
+  await expect(page.locator('#step-1')).toHaveAttribute('data-checked', 'false');
+  await commit(page);
+  await expect(page.locator('#step-1')).toHaveAttribute('data-checked', 'true');
+  // Back to step 1: the button names the committed frame.
+  await page.locator('#step-1').click();
+  await expect(page.locator('#step-commit')).toHaveText('Set ball at impact (frame 189)');
+  await goToFrame(page, 201);
   await page.mouse.click(IBP.x, IBP.y + 48);
-  const moved = Number(await page.locator('#place-marks circle').first().getAttribute('cx'));
-  const movedY = Number(await page.locator('#place-marks circle').first().getAttribute('cy'));
-  expect(Math.abs(moved - IBP.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(movedY - (IBP.y + 48))).toBeLessThanOrEqual(1);
-  await goToFrame(page, 189);
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#mark-landing-location').click();
-  await page.locator('#mark-impact-timing').click();
-  const momentBox = await page.locator('#selection-ui rect').boundingBox();
-  expect(Math.abs(momentBox.x - (frameX(189) + 16))).toBeLessThanOrEqual(1);
-  expect(Math.abs(momentBox.y - 592)).toBeLessThanOrEqual(1);
-  await goToFrame(page, 400);
-  await page.locator('#moment-ticks [data-mark="Impact Timing"] polygon').click({ position: { x: 6, y: 1 } });
-  await expect(page.locator('#selection-ui text').filter({ hasText: 'Move' })).toBeVisible();
-  await expect(page.locator('#selection-ui text').filter({ hasText: 'Clear' })).toBeVisible();
+  await expect(page.locator('#step-commit')).toHaveText('Set ball at impact (frame 201)');
+  // Not committed yet.
+  expect(await page.evaluate(() => window.MarkingClip.marks['Impact Timing'].frame)).toBe(189);
+  await commit(page);
+  expect(await page.evaluate(() => window.MarkingClip.marks['Impact Timing'].frame)).toBe(201);
+  const moved = await page.evaluate(() => window.MarkingClip.marks['Initial Ball Position']);
+  expect(Math.abs(moved.y * 432 + 88 - (IBP.y + 48))).toBeLessThanOrEqual(1);
+  // Steps not yet reached cannot be opened.
+  await expect(page.locator('#step-3')).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('M13 a place-mark stays on every frame', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(IBP.x, IBP.y);
   const before = await page.locator('#place-marks circle').first().getAttribute('cx');
   await goToFrame(page, 400);
@@ -296,69 +312,35 @@ test('M13 a place-mark stays on every frame', async ({ page }) => {
   expect(after).toBe(before);
 });
 
-test('M19 replace, escape, scrub, end, muted, and bounds', async ({ page }) => {
+test('M19 replace, scrub, end, muted, and bounds', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(IBP.x, IBP.y);
   await page.mouse.click(LL.x, LL.y);
   await expect(page.locator('#place-marks [data-mark]')).toHaveCount(1);
   const cx = Number(await page.locator('#place-marks circle').first().getAttribute('cx'));
   expect(Math.abs(cx - LL.x)).toBeLessThanOrEqual(1);
-  await page.locator('#place-marks [data-mark]').click();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
-  await page.locator('#place-marks [data-mark]').click();
-  await page.mouse.click(10, 10);
-  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
-  await page.locator('#mark-initial-ball-position').click();
-  const before = await page.locator('#screen-editor').innerHTML();
-  await page.locator('#mark-initial-ball-position').click();
-  expect(await page.locator('#screen-editor').innerHTML()).toBe(before);
   await page.mouse.move(frameX(80), 556);
   await page.mouse.down();
   await page.mouse.move(frameX(400), 556);
   await page.mouse.up();
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 400');
-  await goToFrame(page, 189);
-  await page.locator('#mark-impact-timing').click();
-  await goToFrame(page, 201);
-  await page.locator('#mark-impact-timing').click();
-  const points = await page.locator('#moment-ticks polygon').first().getAttribute('points');
-  const tickX = Number(points.split(' ')[0]);
-  expect(Math.abs(tickX - frameX(201))).toBeLessThanOrEqual(0.5);
   await goToFrame(page, FRAME_COUNT - 2);
   await page.locator('#timeline-play').click();
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + FRAME_COUNT);
   await expect(page.locator('#play-state')).toHaveText('Pause');
   const muted = await page.locator('#clip-video').evaluate((video) => video.muted);
   expect(muted).toBe(true);
-  await page.locator('#timeline-play').click();
   await expect(page.locator('#mark-this-frame')).toHaveCount(0);
-  await page.locator('#play-state').click();
-  await page.locator('#hang-time-up').click();
-  await goToFrame(page, FRAME_COUNT);
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#mark-initial-ball-position').click();
+  await goToFrame(page, 189);
   await page.mouse.click(153, 89);
-  await page.locator('#mark-landing-location').click();
+  await assertLaidOut(page);
   await page.mouse.click(919, 519);
-  await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
   await assertLaidOut(page);
-  await page.locator('#mark-landing-location').click();
-  await assertLaidOut(page);
-  await page.locator('#mark-impact-timing').click();
-  await assertLaidOut(page);
-  await page.locator('#hang-time-down').click();
-  await assertLaidOut(page);
-  await page.keyboard.press('Escape');
-  await page.locator('#mark-initial-ball-position').click();
-  await page.mouse.click(919, 89);
-  await page.locator('#mark-landing-location').click();
+  await commit(page);
   await page.mouse.click(153, 519);
-  await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
   await assertLaidOut(page);
-  await page.locator('#place-marks [data-mark="Landing Location"]').click();
+  await page.mouse.click(919, 89);
   await assertLaidOut(page);
 });
 
@@ -389,70 +371,48 @@ test('M20 frame-accurate stepping from the burned-in code', async ({ page }) => 
   await page.keyboard.press('ArrowRight');
   await page.evaluate(() => window.__frameReady);
   expect(await readFrameCode(page)).toBe(2);
+  // Typing in a field (the Hang Time field on Watch) does not step frames.
+  await page.locator('#hang-time-input').evaluate((input) => { input.hidden = false; });
   await page.locator('#hang-time-input').focus();
   await page.keyboard.press('ArrowRight');
   await page.evaluate(() => window.__frameReady);
   expect(await readFrameCode(page)).toBe(2);
   await page.locator('#hang-time-input').blur();
+  await page.locator('#hang-time-input').evaluate((input) => { input.hidden = true; });
   await page.keyboard.press('ArrowLeft');
   await page.evaluate(() => window.__frameReady);
   expect(await readFrameCode(page)).toBe(1);
 });
 
 test('M11 proof screenshots of the drawn states and steps', async ({ page }) => {
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; });
   await openEditor(page);
-  await page.screenshot({ path: 'proof/t03/state-1.png' });
-  await page.screenshot({ path: 'proof/t03/step-1a.png' });
-  await page.locator('#mark-initial-ball-position').click();
-  await page.screenshot({ path: 'proof/t03/step-2a.png' });
-  await page.mouse.move(IBP.x, IBP.y);
-  await page.screenshot({ path: 'proof/t03/step-2a.png' });
-  await page.locator('#mark-landing-location').click();
-  await page.screenshot({ path: 'proof/t03/step-1b.png' });
-  await page.mouse.move(LL.x, LL.y);
-  await page.screenshot({ path: 'proof/t03/step-2a-landing-location.png' });
-  await page.mouse.click(LL.x, LL.y);
-  await page.locator('#mark-initial-ball-position').click();
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.screenshot({ path: 'proof/t03/state-2.png' });
-  await page.screenshot({ path: 'proof/t03/step-2b.png' });
-  await page.locator('#timeline-play').click();
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: 'proof/t03/step-3a.png' });
-  await page.locator('#play-state').click();
+  await page.screenshot({ path: 'proof/t03/flow-1-ball-at-impact.png' });
   await goToFrame(page, 189);
-  await page.screenshot({ path: 'proof/t03/step-3b.png' });
-  await page.locator('#mark-impact-timing').click();
-  await page.screenshot({ path: 'proof/t03/step-3c.png' });
-  await page.locator('#hang-time-input').fill('2.4');
-  await page.locator('#hang-time-input').blur();
-  await page.screenshot({ path: 'proof/t03/state-3.png' });
-  await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
-  await page.screenshot({ path: 'proof/t03/state-4.png' });
-  await page.screenshot({ path: 'proof/t03/step-4a.png' });
-  await page.locator('#mark-impact-timing').click();
-  await page.screenshot({ path: 'proof/t03/step-4b.png' });
-  await page.locator('#selection-ui text').filter({ hasText: 'Move' }).click();
-  await goToFrame(page, 201);
-  await page.locator('#mark-impact-timing').click();
-  await page.screenshot({ path: 'proof/t03/step-4c.png' });
-  await page.locator('#hang-time-input').fill('2.3');
-  await page.locator('#mark-landing-location').click();
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
-  await page.screenshot({ path: 'proof/t03/step-4d.png' });
-  await goToFrame(page, 477);
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#hang-time-input').fill('');
-  await page.locator('#hang-time-input').blur();
-  await page.screenshot({ path: 'proof/t03/state-5a.png' });
+  await page.mouse.move(IBP.x, IBP.y);
+  await page.screenshot({ path: 'proof/t03/flow-1-zoom.png' });
+  await page.mouse.click(IBP.x, IBP.y);
+  await page.screenshot({ path: 'proof/t03/flow-1-clicked.png' });
+  await commit(page);
+  await page.mouse.move(LL.x, LL.y);
+  await page.screenshot({ path: 'proof/t03/flow-2-landing.png' });
+  await page.mouse.click(LL.x, LL.y);
+  await page.screenshot({ path: 'proof/t03/flow-2-placed.png' });
+  await commit(page);
+  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
+  await page.screenshot({ path: 'proof/t03/flow-3-click-the-ball.png' });
+  for (let k = 1; k <= 3; k += 1) await page.mouse.click(IBP.x + 4 * k, IBP.y - 10 * k);
+  await page.screenshot({ path: 'proof/t03/flow-3-dots.png' });
+  await commit(page);
+  await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
+  await page.mouse.move(30, 760);
+  await page.screenshot({ path: 'proof/t03/flow-3-watch.png' });
 });
 
 test('M14 C1 nothing kept and no collection', async ({ page }) => {
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
   await openEditor(page);
-  await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(IBP.x, IBP.y);
   const storage = await page.evaluate(() => ({
     local: Object.keys(localStorage),
@@ -496,9 +456,8 @@ test('M18 y=720 stays Night', async ({ page }) => {
   await openEditor(page);
   const { spawnSync } = require('node:child_process');
   const names = [
-    'state-1', 'state-2', 'state-3', 'state-4', 'state-5a',
-    'step-1a', 'step-1b', 'step-2a', 'step-2b', 'step-2a-landing-location',
-    'step-3a', 'step-3b', 'step-3c', 'step-4a', 'step-4b', 'step-4c', 'step-4d',
+    'flow-1-ball-at-impact', 'flow-1-zoom', 'flow-1-clicked', 'flow-2-landing', 'flow-2-placed',
+    'flow-3-click-the-ball', 'flow-3-dots', 'flow-3-watch',
   ];
   const row = spawnSync('python3', ['-c', `
 from PIL import Image
@@ -515,40 +474,24 @@ for name in names:
 test('M15 state 1 text is the editor copy plus the frame-step row', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#screen-editor svg text')).toContainText([
-    'TrAIcer', 'Thumbnail', '‹', '›', 'Pause', 'Frame 1', 'Marks', 'Not marked yet',
+    'TrAIcer', 'Thumbnail', '‹', '›', 'Pause', 'Frame 1', 'Ball at impact', 'Landing', 'Watch', 'Export',
   ]);
+  await expect(page.locator('#step-instruction')).toHaveText(STEP1);
 });
 
-test('M22 a tick click selects it and does not move the frame', async ({ page }) => {
+test('M22 the Impact Timing tick is not a control; a click there is a timeline click', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#moment-ticks [role="button"]')).toHaveCount(0);
-  await goToFrame(page, 349);
-  await page.mouse.click(1090, 231);
+  await ballAtImpact(page, 349, IBP);
   await goToFrame(page, 100);
   const tickX = frameX(349);
+  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"]')).toHaveCount(1);
+  await expect(page.locator('#moment-ticks [role="button"]')).toHaveCount(0);
   await page.mouse.click(tickX, 556);
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 100');
-  expect(await readFrameCode(page)).toBe(100);
-  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"]')).toHaveAttribute('role', 'button');
-  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"] circle')).toHaveAttribute('r', '11');
-  await expect(page.locator('#row-highlight')).toBeVisible();
-  await expect(page.locator('#selection-ui text').filter({ hasText: 'Move' })).toBeVisible();
-  await goToFrame(page, 349);
-  const boxX = Number(await page.locator('#selection-ui rect').getAttribute('x'));
-  const boxY = Number(await page.locator('#selection-ui rect').getAttribute('y'));
-  expect(Math.abs(boxX - (tickX + 16))).toBeLessThanOrEqual(0.6);
-  expect(Math.abs(boxY - 592)).toBeLessThanOrEqual(0.6);
-  expect(await readFrameCode(page)).toBe(349);
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
-  await expect(page.locator('#moment-ticks [data-mark="Impact Timing"] circle')).toHaveCount(0);
-  await expect(page.locator('#frame-indicator')).toHaveText('Frame 349');
-  await page.mouse.click(tickX, 549);
-  await expect(page.locator('#selection-ui rect')).toHaveCount(1);
-  await page.mouse.click(30, 760);
-  await expect(page.locator('#selection-ui rect')).toHaveCount(0);
+  await page.evaluate(() => window.__frameReady);
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 349');
   expect(await readFrameCode(page)).toBe(349);
+  expect(await page.evaluate(() => window.MarkingClip.marks['Impact Timing'].frame)).toBe(349);
 });
 
 test('M23 frame x round-trips and a track click lands on that frame', async ({ page }) => {
