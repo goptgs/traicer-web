@@ -5,7 +5,7 @@
  * Modeller tracks the ball and estimates Hang Time; nothing is adjusted),
  * 4 Export. Real mouse clicks only.
  *
- * node tools/proof-flow.js --clip <mp4> --it <frame> --ibp <nx,ny> --ll <nx,ny> --out <dir> [--stp <mp4>] [--headed]
+ * node tools/proof-flow.js --clip <mp4> --it <frame> --ibp <nx,ny> --ll <nx,ny> --out <dir> [--stp <mp4> [--offset s] [--sbs-at s]] [--headed]
  *
  * --ibp and --ll are fractions of the picture (0..1), so they read the
  * same on any picture size. --it is the app's frame number (1-based).
@@ -161,13 +161,15 @@ async function main() {
   if (stp) {
     const stpInfo = probe(stp);
     const stpDur = Number(stpInfo.format.duration);
-    // Ours is stretched to the STP length only if the two differ by more than a frame.
-    const stretch = Math.abs(duration - stpDur) > 1 / fps ? stpDur / duration : 1;
-    result.sideBySide = { stpDuration: stpDur, oursDuration: duration, oursStretch: stretch };
+    // The Export is a real-time recording, so it can lead or trail the
+    // source by a few frames. --offset (seconds, measured by matching
+    // frames) delays ours so both show the same moment; nothing is stretched.
+    const offset = Number(option("offset", "0"));
+    result.sideBySide = { stpDuration: stpDur, oursDuration: duration, oursOffsetSeconds: offset };
     const sbs = path.join(out, "side-by-side.mp4");
     execFileSync("ffmpeg", ["-v", "error", "-y", "-i", result.export.file, "-i", stp, "-filter_complex",
-      `[0:v]setpts=(PTS-STARTPTS)*${stretch},fps=60000/1001,scale=960:540,setsar=1[a];[1:v]setpts=PTS-STARTPTS,fps=60000/1001,scale=960:540,setsar=1[b];[a][b]hstack=inputs=2[v]`,
-      "-map", "[v]", "-an", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", sbs]);
+      `[0:v]setpts=PTS-STARTPTS+${offset}/TB,fps=60000/1001,tpad=start_mode=clone,scale=960:540,setsar=1[a];[1:v]setpts=PTS-STARTPTS,fps=60000/1001,scale=960:540,setsar=1[b];[a][b]hstack=inputs=2:shortest=1[v]`,
+      "-map", "[v]", "-an", "-t", stpDur.toFixed(3), "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", sbs]);
     const stillAt = Number(option("sbs-at", "5.5"));
     execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", stillAt.toFixed(3), "-i", sbs, "-frames:v", "1", path.join(out, "side-by-side-landing.png")]);
     result.sideBySide.stillSeconds = stillAt;
