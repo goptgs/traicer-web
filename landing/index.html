@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrAIcer: Traice the shot</title>
+  <meta name="description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <meta property="og:title" content="TrAIcer: Traice the shot">
+  <meta property="og:description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <meta property="og:image" content="assets/og.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.png" type="image/png" sizes="32x32">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Rajdhani:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-bar">
+      <p class="wordmark">Tr<span>AI</span>cer</p>
+      <a class="button" href="/app/">Try the app</a>
+    </div>
+  </header>
+
+  <main class="wrap main">
+    <p class="screen-note">TrAIcer works on a desktop or laptop browser.</p>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Traice the shot.</h1>
+        <p class="promise">AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.</p>
+        <a class="button hero-cta" href="/app/">Try the app</a>
+
+        <form id="signup" class="signup" novalidate>
+          <p class="form-lead">Sign up for early access and TrAIcer updates.</p>
+          <label class="field-label" for="email">Email</label>
+          <div class="signup-row">
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-describedby="signup-status">
+            <button type="submit" id="signup-submit" class="button button-quiet">Send link</button>
+          </div>
+          <p id="signup-status" class="signup-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        </form>
+        <p class="email-note">We only use your email to send your sign-in link and TrAIcer news. We never sell it.</p>
+      </div>
+
+      <figure class="hero-visual">
+        <img src="assets/hero.jpg" width="1600" height="900" alt="A golfer on a fairway, with a Traice drawn from the ball.">
+        <svg id="traice" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path id="traice-glow" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#1AD6F5" stroke-width="6" vector-effect="non-scaling-stroke" opacity="0.55"/>
+            <path id="traice-outer" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#1AD6F5" stroke-width="3.5" vector-effect="non-scaling-stroke"/>
+            <path id="traice-inner" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#FFFFFF" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+          </g>
+        </svg>
+      </figure>
+    </section>
+
+    <ul class="benefits">
+      <li class="benefit">
+        <h2>Fast</h2>
+        <p>A Traice on your clip, without a long setup.</p>
+      </li>
+      <li class="benefit">
+        <h2>Simple</h2>
+        <p>Mark the shot in the browser. Nothing to install.</p>
+      </li>
+      <li class="benefit">
+        <h2>Reliable</h2>
+        <p>A clean Traice on the Traicer you keep.</p>
+      </li>
+    </ul>
+
+    <section class="how" aria-labelledby="how-heading">
+      <h2 id="how-heading">How it works</h2>
+      <ol class="steps">
+        <li>Upload a Clip</li>
+        <li>Mark the shot</li>
+        <li>Watch the Traice and Export your Traicer</li>
+      </ol>
+      <p class="token">Each Traicer you Export uses 1 Token.</p>
+    </section>
+
+    <section class="who" aria-labelledby="who-heading">
+      <h2 id="who-heading">Who it's for</h2>
+      <p>Golfers put a Traice on their own shots.</p>
+      <p>Coaches Traice a player's clip and export the Traicer.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">© 2026 PTGS LLC</div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script>
+    // Public anon key only. Never put a service-role key or any other secret in this page.
+    const SUPABASE_URL = "https://lxgdmsmvlsgndsntyhra.supabase.co";
+    const SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY";
+    const EMAIL_REDIRECT_TO = "https://traicer.golf/app/";
+
+    const form = document.getElementById("signup");
+    const emailInput = document.getElementById("email");
+    const submitButton = document.getElementById("signup-submit");
+    const statusEl = document.getElementById("signup-status");
+    const submitLabel = submitButton.textContent;
+
+    function signUpConfigured() {
+      return typeof SUPABASE_ANON_KEY === "string"
+        && SUPABASE_ANON_KEY.trim() !== ""
+        && SUPABASE_ANON_KEY !== "REPLACE_WITH_SUPABASE_ANON_KEY";
+    }
+
+    function validEmail(value) {
+      const email = value.trim();
+      if (!email || email.length > 254) return false;
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    }
+
+    function setStatus(message, state) {
+      statusEl.textContent = message;
+      if (state) statusEl.dataset.state = state;
+      else delete statusEl.dataset.state;
+    }
+
+    function setBusy(busy) {
+      submitButton.disabled = busy;
+      submitButton.textContent = busy ? "Sending…" : submitLabel;
+      form.setAttribute("aria-busy", busy ? "true" : "false");
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const email = emailInput.value.trim();
+
+      if (!validEmail(email)) {
+        emailInput.setAttribute("aria-invalid", "true");
+        setStatus("Enter a valid email address.", "error");
+        emailInput.focus();
+        return;
+      }
+
+      emailInput.setAttribute("aria-invalid", "false");
+
+      if (!signUpConfigured()) {
+        setStatus("Sign-up is not configured yet.", "error");
+        return;
+      }
+
+      const createClient = typeof supabase !== "undefined" && supabase && supabase.createClient;
+      if (typeof createClient !== "function") {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+        return;
+      }
+
+      setBusy(true);
+      setStatus("Sending your sign-in link.", "pending");
+
+      try {
+        const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { error } = await client.auth.signInWithOtp({
+          email: email,
+          options: { emailRedirectTo: EMAIL_REDIRECT_TO }
+        });
+        if (error) {
+          setStatus("We could not send the sign-in link. Please try again.", "error");
+        } else {
+          setStatus("Check your inbox for your sign-in link.", "success");
+        }
+      } catch (err) {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+      } finally {
+        setBusy(false);
+      }
+    });
+  </script>
+</body>
+</html>
