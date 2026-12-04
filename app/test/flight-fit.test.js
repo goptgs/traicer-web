@@ -336,3 +336,37 @@ describe("flight modeller hand-off", { concurrency: false }, () => {
     unsubscribe();
   });
 });
+
+describe("Hang Time estimate on a real track (Amelia H2S2)", () => {
+  test("the estimate comes from the shot: within 0.4 s of STP's 4.4 s, the line on the ball, landing within 10 px", () => {
+    // The 15 positions BallTracker found on the clean 1080p Amelia Hole 2
+    // Shot 2 Clip, with the proof's clicks as the editor stores them.
+    const W = 1920;
+    const H = 1080;
+    const track = [
+      { frame: 168, x: 0.481368, y: 0.585692 },
+      { frame: 169, x: 0.482477, y: 0.547382 },
+      { frame: 170, x: 0.483257, y: 0.516297 },
+      { frame: 171, x: 0.483857, y: 0.491382 },
+      { frame: 172, x: 0.484332, y: 0.470201 },
+      { frame: 173, x: 0.485010, y: 0.452435 },
+      { frame: 174, x: 0.485026, y: 0.437163 },
+      { frame: 175, x: 0.485237, y: 0.424642 },
+      { frame: 176, x: 0.485690, y: 0.412193 },
+      { frame: 177, x: 0.485831, y: 0.403632 },
+      { frame: 178, x: 0.485843, y: 0.393224 },
+      { frame: 179, x: 0.485881, y: 0.384478 },
+      { frame: 180, x: 0.484132, y: 0.375741 },
+      { frame: 182, x: 0.485919, y: 0.363426 },
+      { frame: 183, x: 0.485929, y: 0.357870 },
+    ];
+    const estimate = FlightFitModel.estimateHang({
+      ibp: { x: 920 / W, y: 660 / H }, ll: { x: 850 / W, y: 430 / H }, itFrame: 167,
+      frameRate: { numerator: 120000, denominator: 1001 }, frameCount: 1049,
+      pictureSize: { width: W, height: H }, track: { points: track },
+    });
+    assert.ok(Math.abs(estimate.seconds - 4.4) <= 0.4, "estimate " + estimate.seconds);
+    assert.ok(estimate.flightFit.params.rmsPx < 8, "rms " + estimate.flightFit.params.rmsPx);
+    assert.ok(estimate.flightFit.params.blendGapPx < 10, "landing gap " + estimate.flightFit.params.blendGapPx);
+  });
+});

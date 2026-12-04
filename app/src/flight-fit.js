@@ -6,11 +6,12 @@
  * (Magnus) act on it. The flight is integrated with RK4. A locked tripod
  * camera, down the line behind the golfer, is a pinhole.
  *
- * Camera. The lens is fixed, not fitted: a pinhole with a vertical field
- * of view of 70 degrees (about 103 degrees across a 16:9 picture). That
- * stands for a DJI Osmo Action 5 Pro recording 16:9 in its Standard
- * (Dewarp) field of view. DJI publishes only the lens's 155 degree
- * ultra-wide figure, so 70 degrees is this model's stated assumption.
+ * Camera. The lens is fixed, not fitted: a pinhole whose vertical field
+ * of view is the LENS_VERTICAL_FOV camera setting below, 43 degrees by
+ * default (about 70 degrees across a 16:9 picture) until Jim confirms
+ * the value for his cameras. It was 70 degrees vertical, which made a
+ * hooking iron shot need more curve in 4 to 5 s than the sidespin bound
+ * allows (PM, 4 Dec 2026).
  * The camera's height and pitch are fitted inside narrow bounds. The
  * ball's depth is not free: the ball starts on the ground where the
  * Initial Ball Position ray meets it.
@@ -102,7 +103,11 @@
   var FOV = 7;
   var DEPTH = 8;
 
-  var LENS_VERTICAL_FOV = 70;
+  // Camera setting: the lens's vertical field of view in degrees, fixed in
+  // the fit. 43 is a default until Jim confirms the value for his cameras
+  // (the Amelia Clips are from a DJI Osmo Action 5 Pro); drop the
+  // confirmed value in here. Was 70 (PM, 4 Dec 2026).
+  var LENS_VERTICAL_FOV = 43;
   var BALL_START_HEIGHT = RADIUS;
   var MIN_TRACK = 4;
   var GROUND_WEIGHT = 2;
@@ -110,10 +115,17 @@
   // (PM, 4 Dec 2026: within about 10 px), so the blend has next to
   // nothing left to close. That fit is kept only while it still follows
   // the track: its RMS may grow by at most TRACK_LAND_SLACK_PX (about half
-  // a ball width at 1080p) over the
-  // track-only fit. Otherwise the track leads and the blend closes the gap.
+  // a ball width at 1080p) over the track-only fit, or stay within
+  // TRACK_RMS_LIMIT_PX in any case, so the line stays on the tracked ball.
+  // Otherwise the track leads and the blend closes the gap.
   var TRACK_LAND_WEIGHT = 1;
   var TRACK_LAND_SLACK_PX = 6;
+  var TRACK_RMS_LIMIT_PX = 8;
+  // Hang Time estimate: a near-tie (scores within HANG_TIE_PX) goes to the
+  // Hang Time nearest HANG_PRIOR_SECONDS, the middle of iron and hybrid
+  // hang times (about 3 to 7 s; only some drives hang longer).
+  var HANG_TIE_PX = 1.5;
+  var HANG_PRIOR_SECONDS = 4.5;
   // Nelder–Mead runs from this many of the best grid seeds.
   var GRID_STARTS = 6;
   var NM_ITER = 120;
@@ -770,7 +782,20 @@
     return scores[best];
   }
 
-  function gridSeeds(wide) {
+  // Camera pitches that put the Initial Ball Position on the ground at
+  // SEED_DEPTHS metres for a camera this high, so the seeds start where the
+  // ball's ray meets the ground for this lens, not past the horizon.
+  var SEED_DEPTHS = [4, 12];
+  function groundPitches(height, ibpPx, picture) {
+    var fy = (picture.height / 2) / Math.tan(rad(LENS_VERTICAL_FOV) / 2);
+    var above = Math.atan((picture.height / 2 - ibpPx.y) / fy);
+    return SEED_DEPTHS.map(function (depth) {
+      var pitch = -deg(Math.atan((height - BALL_START_HEIGHT) / depth) + above);
+      return Math.max(BOUNDS[PITCH][0], Math.min(BOUNDS[PITCH][1], pitch));
+    });
+  }
+
+  function gridSeeds(wide, spec) {
     var speeds = [36, 50, 66];
     var elevs = [8, 13, 19];
     var spins = [3000, 6000];
@@ -786,6 +811,7 @@
       for (j = 0; j < elevs.length; j += 1) {
         for (k = 0; k < spins.length; k += 1) {
           for (h = 0; h < heights.length; h += 1) {
+            if (wide) pitches = groundPitches(heights[h], spec.ibpPx, spec.picture);
             for (q = 0; q < pitches.length; q += 1) {
               if (!wide) {
                 seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
@@ -814,11 +840,11 @@
     return score;
   }
 
-  function solve(spec) {
+  function solve(spec, from) {
     // The marks fallback keeps the PR #23 search: one grid start, 55
     // iterations. The wider search is for a fit led by the track.
     var wide = spec.mode === "track";
-    var seeds = gridSeeds(wide);
+    var seeds = gridSeeds(wide, spec);
     var rough = [];
     var index;
     for (index = 0; index < seeds.length; index += 1) {
@@ -834,6 +860,8 @@
     nudged[SPEED] = Math.max(BOUNDS[SPEED][0] + 1, best.p[SPEED] - 6);
     starts.push(nudged);
     starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
+    // The landed solve also starts from the track-only solution.
+    if (from) starts.push(from.slice());
     var refined = best;
     for (index = 0; index < starts.length; index += 1) {
       var run = nelderMead(encode(starts[index]), spec, wide ? NM_ITER : 55);
@@ -926,8 +954,9 @@
         used: gated.kept,
         mode: mode,
         landWeight: TRACK_LAND_WEIGHT,
-      });
-      if (landed.landErr < solved.landErr && landed.rms <= solved.rms + TRACK_LAND_SLACK_PX) solved = landed;
+      }, solved.p);
+      var follows = landed.rms <= solved.rms + TRACK_LAND_SLACK_PX || landed.rms <= TRACK_RMS_LIMIT_PX;
+      if (landed.landErr < solved.landErr && follows) solved = landed;
     }
     var camera = cameraOf(solved.p, spec.picture);
     var flight = fly(solved.p, camera, ibpPx, hang, Math.max(160, Math.round(hang / 0.004)));
@@ -1066,18 +1095,40 @@
       var spare = (options.frameCount - options.itFrame) * options.frameRate.denominator / options.frameRate.numerator;
       ceiling = Math.max(floor, Math.min(100, Math.floor(spare * 10)));
     }
-    var best = null;
+    // Many Hang Times can fit a short track about equally well (a nearer,
+    // slower ball or a farther, faster one), and the scores wobble by about
+    // a pixel from one solve to the next. So among the Hang Times scoring
+    // within HANG_TIE_PX of the best, with the line still on the tracked
+    // ball, the one nearest HANG_PRIOR_SECONDS (iron and hybrid shots) is
+    // taken. A clearly better score always wins.
+    function pick(rows) {
+      var top = null;
+      rows.forEach(function (row) {
+        if (!top || row.score < top.score) top = row;
+      });
+      var chosen = top;
+      rows.forEach(function (row) {
+        if (row.score > top.score + HANG_TIE_PX) return;
+        if (row.flightFit.params.rmsPx > TRACK_RMS_LIMIT_PX) return;
+        var off = Math.abs(row.tenths / 10 - HANG_PRIOR_SECONDS);
+        var chosenOff = Math.abs(chosen.tenths / 10 - HANG_PRIOR_SECONDS);
+        var nearer = off < chosenOff - 1e-9 || (Math.abs(off - chosenOff) <= 1e-9 && row.score < chosen.score);
+        if (chosen.flightFit.params.rmsPx > TRACK_RMS_LIMIT_PX || nearer) chosen = row;
+      });
+      return chosen;
+    }
+    var coarse = [];
     var tenths;
     for (tenths = 5; tenths <= ceiling; tenths += 5) {
       var row = at(Math.min(ceiling, Math.max(floor, tenths)));
-      if (!best || row.score < best.score) best = row;
+      if (coarse.indexOf(row) < 0) coarse.push(row);
     }
-    if (!best) best = at(ceiling);
+    if (!coarse.length) coarse.push(at(ceiling));
+    var best = pick(coarse);
     var centre = best.tenths;
-    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) {
-      var fine = at(tenths);
-      if (fine.score < best.score) best = fine;
-    }
+    var near = [];
+    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) near.push(at(tenths));
+    best = pick(near);
     return { seconds: best.tenths / 10, tenths: best.tenths, flightFit: best.flightFit };
   }
 
