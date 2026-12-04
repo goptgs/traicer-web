@@ -194,16 +194,33 @@
     return group;
   }
 
+  // Segments in runs: neighbours whose colour and width round to the same
+  // step go in one path, so a frame strokes tens of paths, not hundreds.
+  var WARM_STEPS = 48;
+  var WIDTH_STEP = 0.1;
+
   function strokeSegments(ctx, points, scale, widthFactor) {
-    var index;
-    for (index = 1; index < points.length; index += 1) {
+    var index = 1;
+    while (index < points.length) {
       var a = points[index - 1];
       var b = points[index];
-      ctx.strokeStyle = colourAt((a[2] + b[2]) / 2);
-      ctx.lineWidth = widthAt((a[3] + b[3]) / 2, scale) * widthFactor;
+      var colour = colourAt(Math.round(((a[2] + b[2]) / 2) * WARM_STEPS) / WARM_STEPS);
+      var width = Math.round(widthAt((a[3] + b[3]) / 2, scale) * widthFactor / WIDTH_STEP) * WIDTH_STEP;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = Math.max(WIDTH_STEP, width);
       ctx.beginPath();
       ctx.moveTo(a[0], a[1]);
       ctx.lineTo(b[0], b[1]);
+      index += 1;
+      while (index < points.length) {
+        var c = points[index - 1];
+        var d = points[index];
+        var nextColour = colourAt(Math.round(((c[2] + d[2]) / 2) * WARM_STEPS) / WARM_STEPS);
+        var nextWidth = Math.round(widthAt((c[3] + d[3]) / 2, scale) * widthFactor / WIDTH_STEP) * WIDTH_STEP;
+        if (nextColour !== colour || nextWidth !== width) break;
+        ctx.lineTo(d[0], d[1]);
+        index += 1;
+      }
       ctx.stroke();
     }
   }
