@@ -179,3 +179,32 @@ test("reason text is the OPEN 7 and OPEN 8 lines", () => {
   );
   assert.equal(ExportRules.reasonText(null), null);
 });
+
+// PM, 4 Dec 2026: fixing the track before the first Export is free (the
+// first Export uses its one Token, no more). After an Export, a changed
+// Traicer, including a corrected track, uses 1 Token to Export again.
+test("Token rule: a fixed track before the first Export, then a changed track after it", () => {
+  function withTrack(corrected) {
+    const traicer = sample();
+    traicer.handOff["Tracked Ball Positions"] = [
+      { frame: 32, x: 0.21, y: 0.39, corrected: false },
+      { frame: 33, x: 0.22, y: 0.38, corrected: corrected },
+      { frame: 34, x: 0.23, y: 0.37, corrected: false },
+    ];
+    if (corrected) traicer.handOff["Tracked Ball Positions"][1].y = 0.375;
+    return traicer;
+  }
+  // Fixing before any Export: still the first Export, version 1, 1 Token.
+  const fixedFirst = ExportRules.availability({ traicer: withTrack(true), balance: 10, lastExport: null });
+  assert.deepEqual(fixedFirst, { available: true, collects: true, reason: null });
+  assert.equal(ExportRules.versionFor(null, fixedFirst.collects), 1);
+  // Exported as tracked; a copy of it is free.
+  const lastExport = { key: ExportRules.traicerKey(withTrack(false)), n: 1 };
+  assert.equal(ExportRules.availability({ traicer: withTrack(false), balance: 9, lastExport }).collects, false);
+  // The track is corrected after that Export: 1 Token, version 2.
+  const changed = ExportRules.availability({ traicer: withTrack(true), balance: 9, lastExport });
+  assert.deepEqual(changed, { available: true, collects: true, reason: null });
+  assert.equal(ExportRules.versionFor(lastExport, changed.collects), 2);
+  // At 0 Tokens the changed Traicer cannot be Exported.
+  assert.equal(ExportRules.availability({ traicer: withTrack(true), balance: 0, lastExport }).reason, "no-token");
+});
