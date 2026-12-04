@@ -1,0 +1,137 @@
+// Frame-accurate offline Export (PM, 4 Dec 2026): every source frame is
+// decoded, drawn with the Traice and encoded once, at the source frame
+// rate; the source's sound is copied through in sync.
+const { test, expect } = require("@playwright/test");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+
+test.describe.configure({ mode: "serial", timeout: 120000 });
+
+const CLIPS = [
+  // 120 fps with sound, B-frames (an edit list on the video) and AAC priming.
+  { name: "frames-120-sound.mp4", rate: "120000/1001", fps: 120000 / 1001, frames: 150, sound: true },
+  // 59.94 fps with sound, the Everglades rate.
+  { name: "frames-5994-sound.mp4", rate: "60000/1001", fps: 60000 / 1001, frames: 120, sound: true },
+  // 60 fps, no sound.
+  { name: "frames-60-silent.mp4", rate: "60/1", fps: 60, frames: 90, sound: false },
+  // 4K in, 1080p out. At 4K the decoder holds several frames before giving
+  // any back; an Export that waited on its output stalled at 0% (Everglades).
+  { name: "frames-4k-60.mp4", rate: "60/1", fps: 60, frames: 30, sound: false, width: 3840, height: 2160 },
+];
+
+function sizeOf(clip) {
+  return { width: clip.width || 1280, height: clip.height || 720 };
+}
+
+function build(clip) {
+  const file = "test-clips/" + clip.name;
+  const { width, height } = sizeOf(clip);
+  const picture = width > 1280
+    ? `testsrc2=s=${width}x${height}:r=${clip.rate}` // changes every frame, cheap at 4K
+    : `color=c=0x2f5d2a:s=${width}x${height}:r=${clip.rate},format=yuv420p,noise=alls=12:allf=t`;
+  const args = ["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", picture];
+  if (clip.sound) args.push("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000");
+  args.push("-frames:v", String(clip.frames), "-c:v", "libx264", "-preset", "veryfast", "-g", "12", "-bf", "2", "-pix_fmt", "yuv420p");
+  if (clip.sound) args.push("-c:a", "aac", "-t", String(clip.frames / clip.fps));
+  args.push("-movflags", "+faststart", file);
+  fs.mkdirSync("test-clips", { recursive: true });
+  execFileSync("ffmpeg", args, { stdio: "inherit" });
+  return file;
+}
+
+function probe(file) {
+  return JSON.parse(execFileSync("ffprobe", [
+    "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", file,
+  ], { encoding: "utf8" }));
+}
+
+function videoPts(file) {
+  return execFileSync("ffprobe", [
+    "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", file,
+  ], { encoding: "utf8" }).trim().split(/\s+/).map(Number);
+}
+
+function frameHashes(file) {
+  return execFileSync("ffmpeg", ["-v", "error", "-i", file, "-map", "0:v:0", "-f", "framemd5", "-"], { encoding: "utf8" })
+    .split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.split(",").pop().trim());
+}
+
+async function exportClip(page, clip, file) {
+  await page.goto("/");
+  expect(await page.evaluate(() => window.Exporter.supported()), "webcodecs-unsupported").toBe(true);
+  const bytes = await page.evaluate(async ({ src, frames, rate, size }) => {
+    const [numerator, denominator] = rate.split("/").map(Number);
+    const points = [];
+    for (let frame = 10; frame <= frames - 5; frame += 1) {
+      const t = (frame - 10) / (frames - 15);
+      points.push({ frame, x: 0.3 + 0.4 * t, y: 0.7 - 0.5 * t + 0.4 * t * t });
+    }
+    const traicer = {
+      clip: { src, name: "test", pictureSize: size, frameRate: { numerator, denominator }, frameCount: frames },
+      flightFit: { startFrame: 10, endFrame: frames - 5, frameRate: { numerator, denominator }, points, params: {} },
+      handOff: null,
+    };
+    const seen = [];
+    const t0 = performance.now();
+    const blob = await window.Exporter.record(traicer, { onProgress: (p) => seen.push(p) });
+    window.__exportSeconds = (performance.now() - t0) / 1000;
+    if (seen[0] !== 0 || seen[seen.length - 1] !== 100) throw new Error("progress " + seen.join(","));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  }, { src: "/" + file, frames: clip.frames, rate: clip.rate, size: sizeOf(clip) });
+  const seconds = await page.evaluate(() => window.__exportSeconds);
+  const out = file.replace(".mp4", "-export.mp4");
+  fs.writeFileSync(out, Buffer.from(bytes));
+  return { out, seconds };
+}
+
+for (const clip of CLIPS) {
+  test(`T10-F ${clip.name}: every frame once, at the source rate, with the source's sound`, async ({ page }) => {
+    const file = build(clip);
+    const { out, seconds } = await exportClip(page, clip, file);
+    const source = probe(file);
+    const made = probe(out);
+    const sv = source.streams.find((s) => s.codec_type === "video");
+    const mv = made.streams.find((s) => s.codec_type === "video");
+    const tick = 1 / clip.fps;
+    // At most 1080p, aspect kept.
+    const scale = Math.min(1, 1920 / Math.max(sv.width, sv.height));
+    expect(mv.width).toBe(Math.round(sv.width * scale / 2) * 2);
+    expect(mv.height).toBe(Math.round(sv.height * scale / 2) * 2);
+    // Frame count and duration.
+    expect(Number(mv.nb_read_frames)).toBe(Number(sv.nb_read_frames));
+    expect(Number(mv.nb_read_frames)).toBe(clip.frames);
+    expect(Math.abs(Number(mv.duration) - Number(sv.duration))).toBeLessThanOrEqual(tick + 1e-6);
+    expect(Math.abs(Number(mv.start_time) - Number(sv.start_time))).toBeLessThanOrEqual(1e-3);
+    // Uniform timing: every frame one frame interval after the last.
+    const pts = videoPts(out);
+    expect(pts.length).toBe(clip.frames);
+    for (let i = 1; i < pts.length; i += 1) {
+      expect(Math.abs(pts[i] - pts[i - 1] - tick), `pts ${i}`).toBeLessThanOrEqual(2e-4);
+    }
+    // No frame dropped or repeated: the source changes every frame (moving
+    // noise), so every exported frame differs from the one before.
+    const hashes = frameHashes(out);
+    for (let i = 1; i < hashes.length; i += 1) expect(hashes[i], `frame ${i + 1} repeats`).not.toBe(hashes[i - 1]);
+    // Sound: present exactly when the source has it, starting and ending
+    // with the source's to within one AAC frame.
+    const sa = source.streams.find((s) => s.codec_type === "audio");
+    const ma = made.streams.find((s) => s.codec_type === "audio");
+    expect(Boolean(ma)).toBe(clip.sound);
+    expect(Boolean(sa)).toBe(clip.sound);
+    if (clip.sound) {
+      const aacFrame = 1024 / 48000;
+      expect(ma.codec_name).toBe("aac");
+      expect(Number(ma.sample_rate)).toBe(Number(sa.sample_rate));
+      expect(Math.abs(Number(ma.start_time) - Number(sa.start_time))).toBeLessThanOrEqual(aacFrame);
+      expect(Math.abs(Number(ma.duration) - Number(sa.duration))).toBeLessThanOrEqual(aacFrame + 1e-6);
+    }
+    console.log(`${clip.name}: ${clip.frames} frames exported in ${seconds.toFixed(2)} s`);
+  });
+}
+
+test("T10-F a browser without WebCodecs gets a plain line, no file and no Token", async ({ page }) => {
+  await page.addInitScript(() => { delete window.VideoEncoder; });
+  await page.goto("/");
+  const reason = await page.evaluate(() => window.Exporter.record({ clip: {} }).then(() => "made", (r) => r));
+  expect(reason).toBe("webcodecs-unsupported");
+});

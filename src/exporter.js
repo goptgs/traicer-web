@@ -1,15 +1,19 @@
 /*
- * Exporter. Browser. Records one Traicer and hands it to the Customer
- * as a download of the .mp4.
+ * Exporter. Browser. Makes one Traicer, frame by frame, and hands it to
+ * the Customer as a download of the .mp4.
  *
- * The recording is real time, through MediaRecorder. It adds no
- * dependency. The Clip is only read. Its picture shape is kept, with
- * no crop. The long side is at most MAX_LONG_SIDE. The Traicer keeps
- * the Clip's own sound. Nothing plays aloud: the sound goes only into
- * the recording.
+ * Offline and frame-accurate (PM, 4 Dec 2026): the Clip's file is
+ * demuxed (mp4box.js), every frame is decoded (WebCodecs VideoDecoder),
+ * the Traice is drawn on it, and it is encoded (VideoEncoder, H.264) with
+ * the source frame's own timestamp, so the Traicer keeps the Clip's frame
+ * rate (60, 120, ...) and frame count, never dropping or repeating a
+ * frame. The long side is at most MAX_LONG_SIDE, with no crop. The Clip's
+ * sound is copied into the file untouched (mp4-muxer), in sync. Nothing
+ * plays aloud. The Clip is only read.
  *
- * A hidden tab during the recording rejects "hidden". If this browser
- * cannot record an mp4, record() rejects "mp4-unsupported".
+ * Rejections: "webcodecs-unsupported" when this browser has no WebCodecs,
+ * "codec-unsupported" when it cannot decode the Clip's video codec,
+ * "clip-unreadable" when the file cannot be demuxed.
  *
  * Usable from a browser script tag (global Exporter). Node can require
  * the same file; record() needs a browser.
@@ -54,140 +58,132 @@
     };
   }
 
-  function chooseMime() {
-    if (!root.MediaRecorder || typeof root.MediaRecorder.isTypeSupported !== "function") return null;
-    var index;
-    for (index = 0; index < MIME_TYPES.length; index += 1) {
-      if (root.MediaRecorder.isTypeSupported(MIME_TYPES[index])) return MIME_TYPES[index];
-    }
-    return null;
+  function supported() {
+    return !!(root.VideoDecoder && root.VideoEncoder && root.EncodedVideoChunk &&
+      root.VideoFrame && root.MP4Box && root.Mp4Muxer && root.DataStream);
   }
 
-  function wait(ms) {
-    return new Promise(function (resolve) {
-      root.setTimeout(resolve, ms);
-    });
-  }
-
-  function indexOfAscii(bytes, needle) {
-    var first = needle.charCodeAt(0);
-    var length = needle.length;
-    var limit = bytes.length - length;
-    var index;
-    var offset;
-    for (index = 0; index <= limit; index += 1) {
-      if (bytes[index] !== first) continue;
-      for (offset = 1; offset < length; offset += 1) {
-        if (bytes[index + offset] !== needle.charCodeAt(offset)) break;
-      }
-      if (offset === length) return index;
-    }
-    return -1;
-  }
-
-  function clipHasSound(src) {
+  function readClip(src) {
     return root.fetch(src).then(function (response) {
+      if (!response.ok) throw new Error("clip-unreadable");
       return response.arrayBuffer();
-    }).then(function (buffer) {
-      var bytes = new Uint8Array(buffer);
-      return indexOfAscii(bytes, "soun") >= 0 || indexOfAscii(bytes, "mp4a") >= 0;
-    }).catch(function () {
-      return false;
     });
   }
 
-  function whenReady(video) {
-    if (video.readyState >= 2) return Promise.resolve();
-    return new Promise(function (resolve, reject) {
-      function ok() {
-        video.removeEventListener("loadeddata", ok);
-        video.removeEventListener("error", bad);
-        resolve();
-      }
-      function bad() {
-        video.removeEventListener("loadeddata", ok);
-        video.removeEventListener("error", bad);
-        reject("clip-unreadable");
-      }
-      video.addEventListener("loadeddata", ok);
-      video.addEventListener("error", bad);
-    });
+  // Every sample of the first video track and the first audio track.
+  function demux(buffer) {
+    var file = root.MP4Box.createFile();
+    var info = null;
+    var samples = {};
+    var failed = null;
+    file.onError = function (err) { failed = err || "clip-unreadable"; };
+    file.onReady = function (ready) {
+      info = ready;
+      [ready.videoTracks[0], ready.audioTracks[0]].forEach(function (track) {
+        if (!track) return;
+        samples[track.id] = [];
+        file.setExtractionOptions(track.id, null, { nbSamples: 1000000 });
+      });
+      file.start();
+    };
+    file.onSamples = function (id, user, list) {
+      var index;
+      for (index = 0; index < list.length; index += 1) samples[id].push(list[index]);
+    };
+    buffer.fileStart = 0;
+    file.appendBuffer(buffer);
+    file.flush();
+    if (failed || !info || !info.videoTracks.length) throw new Error("clip-unreadable");
+    var video = info.videoTracks[0];
+    var audio = info.audioTracks[0] || null;
+    return {
+      file: file,
+      video: video,
+      videoSamples: samples[video.id],
+      audio: audio,
+      audioSamples: audio ? samples[audio.id] : [],
+    };
   }
 
-  function seekTo(video, time) {
-    if (video.readyState >= 2 && Math.abs(video.currentTime - time) < 1e-3) {
-      return Promise.resolve();
-    }
-    return new Promise(function (resolve, reject) {
-      function ok() {
-        video.removeEventListener("seeked", ok);
-        video.removeEventListener("error", bad);
-        resolve();
-      }
-      function bad() {
-        video.removeEventListener("seeked", ok);
-        video.removeEventListener("error", bad);
-        reject("seek");
-      }
-      video.addEventListener("seeked", ok);
-      video.addEventListener("error", bad);
-      try {
-        video.currentTime = time;
-      } catch (err) {
-        bad();
-      }
-    });
-  }
-
-  function openVideo(src) {
-    var video = root.document.createElement("video");
-    video.setAttribute("playsinline", "");
-    video.playsInline = true;
-    video.preload = "auto";
-    video.loop = false;
-    video.muted = false;
-    video.controls = false;
-    video.style.position = "fixed";
-    video.style.left = "0";
-    video.style.top = "0";
-    video.style.width = "2px";
-    video.style.height = "2px";
-    video.style.opacity = "0.01";
-    video.style.pointerEvents = "none";
-    video.style.zIndex = "-1";
-    root.document.body.appendChild(video);
-    video.src = src;
-    return video;
-  }
-
-  function paintFrame(ctx, stream, traicer, picture, frame) {
-    var width = picture.width;
-    var height = picture.height;
-    // The same animated Traice as the editor: drawn up to this frame, the
-    // tip on the ball while it is tracked, whole after landing.
-    var points = root.Renderer.styledPoints(traicer.flightFit, frame, traicer.handOff);
-    var mapped = [];
+  // Where the track's edit list starts presenting it, in microseconds (the
+  // encoder delay of B-frames, or AAC priming), so both tracks start in
+  // the Traicer exactly where they start in the Clip.
+  function editStartUs(file, track) {
+    var trak = file.getTrackById(track.id);
+    var list = trak && trak.edts && trak.edts.elst ? trak.edts.elst.entries : [];
     var index;
-    ctx.drawImage(stream.video, 0, 0, width, height);
-    for (index = 0; index < points.length; index += 1) {
-      mapped.push([points[index].x * width, points[index].y * height, points[index].warm, points[index].near]);
+    for (index = 0; index < list.length; index += 1) {
+      if (list[index].media_time >= 0) return list[index].media_time * 1e6 / trak.mdia.mdhd.timescale;
     }
-    root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(width, height));
-    var track = stream.canvas.getVideoTracks()[0];
-    if (track && typeof track.requestFrame === "function") track.requestFrame();
+    return 0;
   }
 
-  function frameAt(mediaTime, rate, frameCount) {
-    var frame = Math.floor(mediaTime * rate.numerator / rate.denominator + 1e-6) + 1;
-    if (frame < 1) frame = 1;
-    if (frame > frameCount) frame = frameCount;
-    return frame;
+  function sampleEntry(file, track) {
+    var trak = file.getTrackById(track.id);
+    return trak.mdia.minf.stbl.stsd.entries[0];
+  }
+
+  // The codec configuration box (avcC, hvcC, vpcC, av1C) without its header.
+  function videoDescription(file, track) {
+    var entry = sampleEntry(file, track);
+    var box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+    if (!box) return undefined;
+    var stream = new root.DataStream(undefined, 0, root.DataStream.BIG_ENDIAN);
+    box.write(stream);
+    return new Uint8Array(stream.buffer, 8);
+  }
+
+  // AAC AudioSpecificConfig, from esds.
+  function audioDescription(file, track) {
+    var entry = sampleEntry(file, track);
+    if (!entry.esds || !entry.esds.esd) return null;
+    function find(desc, tag) {
+      if (!desc) return null;
+      if (desc.tag === tag) return desc;
+      var list = desc.descs || [];
+      var index;
+      for (index = 0; index < list.length; index += 1) {
+        var hit = find(list[index], tag);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    var dsi = find(entry.esds.esd, 5);
+    return dsi && dsi.data ? new Uint8Array(dsi.data) : null;
+  }
+
+  var ENCODE_CODECS = ["avc1.640034", "avc1.640033", "avc1.64002A", "avc1.640028", "avc1.4D402A", "avc1.42E02A"];
+
+  function encoderConfig(picture, fps) {
+    var bitrate = Math.round(Math.min(40e6, Math.max(4e6, 0.12 * picture.width * picture.height * fps)));
+    var index = 0;
+    function next() {
+      if (index >= ENCODE_CODECS.length) return Promise.reject("codec-unsupported");
+      var config = {
+        codec: ENCODE_CODECS[index],
+        width: picture.width,
+        height: picture.height,
+        bitrate: bitrate,
+        framerate: fps,
+        latencyMode: "quality",
+        avc: { format: "avc" },
+      };
+      index += 1;
+      return root.VideoEncoder.isConfigSupported(config).then(function (result) {
+        return result.supported ? config : next();
+      }, next);
+    }
+    return next();
+  }
+
+  function pause() {
+    return new Promise(function (resolve) { root.setTimeout(resolve, 2); });
   }
 
   /*
-   * options.onProgress(percent), optional: 0 when recording starts, then
-   * the share of the Clip recorded so far, as a whole percentage, then
-   * 100 when the file is ready to save.
+   * options.onProgress(percent), optional: 0 when the Export starts, then
+   * the share of the Clip's frames done, as a whole percentage, then 100
+   * when the file is ready to save.
    */
   function record(traicer, options) {
     var onProgress = options && typeof options.onProgress === "function" ? options.onProgress : null;
@@ -200,217 +196,188 @@
       try {
         onProgress(whole);
       } catch (err) {
-        /* progress must not stop the recording */
+        /* progress must not stop the Export */
       }
     }
-    if (!root.document || root.document.visibilityState === "hidden") {
-      return Promise.reject("hidden");
-    }
-    var mime = chooseMime();
-    if (!mime) return Promise.reject("mp4-unsupported");
+    if (!supported()) return Promise.reject("webcodecs-unsupported");
 
     var picture = scaledPicture(traicer.clip.pictureSize);
     var rate = traicer.clip.frameRate;
-    var frameCount = traicer.clip.frameCount;
-    var video = null;
-    var audioContext = null;
-    var resumePromise;
-    var destination;
-    try {
-      video = openVideo(traicer.clip.src);
-      audioContext = new root.AudioContext();
-      resumePromise = audioContext.resume();
-      var source = audioContext.createMediaElementSource(video);
-      destination = audioContext.createMediaStreamDestination();
-      source.connect(destination);
-      // In the Export click, so the Clip's sound can be recorded.
-      var unlock = video.play();
-      if (unlock && typeof unlock.catch === "function") unlock.catch(function () {});
-    } catch (err) {
-      if (video && video.parentNode) video.parentNode.removeChild(video);
-      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(function () {});
-      return Promise.reject(err && err.message ? err.message : err);
+    var fps = rate.numerator / rate.denominator;
+    var decoder = null;
+    var encoder = null;
+    var failure = null;
+    function stop(err) {
+      if (!failure) failure = err && err.message ? err.message : (err || "export-error");
+    }
+    function close() {
+      [decoder, encoder].forEach(function (codec) {
+        if (codec && codec.state !== "closed") {
+          try { codec.close(); } catch (err) { /* already closed */ }
+        }
+      });
     }
 
-    var canvasStream = null;
-    var recorder = null;
-    var pump = 0;
-    var cleaned = false;
-    var hidden = false;
-    var chunks = [];
-
-    function onHidden() {
-      if (root.document.visibilityState === "hidden") hidden = true;
-    }
-    root.document.addEventListener("visibilitychange", onHidden);
-
-    function cleanup() {
-      if (cleaned) return;
-      cleaned = true;
-      if (pump) root.clearInterval(pump);
-      root.document.removeEventListener("visibilitychange", onHidden);
-      try { video.pause(); } catch (err) { /* already gone */ }
-      video.removeAttribute("src");
-      try { video.load(); } catch (err) { /* already gone */ }
-      if (video.parentNode) video.parentNode.removeChild(video);
-      if (canvasStream) {
-        canvasStream.getTracks().forEach(function (track) {
-          try { track.stop(); } catch (err) { /* already stopped */ }
-        });
+    report(0);
+    return readClip(traicer.clip.src).then(function (buffer) {
+      var media;
+      try {
+        media = demux(buffer);
+      } catch (err) {
+        return Promise.reject("clip-unreadable");
       }
-      if (audioContext && audioContext.state !== "closed") {
-        audioContext.close().catch(function () {});
+      var video = media.video;
+      var decodeConfig = {
+        codec: video.codec,
+        codedWidth: video.video ? video.video.width : video.track_width,
+        codedHeight: video.video ? video.video.height : video.track_height,
+        description: videoDescription(media.file, video),
+      };
+      return Promise.all([
+        root.VideoDecoder.isConfigSupported(decodeConfig),
+        encoderConfig(picture, fps),
+      ]).then(function (configs) {
+        if (!configs[0].supported) return Promise.reject("codec-unsupported");
+        return run(media, decodeConfig, configs[1]);
+      });
+    }).then(function (blob) {
+      close();
+      report(100);
+      return blob;
+    }, function (reason) {
+      close();
+      return Promise.reject(reason && reason.message ? reason.message : reason);
+    });
+
+    function run(media, decodeConfig, encodeConfig) {
+      var samples = media.videoSamples;
+      var total = samples.length;
+      var videoStart = editStartUs(media.file, media.video);
+      var muxOptions = {
+        target: new root.Mp4Muxer.ArrayBufferTarget(),
+        video: { codec: "avc", width: picture.width, height: picture.height },
+        fastStart: "in-memory",
+        firstTimestampBehavior: "cross-track-offset",
+      };
+      if (Math.abs(fps - Math.round(fps)) < 1e-9) muxOptions.video.frameRate = Math.round(fps);
+      var audio = media.audio;
+      var audioMeta = null;
+      if (audio && /^mp4a\.40/.test(audio.codec)) {
+        var asc = audioDescription(media.file, audio);
+        muxOptions.audio = {
+          codec: "aac",
+          numberOfChannels: audio.audio.channel_count,
+          sampleRate: audio.audio.sample_rate,
+        };
+        audioMeta = {
+          decoderConfig: {
+            codec: audio.codec,
+            numberOfChannels: audio.audio.channel_count,
+            sampleRate: audio.audio.sample_rate,
+            description: asc || undefined,
+          },
+        };
+      } else if (audio) {
+        console.info("Export: the Clip's sound is " + audio.codec + ", not AAC; the Traicer has no sound.");
+        audio = null;
       }
-    }
-
-    function fail(reason) {
-      if (recorder && recorder.state === "recording") {
-        try { recorder.stop(); } catch (err) { /* encoder already closed */ }
-      }
-      cleanup();
-      return Promise.reject(reason);
-    }
-
-    var soundPromise = clipHasSound(traicer.clip.src);
-    var limit = (frameCount * rate.denominator / rate.numerator) * 1000 + 8000;
-
-    return Promise.all([whenReady(video), resumePromise, soundPromise]).then(function (ready) {
-      if (hidden || root.document.visibilityState === "hidden") return fail("hidden");
-      var hasSound = ready[2];
+      var muxer = new root.Mp4Muxer.Muxer(muxOptions);
       var canvas = root.document.createElement("canvas");
       canvas.width = picture.width;
       canvas.height = picture.height;
       var ctx = canvas.getContext("2d", { alpha: false });
-      canvasStream = canvas.captureStream(0);
-      if (hasSound) {
-        destination.stream.getAudioTracks().forEach(function (track) {
-          canvasStream.addTrack(track);
-        });
-      }
-      var bits = Math.round(0.15 * picture.width * picture.height * 30);
-      recorder = new root.MediaRecorder(canvasStream, {
-        mimeType: mime,
-        videoBitsPerSecond: bits,
-      });
-      recorder.addEventListener("dataavailable", function (event) {
-        if (event.data && event.data.size > 0) chunks.push(event.data);
-      });
-      var stopped = new Promise(function (resolve, reject) {
-        recorder.addEventListener("stop", function () { resolve(); });
-        recorder.addEventListener("error", function (event) {
-          var reason = "record-error";
-          if (event.error && event.error.message) reason = event.error.message;
-          reject(reason);
-        });
-      });
-      stopped.catch(function () {});
+      var gop = Math.max(1, Math.round(fps * 2));
+      var made = 0;
 
-      var drawing = {
-        video: video,
-        canvas: canvasStream,
-      };
-
-      function drawAt(mediaTime, full) {
-        var frame = full ? frameCount : frameAt(mediaTime, rate, frameCount);
-        paintFrame(ctx, drawing, traicer, picture, frame);
-      }
-
-      return seekTo(video, 0.5 * rate.denominator / rate.numerator).then(function () {
-        if (hidden || root.document.visibilityState === "hidden") return fail("hidden");
-        recorder.start();
-        report(0);
-        var duration = frameCount * rate.denominator / rate.numerator;
-        // The gesture already called play(). A second call is only needed
-        // when that one never started. Seeking does not need a new gesture.
-        var playPromise = video.paused ? video.play() : Promise.resolve();
-        var latestTime = 0;
-        var seenFrame = false;
-        var clipEnded = false;
-        var lastDrawAt = 0;
-        function capture(full) {
-          var now = Date.now();
-          // This Chrome presents the Clip at about 48Hz. A second capture of
-          // the latest presented frame keeps the file near 60Hz, which is
-          // what the frame check asks for.
-          if (!full && now - lastDrawAt < 12) return;
-          lastDrawAt = now;
-          drawAt(latestTime, full);
-        }
-        pump = root.setInterval(function () {
-          if (!seenFrame || hidden || root.document.visibilityState === "hidden") return;
-          capture(clipEnded);
-        }, 16);
-        var presented = new Promise(function (resolve, reject) {
-          var handle = 0;
-          var done = false;
-          var timer = root.setTimeout(function () { finish("timed-out"); }, limit);
-          function finish(err) {
-            if (done) return;
-            done = true;
-            root.clearTimeout(timer);
-            video.removeEventListener("ended", onEnded);
-            if (handle && typeof video.cancelVideoFrameCallback === "function") {
-              try { video.cancelVideoFrameCallback(handle); } catch (errCancel) { /* already done */ }
-            }
-            if (err) reject(err);
-            else resolve();
-          }
-          function onFrame(now, metadata) {
-            if (done) return;
-            if (hidden || root.document.visibilityState === "hidden") {
-              finish("hidden");
-              return;
-            }
-            if (!video.ended) handle = video.requestVideoFrameCallback(onFrame);
-            latestTime = metadata && typeof metadata.mediaTime === "number" ? metadata.mediaTime : video.currentTime;
-            if (duration > 0) report(Math.min(99, 100 * latestTime / duration));
-            seenFrame = true;
-            capture(false);
-          }
-          function onEnded() {
-            if (hidden || root.document.visibilityState === "hidden") {
-              finish("hidden");
-              return;
-            }
-            clipEnded = true;
-            capture(true);
-            finish(null);
-          }
-          video.addEventListener("ended", onEnded);
-          if (typeof video.requestVideoFrameCallback !== "function") {
-            finish("no-frame-callback");
+      encoder = new root.VideoEncoder({
+        output: function (chunk, meta) {
+          try { muxer.addVideoChunk(chunk, meta); } catch (err) { stop(err); }
+        },
+        error: stop,
+      });
+      encoder.configure(encodeConfig);
+      decoder = new root.VideoDecoder({
+        output: function (frame) {
+          if (failure) {
+            frame.close();
             return;
           }
-          handle = video.requestVideoFrameCallback(onFrame);
-        });
-        return Promise.resolve(playPromise).then(function () {
-          return presented;
-        }).then(function () {
-          if (hidden || root.document.visibilityState === "hidden") return fail("hidden");
-          return wait(150).then(function () {
-            if (hidden || root.document.visibilityState === "hidden") return fail("hidden");
-            if (pump) {
-              root.clearInterval(pump);
-              pump = 0;
+          made += 1;
+          // Decoded frames come out in presentation order: the made-th one
+          // is Frame made, as in the editor.
+          var duration = frame.duration || Math.round(1e6 / fps);
+          try {
+            ctx.drawImage(frame, 0, 0, picture.width, picture.height);
+            var points = root.Renderer.styledPoints(traicer.flightFit, made, traicer.handOff);
+            var mapped = [];
+            var index;
+            for (index = 0; index < points.length; index += 1) {
+              mapped.push([points[index].x * picture.width, points[index].y * picture.height, points[index].warm, points[index].near]);
             }
-            if (recorder.state !== "inactive") recorder.stop();
-            return stopped;
-          });
-        }).then(function () {
-          var blob = new root.Blob(chunks, { type: "video/mp4" });
-          if (!blob.size) return fail("empty");
-          cleanup();
-          report(100);
-          return blob;
-        });
+            root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(picture.width, picture.height));
+            var out = new root.VideoFrame(canvas, { timestamp: frame.timestamp, duration: duration });
+            encoder.encode(out, { keyFrame: (made - 1) % gop === 0 });
+            out.close();
+          } catch (err) {
+            stop(err);
+          }
+          frame.close();
+          report(Math.min(99, 100 * made / total));
+        },
+        error: stop,
       });
-    }).catch(function (reason) {
-      if (recorder && recorder.state === "recording") {
-        try { recorder.stop(); } catch (err) { /* encoder already closed */ }
+      decoder.configure(decodeConfig);
+
+      var index = 0;
+      function feed() {
+        if (failure) return Promise.reject(failure);
+        // Only the codecs' own queues pace the feed: a decoder may hold
+        // several Frames for reordering before it gives any back, so
+        // waiting on its output here would stall it.
+        while (index < total && decoder.decodeQueueSize < 6 && encoder.encodeQueueSize < 6) {
+          var sample = samples[index];
+          decoder.decode(new root.EncodedVideoChunk({
+            type: sample.is_sync ? "key" : "delta",
+            timestamp: Math.round(sample.cts * 1e6 / sample.timescale - videoStart),
+            duration: Math.round(sample.duration * 1e6 / sample.timescale),
+            data: sample.data,
+          }));
+          sample.data = null;
+          index += 1;
+        }
+        if (index >= total) return Promise.resolve();
+        return pause().then(feed);
       }
-      cleanup();
-      return Promise.reject(reason);
-    });
+
+      return feed().then(function () {
+        return decoder.flush();
+      }).then(function () {
+        return encoder.flush();
+      }).then(function () {
+        if (failure) return Promise.reject(failure);
+        if (made !== total) return Promise.reject("frames " + made + " of " + total);
+        if (audio) {
+          var audioStart = editStartUs(media.file, audio);
+          media.audioSamples.forEach(function (sample) {
+            var at = sample.cts * 1e6 / sample.timescale - audioStart;
+            var length = sample.duration * 1e6 / sample.timescale;
+            // A priming frame wholly before the edit start is not heard in
+            // the Clip, so it is left out.
+            if (at + length <= 0) return;
+            muxer.addAudioChunkRaw(
+              new Uint8Array(sample.data),
+              sample.is_sync ? "key" : "delta",
+              Math.max(0, at),
+              length,
+              audioMeta
+            );
+            audioMeta = undefined;
+          });
+        }
+        muxer.finalize();
+        return new root.Blob([muxer.target.buffer], { type: "video/mp4" });
+      });
+    }
   }
 
   function download(blob, filename) {
@@ -430,6 +397,7 @@
   return {
     MAX_LONG_SIDE: MAX_LONG_SIDE,
     scaledPicture: scaledPicture,
+    supported: supported,
     record: record,
     download: download,
   };

@@ -1457,7 +1457,7 @@
       pending = window.Exporter.record(traicer, {
         onProgress: function (percent) {
           exportPercent = percent;
-          // Only the bar: the recording runs in real time.
+          // Only the bar: the Export runs frame by frame.
           if (state) paintProgress("export-progress", COPY.exporting, percent);
         }
       });
@@ -1481,6 +1481,7 @@
       exported();
     }, function (reason) {
       console.info("Export did not happen:", reason);
+      if (reason === "webcodecs-unsupported" || reason === "codec-unsupported") showExportError(reason);
     }).then(function () {
       exporting = false;
       paintExportAvailability();
@@ -1490,6 +1491,32 @@
       paintExportAvailability();
       if (state) render();
     });
+  }
+
+  // A browser that cannot make the Traicer frame by frame says so in one
+  // plain line where the helper goes; no file is saved and no Token is
+  // collected.
+  var EXPORT_ERROR = {
+    "webcodecs-unsupported": "This browser can't export a Traicer. Use a current Chrome, Edge or Safari.",
+    "codec-unsupported": "This browser can't read this Clip's video to export it.",
+  };
+  function showExportError(reason) {
+    var svg = $("screen-editor") && $("screen-editor").querySelector("svg");
+    if (!svg) return;
+    var node = $("export-error");
+    if (!node) {
+      node = el("text", {
+        x: "152",
+        y: "676",
+        "font-family": "Inter",
+        "font-size": "13",
+        "font-weight": "400",
+        fill: "#C9D8E3",
+      });
+      node.setAttribute("id", "export-error");
+      svg.appendChild(node);
+    }
+    node.textContent = EXPORT_ERROR[reason];
   }
 
   // A saved Export checks Watch and Export.

@@ -233,16 +233,8 @@ test("T10-C1 no Token is collected before an Export", async ({ page }) => {
 
 test("T10-D Export one Traicer and collect one Token", async ({ page }) => {
   const logs = watchConsole(page);
-  const supported = await page.goto("/").then(() => page.evaluate(() => {
-    const types = [
-      "video/mp4;codecs=avc1.640033,mp4a.40.2",
-      "video/mp4;codecs=avc1,mp4a.40.2",
-      "video/mp4;codecs=avc1,opus",
-      "video/mp4",
-    ];
-    return types.find((type) => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || "";
-  }));
-  expect(supported, "mp4-unsupported").not.toBe("");
+  const supported = await page.goto("/").then(() => page.evaluate(() => window.Exporter.supported()));
+  expect(supported, "webcodecs-unsupported").toBe(true);
 
   await markLandscape(page);
   await ready(page);
@@ -268,10 +260,13 @@ test("T10-D Export one Traicer and collect one Token", async ({ page }) => {
   expect(info.format.format_name).toMatch(/mp4|mov/);
   expect(video.codec_name).toMatch(/h264|avc/);
   ratioWithin(video.width, video.height, 16 / 9);
+  // Frame by frame: every one of the Clip's 240 frames, once, and the
+  // Clip's 4 s to within one frame (the real-time check no longer applies).
   const duration = Number(info.format.duration);
-  expect(Math.abs(duration - 4)).toBeLessThanOrEqual(0.3);
   const frames = Number(video.nb_read_frames || video.nb_frames);
-  expect(frames).toBeGreaterThanOrEqual(0.8 * duration * 60);
+  expect(frames).toBe(240);
+  expect(Math.abs(Number(video.duration) - 4)).toBeLessThanOrEqual(1 / 60 + 1e-6);
+  expect(video.r_frame_rate).toBe("60/1");
   expect(audio).toBeTruthy();
 
   const spots = await page.evaluate(() => {
