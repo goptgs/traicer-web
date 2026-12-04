@@ -178,9 +178,8 @@ function gcdNum(left, right) {
 }
 
 async function markMoment(page, row, y, frame, count) {
-  await page.mouse.click(1090, y);
   await goToFrame(page, frame, count);
-  await page.mouse.click(354, 606);
+  await page.mouse.click(1090, y);
 }
 
 async function enterHang(page, seconds) {
@@ -384,7 +383,7 @@ test("T02a-T166 frame count and rate come from the Clip", async ({ page }) => {
   await markMoment(page, "Impact Timing", 231, 31, 240);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   await enterHang(page, 3);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
@@ -403,7 +402,7 @@ test("T02a-T172 variable frame rate: the average is used", async ({ page }) => {
   await markMoment(page, "Impact Timing", 231, 1, 360);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   await enterHang(page, 2);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
@@ -547,7 +546,7 @@ test("T02b-24 Metadata recorded, not shown", async ({ page }) => {
   await markMoment(page, "Impact Timing", 231, 189, 1382);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   await enterHang(page, 2.4);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
@@ -648,7 +647,7 @@ test("T02a-E216 the Clip is not modified", async ({ page }) => {
   await markMoment(page, "Impact Timing", 231, 189, 1382);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   await page.mouse.click(174, 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 1382", { timeout: 30000 });
@@ -696,7 +695,7 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
 
 test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) => {
   await openWithClip(page, clipPath("c1382.mp4"));
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   const markingTime = await page.evaluate(() => window.__markingTime());
   expect(markingTime.started).toBe(true);

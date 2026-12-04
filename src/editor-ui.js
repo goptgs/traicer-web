@@ -17,7 +17,7 @@
   var ROWS = {
     "Initial Ball Position": { id: "mark-initial-ball-position", status: "status-initial-ball-position", top: 146, kind: "place" },
     "Impact Timing": { id: "mark-impact-timing", status: "status-impact-timing", top: 204, kind: "moment" },
-    "Landing Location": { id: "mark-landing-location", status: "status-landing-location", top: 320, kind: "place" }
+    "Landing Location": { id: "mark-landing-location", status: "status-landing-location", top: 262, kind: "place" }
   };
 
   var state = null;
@@ -182,19 +182,6 @@
     }
     $("frame-indicator").textContent = "Frame " + state.frame;
     $("timeline-playhead").setAttribute("cx", String(frameToX(state.frame)));
-    var momentActive = state.active && isMoment(state.active);
-    var record = momentActive ? markRecord(state.active) : null;
-    var showMark = paused() && momentActive && (!record || record.frame !== state.frame);
-    var markButton = $("mark-this-frame");
-    show(markButton, showMark);
-    var markLabel = $("mark-this-frame-text");
-    if (showMark) {
-      ensureText(markButton, "mark-this-frame-text", {
-        x: 354, y: 611, "text-anchor": "middle", "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#2EE8FF"
-      }, "Mark this frame");
-    } else if (markLabel) {
-      markLabel.remove();
-    }
   }
 
   function boxesIntersect(a, b) {
@@ -279,9 +266,6 @@
       { x: 224, y: 596, w: 48, h: 18 },
       { x: 760, y: 596, w: 160, h: 18 }
     ];
-    if ($("mark-this-frame").getAttribute("display") !== "none") {
-      list.push({ x: 280, y: 592, w: 148, h: 28 });
-    }
     if ($("message-5a").getAttribute("display") !== "none") {
       list.push({ x: 152, y: 628, w: 768, h: 36 });
     }
@@ -641,7 +625,21 @@
     if (window.Renderer) window.Renderer.handOffChanged(record);
   }
 
+  // Clicking the Impact Timing row while the Clip is paused marks the
+  // frame on show. It is the one control for Impact Timing.
   function onRow(name) {
+    if (isMoment(name) && paused()) {
+      var record = markRecord(name);
+      state.active = name;
+      if (!record || record.frame !== state.frame) {
+        state.selected = null;
+        setMoment(name, state.frame);
+        return;
+      }
+      state.selected = name;
+      render();
+      return;
+    }
     if (state.active === name) return;
     state.active = name;
     state.selected = markRecord(name) ? name : null;
@@ -1013,12 +1011,6 @@
     $("timeline-play").addEventListener("click", function (event) {
       event.stopPropagation();
       togglePlay();
-    });
-    $("mark-this-frame").addEventListener("click", function (event) {
-      event.stopPropagation();
-      if (state.active && isMoment(state.active) && paused()) {
-        setMoment(state.active, state.frame);
-      }
     });
     $("picture-hit").addEventListener("pointermove", function (event) {
       state.pointerType = event.pointerType;

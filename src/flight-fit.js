@@ -4,9 +4,16 @@
  * The Traice is the projection of one real ball flight. The ball has the
  * mass and size of a golf ball. Gravity, aerodynamic drag and spin lift
  * (Magnus) act on it. The flight is integrated with RK4. A locked tripod
- * camera, down the line behind the golfer, is a pinhole. Its height,
- * pitch, vertical field of view and the ball's depth at impact are fitted
- * with the launch, so the 3D flight lands in the picture.
+ * camera, down the line behind the golfer, is a pinhole.
+ *
+ * Camera. The lens is fixed, not fitted: a pinhole with a vertical field
+ * of view of 70 degrees (about 103 degrees across a 16:9 picture). That
+ * stands for a DJI Osmo Action 5 Pro recording 16:9 in its Standard
+ * (Dewarp) field of view. DJI publishes only the lens's 155 degree
+ * ultra-wide figure, so 70 degrees is this model's stated assumption.
+ * The camera's height and pitch are fitted inside narrow bounds. The
+ * ball's depth is not free: the ball starts on the ground where the
+ * Initial Ball Position ray meets it.
  *
  * Constants
  *   mass         0.04593 kg
@@ -35,10 +42,27 @@
  * picture spot is a heavy penalty at exactly Hang Time, and the drawn
  * point on the landing frame is the Landing Location itself.
  *
- * Unknowns, each kept inside a fixed bound: launch speed, launch angle,
- * backspin, sidespin, direction (azimuth), camera height, camera pitch,
- * vertical field of view, ball depth. A short grid, then Nelder–Mead
- * from a few starts. No random numbers.
+ * Unknowns, each kept inside a fixed bound: launch speed (30 to 80 m/s),
+ * launch angle (5 to 25 degrees), backspin (1500 to 9000 rpm), sidespin
+ * (rpm), direction (degrees, azimuth), camera height (m) and camera
+ * pitch (degrees). Spin is entered in rpm and turned into radians per
+ * second for the forces. A short grid, then Nelder–Mead from a few
+ * starts. No random numbers.
+ *
+ * The track leads. When the ball was tracked, the physics is fitted to
+ * the tracked points only, with the ball back at ground height at Hang
+ * Time as a soft condition. A late apex (after the middle of the Hang
+ * Time) and a descent steeper than the launch are judged on that flight
+ * in the air, not on screen. Up to the last tracked frame the Traice is
+ * the physics flight as the camera sees it. After it, the Traice is the
+ * same flight plus a correction that grows as a smoothstep, 3s^2 - 2s^3,
+ * from nothing at the last tracked frame to the whole gap at Hang Time.
+ * So position and slope are continuous at the join, and the Traice
+ * reaches the Landing Location exactly on the landing frame.
+ *
+ * When nothing usable was tracked, the physics is fitted from the
+ * Initial Ball Position to the Landing Location at Hang Time instead,
+ * with the landing as a heavy penalty.
  *
  * Outliers in the ball track are dropped first, against a provisional
  * quadratic in time (a RANSAC-style set of three-point fits, then a
@@ -74,17 +98,40 @@
   var FOV = 7;
   var DEPTH = 8;
 
+  var LENS_VERTICAL_FOV = 70;
+  var BALL_START_HEIGHT = RADIUS;
+  var MIN_TRACK = 4;
+  var GROUND_WEIGHT = 2;
+  var FALLBACK_DEPTH = 20;
+
   var BOUNDS = [
-    [22, 68],
-    [8, 36],
-    [800, 9000],
-    [-800, 800],
+    [30, 80],
+    [5, 25],
+    [1500, 9000],
+    [-1500, 1500],
     [-18, 18],
-    [1.0, 2.0],
-    [-16, -1],
-    [16, 55],
-    [4, 40],
+    [0.5, 2.0],
+    [-15, 15],
+    [LENS_VERTICAL_FOV, LENS_VERTICAL_FOV],
+    [0, 0],
   ];
+
+  var UNITS = Object.freeze({
+    launchSpeed: "m/s",
+    launchAngle: "degrees",
+    backspin: "rpm",
+    sidespin: "rpm",
+    direction: "degrees",
+    cameraHeight: "m",
+    cameraPitch: "degrees",
+    verticalFov: "degrees",
+    ballDepth: "m",
+    landingAngle: "degrees",
+    hangTime: "s",
+    worldApexTime: "s",
+    landingErrorPx: "picture px",
+    rmsPx: "picture px",
+  });
 
   var OPT_STEPS = 48;
 
@@ -125,6 +172,7 @@
   }
 
   function toZ(value, lo, hi) {
+    if (hi <= lo) return 0;
     var t = (clamp(value, lo, hi) - lo) / (hi - lo);
     t = clamp(t, 0.004, 0.996);
     return Math.log(t / (1 - t));
@@ -256,60 +304,79 @@
     return count;
   }
 
+  /*
+   * Outliers are judged locally. On screen the ball slows sharply as it
+   * goes away, so one curve in time does not fit the whole track. Each
+   * point is compared with a quadratic in time through its kept
+   * neighbours (up to four on each side). The worst point beyond the gate
+   * is dropped, and the test runs again, until none is beyond it. The
+   * gate allows more where the ball moves faster on screen.
+   */
+  function localResidual(samples, keep, i) {
+    var near = [];
+    var j;
+    for (j = i - 1; j >= 0 && near.length < 4; j -= 1) {
+      if (keep[j]) near.push(samples[j]);
+    }
+    var before = near.length;
+    for (j = i + 1; j < samples.length && near.length < before + 4; j += 1) {
+      if (keep[j]) near.push(samples[j]);
+    }
+    if (near.length < 4) return null;
+    var cx = fitQuadratic(near, "x");
+    var cy = fitQuadratic(near, "y");
+    if (!cx || !cy) return null;
+    var dx = quadAt(cx, samples[i].t) - samples[i].x;
+    var dy = quadAt(cy, samples[i].t) - samples[i].y;
+    var stepX = quadAt(cx, samples[i].t + 1 / 120) - quadAt(cx, samples[i].t);
+    var stepY = quadAt(cy, samples[i].t + 1 / 120) - quadAt(cy, samples[i].t);
+    return { error: Math.sqrt(dx * dx + dy * dy), step: Math.sqrt(stepX * stepX + stepY * stepY) };
+  }
+
   function dropOutliers(samples) {
-    if (samples.length < 6) {
+    var n = samples.length;
+    if (n < 6) {
       return { kept: samples, dropped: [] };
     }
-    var best = null;
-    var n = samples.length;
-    var step = Math.max(1, Math.floor(n / 7));
+    var keep = new Array(n);
     var i;
-    var j;
-    for (i = 0; i < n - 2; i += step) {
-      for (j = i + step; j < n - 1; j += step) {
-        var k = Math.min(n - 1, j + step);
-        if (k <= j) continue;
-        var subset = [samples[i], samples[j], samples[k]];
-        var cx = fitQuadratic(subset, "x");
-        var cy = fitQuadratic(subset, "y");
-        if (!cx || !cy) continue;
-        var residuals = residualOf(samples, cx, cy);
-        var inliers = countInliers(residuals, 12);
-        if (!best || inliers > best.inliers) {
-          best = { cx: cx, cy: cy, inliers: inliers, residuals: residuals };
+    for (i = 0; i < n; i += 1) keep[i] = true;
+    var keptCount = n;
+    var rounds = Math.floor(n / 3);
+    while (rounds > 0 && keptCount > 6) {
+      rounds -= 1;
+      var rows = [];
+      var errors = [];
+      for (i = 0; i < n; i += 1) {
+        if (!keep[i]) continue;
+        var row = localResidual(samples, keep, i);
+        rows.push({ index: i, row: row });
+        if (row) errors.push(row.error);
+      }
+      if (errors.length < 4) break;
+      var base = median(errors);
+      var worst = -1;
+      var worstOver = 0;
+      for (i = 0; i < rows.length; i += 1) {
+        var item = rows[i];
+        if (!item.row) continue;
+        var gate = Math.max(6, 4 * base, 0.35 * item.row.step);
+        var over = item.row.error / gate;
+        if (over > 1 && over > worstOver) {
+          worstOver = over;
+          worst = item.index;
         }
       }
+      if (worst < 0) break;
+      keep[worst] = false;
+      keptCount -= 1;
     }
-    var ends = [samples[0], samples[Math.floor(n / 2)], samples[n - 1]];
-    var endX = fitQuadratic(ends, "x");
-    var endY = fitQuadratic(ends, "y");
-    if (endX && endY) {
-      var endResiduals = residualOf(samples, endX, endY);
-      var endCount = countInliers(endResiduals, 12);
-      if (!best || endCount > best.inliers) {
-        best = { cx: endX, cy: endY, inliers: endCount, residuals: endResiduals };
-      }
-    }
-    if (!best || best.inliers < 4) {
-      return { kept: samples, dropped: [] };
-    }
-    var pool = [];
-    for (i = 0; i < n; i += 1) {
-      if (best.residuals[i] <= 12) pool.push(samples[i]);
-    }
-    if (pool.length < 4) return { kept: samples, dropped: [] };
-    var refX = fitQuadratic(pool, "x");
-    var refY = fitQuadratic(pool, "y");
-    if (!refX || !refY) return { kept: samples, dropped: [] };
-    var refined = residualOf(samples, refX, refY);
-    var gate = Math.max(8, 3.5 * median(refined));
     var kept = [];
     var dropped = [];
     for (i = 0; i < n; i += 1) {
-      if (refined[i] > gate) dropped.push(samples[i]);
-      else kept.push(samples[i]);
+      if (keep[i]) kept.push(samples[i]);
+      else dropped.push(samples[i]);
     }
-    if (kept.length < 4) return { kept: samples, dropped: [] };
     return { kept: kept, dropped: dropped };
   }
 
@@ -431,8 +498,24 @@
     return [-back * cos, side, back * sin];
   }
 
+  // Distance along the Initial Ball Position ray to the ground, where the
+  // ball sits before impact. Null when the ray does not reach the ground.
+  function groundDepth(camera, pixel) {
+    var ray = rayScale(camera, pixel.x, pixel.y);
+    var vy = ray.nx * camera.camX[1] + ray.ny * camera.camY[1] + camera.camZ[1];
+    // If the Initial Ball Position ray never meets the ground (the mark is
+    // above the horizon for this camera), the ball starts a fixed distance
+    // along the ray instead, so a fit is still made.
+    if (vy > -1e-3) return FALLBACK_DEPTH;
+    var depth = (BALL_START_HEIGHT - camera.eye[1]) / vy;
+    if (!(depth > 0.5)) return FALLBACK_DEPTH;
+    return Math.min(depth, 200);
+  }
+
   function initialState(p, camera, pixel) {
-    var origin = launchPoint(camera, pixel, p[DEPTH]);
+    var depth = groundDepth(camera, pixel);
+    if (depth === null) return null;
+    var origin = launchPoint(camera, pixel, depth);
     var azimuth = rad(p[AZIM]);
     var elev = rad(p[ELEV]);
     var speed = p[SPEED];
@@ -449,6 +532,7 @@
 
   function fly(p, camera, pixel, hang, steps) {
     var state = initialState(p, camera, pixel);
+    if (!state) return null;
     var spin = spinOf(p);
     var dt = hang / steps;
     var states = new Array(steps + 1);
@@ -493,7 +577,8 @@
   }
 
   function shapeOf(camera, flight, hang) {
-    var samples = 25;
+    if (!flight) return null;
+    var samples = 60;
     var bestY = -Infinity;
     var apexT = 0;
     var screenBest = Infinity;
@@ -518,6 +603,7 @@
     var horizontal = Math.sqrt(end.state[3] * end.state[3] + end.state[5] * end.state[5]);
     var landingAngle = deg(Math.atan2(-end.state[4], Math.max(horizontal, 1e-6)));
     return {
+      pictureApexY: screenBest,
       apexT: apexT,
       screenT: screenT,
       landingAngle: landingAngle,
@@ -536,7 +622,7 @@
   function evaluate(p, spec, steps) {
     var camera = cameraOf(p, spec.picture);
     var flight = fly(p, camera, spec.ibpPx, spec.hang, steps);
-    var shape = shapeOf(camera, flight, spec.hang);
+    var shape = flight ? shapeOf(camera, flight, spec.hang) : null;
     if (!shape) return { cost: 1e12, landErr: 1e6, rms: 1e6, late: false, steeper: false, shrink: false };
     var dx = shape.landX - spec.llPx.x;
     var dy = shape.landY - spec.llPx.y;
@@ -554,19 +640,20 @@
     var rms = spec.used.length ? Math.sqrt(trackSum / spec.used.length) : 0;
     var meanSq = spec.used.length ? trackSum / spec.used.length : 0;
     var apexFrac = shape.apexT / spec.hang;
-    var late = apexFrac > 0.5 && apexFrac < 0.8 && shape.vyEnd < 0;
+    var late = apexFrac > 0.5 && shape.vyEnd < 0;
     var steeper = shape.landingAngle > p[ELEV] && shape.vyEnd < 0;
     var shrink = shape.zc1 > shape.zc0 + 0.4 && shape.ppm1 > 0 && shape.ppm1 < shape.ppm0 * 0.9;
-    var cost = meanSq + 260 * landErr * landErr;
-    cost += 0.35 * Math.pow((p[SPEED] - 40) / 12, 2);
-    cost += 0.25 * Math.pow((p[ELEV] - 16) / 6, 2);
-    cost += 0.2 * Math.pow((p[BACK] - 3400) / 1500, 2);
-    cost += 0.7 * Math.pow(p[SIDE] / 400, 2);
-    cost += 0.15 * Math.pow(p[AZIM] / 8, 2);
-    cost += 0.12 * Math.pow((p[HEIGHT] - 1.5) / 0.3, 2);
-    cost += 0.15 * Math.pow((p[PITCH] + 7) / 4, 2);
-    cost += 0.08 * Math.pow((p[FOV] - 32) / 8, 2);
-    cost += 0.12 * Math.pow((p[DEPTH] - 12) / 8, 2);
+    var groundGap = shape.worldY1 - BALL_START_HEIGHT;
+    var cost = meanSq;
+    if (spec.mode === "track") cost += GROUND_WEIGHT * groundGap * groundGap;
+    else cost += 260 * landErr * landErr;
+    cost += 0.1 * Math.pow((p[SPEED] - 55) / 15, 2);
+    cost += 0.1 * Math.pow((p[ELEV] - 14) / 6, 2);
+    cost += 0.1 * Math.pow((p[BACK] - 4000) / 2000, 2);
+    cost += 0.3 * Math.pow(p[SIDE] / 600, 2);
+    cost += 0.1 * Math.pow(p[AZIM] / 8, 2);
+    cost += 0.1 * Math.pow((p[HEIGHT] - 1.0) / 0.4, 2);
+    cost += 0.1 * Math.pow(p[PITCH] / 6, 2);
     if (apexFrac < 0.5) cost += 80 * (0.5 - apexFrac);
     if (!(shape.vyEnd < 0)) cost += 120;
     if (!steeper) cost += 8 * Math.max(0, p[ELEV] - shape.landingAngle);
@@ -579,6 +666,7 @@
       steeper: steeper,
       shrink: shrink,
       shape: shape,
+      mode: spec.mode,
       p: p,
     };
   }
@@ -668,35 +756,36 @@
   }
 
   function gridSeeds() {
-    var speeds = [30, 38, 48];
-    var elevs = [14, 20, 26];
-    var depths = [8, 16];
-    var pitches = [-6, -10];
+    var speeds = [36, 50, 66];
+    var elevs = [8, 13, 19];
+    var spins = [3000, 6000];
+    var heights = [0.8, 1.4];
+    var pitches = [-3, 4];
     var seeds = [];
     var i;
     var j;
     var k;
-    var p;
+    var h;
+    var q;
     for (i = 0; i < speeds.length; i += 1) {
       for (j = 0; j < elevs.length; j += 1) {
-        for (k = 0; k < depths.length; k += 1) {
-          for (p = 0; p < pitches.length; p += 1) {
-            seeds.push([speeds[i], elevs[j], 3600, 0, 2, 1.5, pitches[p], 32, depths[k]]);
+        for (k = 0; k < spins.length; k += 1) {
+          for (h = 0; h < heights.length; h += 1) {
+            for (q = 0; q < pitches.length; q += 1) {
+              seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+            }
           }
         }
       }
     }
-    seeds.push([34, 18, 5000, 0, 4, 1.4, -8, 28, 12]);
-    seeds.push([42, 14, 2800, 0, -3, 1.6, -5, 36, 20]);
     return seeds;
   }
 
   function rank(result) {
     var score = result.cost;
-    if (result.landErr > 2.5) score += (result.landErr - 2.5) * 80;
+    if (result.mode !== "track" && result.landErr > 2.5) score += (result.landErr - 2.5) * 80;
     if (!result.late) score += 400;
     if (!result.steeper) score += 250;
-    if (!result.shrink) score += 250;
     return score;
   }
 
@@ -714,7 +803,7 @@
     nudged[BACK] = Math.min(BOUNDS[BACK][1] - 100, best.p[BACK] + 2200);
     nudged[SPEED] = Math.max(BOUNDS[SPEED][0] + 1, best.p[SPEED] - 6);
     starts.push(nudged);
-    starts.push([32, 22, 5200, 0, 3, 1.45, -9, 30, 12]);
+    starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
     var refined = best;
     for (index = 0; index < starts.length; index += 1) {
       var run = nelderMead(encode(starts[index]), spec, 55);
@@ -777,20 +866,28 @@
     var llPx = { x: ll.x * width, y: ll.y * height };
     var raw = collectSamples(trackList(options.track), itFrame, endFrame, frameRate, width, height);
     var gated = dropOutliers(raw);
+    var mode = gated.kept.length >= MIN_TRACK ? "track" : "marks";
     var spec = {
       picture: { width: width, height: height },
       ibpPx: ibpPx,
       llPx: llPx,
       hang: hang,
       used: gated.kept,
+      mode: mode,
     };
     var solved = solve(spec);
     var camera = cameraOf(solved.p, spec.picture);
     var flight = fly(solved.p, camera, ibpPx, hang, Math.max(160, Math.round(hang / 0.004)));
     var shape = shapeOf(camera, flight, hang) || solved.shape;
+    var tick = frameRate.denominator / frameRate.numerator;
+    var lastTracked = mode === "track" ? gated.kept[gated.kept.length - 1].frame : itFrame;
+    if (lastTracked >= endFrame) lastTracked = endFrame - 1;
+    var joinT = (lastTracked - itFrame) * tick;
+    var endSeen = pixelAt(camera, flight, hang);
+    var gap = endSeen ? { x: llPx.x - endSeen.x, y: llPx.y - endSeen.y } : { x: 0, y: 0 };
     var points = [];
     var frame;
-    var apexFrame = itFrame;
+    var worldApexFrame = itFrame;
     var apexWorld = -Infinity;
     for (frame = itFrame; frame <= endFrame; frame += 1) {
       var point;
@@ -799,16 +896,24 @@
       } else if (frame === endFrame) {
         point = { frame: frame, x: ll.x, y: ll.y };
       } else {
-        var t = (frame - itFrame) * frameRate.denominator / frameRate.numerator;
+        var t = (frame - itFrame) * tick;
         if (t > hang) t = hang;
         var seen = pixelAt(camera, flight, t);
         if (!seen) {
           point = { frame: frame, x: ibp.x, y: ibp.y };
         } else {
-          point = { frame: frame, x: seen.x / width, y: seen.y / height };
+          var px = seen.x;
+          var py = seen.y;
+          if (frame > lastTracked) {
+            var u = (t - joinT) / (hang - joinT);
+            var w = u * u * (3 - 2 * u);
+            px += gap.x * w;
+            py += gap.y * w;
+          }
+          point = { frame: frame, x: px / width, y: py / height };
           if (seen.state[1] > apexWorld) {
             apexWorld = seen.state[1];
-            apexFrame = frame;
+            worldApexFrame = frame;
           }
         }
       }
@@ -816,12 +921,8 @@
     }
     var launchAngle = solved.p[ELEV];
     var landingAngle = shape ? shape.landingAngle : launchAngle;
-    var apexTime = shape ? shape.apexT : hang * 0.6;
-    if (shape && (apexFrame === itFrame || apexFrame === endFrame)) {
-      apexFrame = itFrame + Math.round((endFrame - itFrame) * (apexTime / hang));
-      if (apexFrame <= itFrame) apexFrame = itFrame + 1;
-      if (apexFrame >= endFrame) apexFrame = endFrame - 1;
-    }
+    var worldApexTime = shape ? shape.apexT : (worldApexFrame - itFrame) * tick;
+    var depth = groundDepth(camera, ibpPx);
     var outlierFrames = [];
     var index;
     for (index = 0; index < gated.dropped.length; index += 1) {
@@ -837,6 +938,7 @@
       pictureSize: { width: width, height: height },
       points: points,
       params: {
+        mode: mode,
         launchSpeed: solved.p[SPEED],
         launchAngle: launchAngle,
         backspin: solved.p[BACK],
@@ -845,26 +947,58 @@
         camera: {
           height: solved.p[HEIGHT],
           pitch: solved.p[PITCH],
-          verticalFov: solved.p[FOV],
-          ballDepth: solved.p[DEPTH],
+          verticalFov: LENS_VERTICAL_FOV,
+          ballDepth: depth,
+          lensFixed: true,
         },
-        apexFrame: apexFrame,
+        apexFrame: worldApexFrame,
+        worldApexTime: worldApexTime,
         landingFrame: endFrame,
-        apexTime: apexTime,
+        lastTrackedFrame: mode === "track" ? lastTracked : null,
         hangTime: hang,
         landingAngle: landingAngle,
         lateApex: !!(shape && shape.apexT > hang * 0.5),
-        steeperDescent: !!(shape && shape.landingAngle > launchAngle),
+        steeperDescent: !!(shape && shape.landingAngle > launchAngle && shape.vyEnd < 0),
         perspectiveShrink: !!(shape && shape.ppm1 < shape.ppm0 && shape.zc1 > shape.zc0),
+        groundGapAtHang: shape ? shape.worldY1 - BALL_START_HEIGHT : null,
+        blendGapPx: Math.sqrt(gap.x * gap.x + gap.y * gap.y),
         landingErrorPx: solved.landErr,
         rmsPx: solved.rms,
         trackPointsUsed: gated.kept.length,
         outliersDropped: gated.dropped.length,
         outlierFrames: outlierFrames,
         trackedCount: raw.length,
+        units: UNITS,
         profile: profileOf(camera, flight, hang),
       },
     });
+  }
+
+  /*
+   * One flight with given launch and camera, seen frame by frame. For
+   * tests that need a known flight: no fitting, no blend.
+   */
+  function simulate(options) {
+    var picture = options.pictureSize;
+    var p = [
+      options.launchSpeed, options.launchAngle, options.backspin, options.sidespin || 0,
+      options.direction || 0, options.cameraHeight, options.cameraPitch, LENS_VERTICAL_FOV, 0,
+    ];
+    var camera = cameraOf(p, picture);
+    var ibpPx = { x: options.ibp.x * picture.width, y: options.ibp.y * picture.height };
+    var tick = options.frameRate.denominator / options.frameRate.numerator;
+    var flight = fly(p, camera, ibpPx, options.seconds, Math.max(160, Math.round(options.seconds / 0.004)));
+    if (!flight) return null;
+    var rows = [];
+    var frame;
+    var groundTime = null;
+    for (frame = 0; frame * tick <= options.seconds; frame += 1) {
+      var seen = pixelAt(camera, flight, frame * tick);
+      if (!seen) break;
+      if (groundTime === null && frame > 0 && seen.state[1] <= BALL_START_HEIGHT) groundTime = frame * tick;
+      rows.push({ frame: options.itFrame + frame, x: seen.x / picture.width, y: seen.y / picture.height, worldY: seen.state[1] });
+    }
+    return { points: rows, groundTime: groundTime };
   }
 
   // One full reference shot, integrated with the same RK4 model and
@@ -901,6 +1035,9 @@
     RHO: RHO,
     GRAVITY: GRAVITY,
     fit: fit,
+    simulate: simulate,
+    UNITS: UNITS,
+    LENS_VERTICAL_FOV: LENS_VERTICAL_FOV,
     landingFrame: landingFrame,
     dropOutliers: dropOutliers,
     referenceFlight: referenceFlight,

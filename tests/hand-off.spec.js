@@ -49,9 +49,8 @@ async function place(page, rowId, x, y) {
 }
 
 async function markFrame(page, rowId, n) {
-  await page.locator(rowId).click();
   await toFrame(page, n);
-  await page.locator('#mark-this-frame').click();
+  await page.locator(rowId).click();
 }
 
 async function received(page) {
@@ -109,7 +108,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'mark-this-frame', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
@@ -158,7 +157,6 @@ test('T05-H1 S3-H4 as replaced: the four are sent, frames as numbers', async ({ 
 test('T05-H2 frames count from Frame 1', async ({ page }) => {
   await openEditor(page);
   await page.locator('#mark-impact-timing').click();
-  await page.locator('#mark-this-frame').click();
   await place(page, '#mark-initial-ball-position', IBP.x, IBP.y);
   await place(page, '#mark-landing-location', LL.x, LL.y);
   await enterHang(page, 1.2);
@@ -285,7 +283,7 @@ test('T05-R4 each change sends once again', async ({ page }) => {
   await selectTick(page, 189);
   await clickSelection(page, 'Move');
   await toFrame(page, 201);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   list = await received(page);
   expect(list).toHaveLength(4);
   expect(list[3]['Impact Timing']).toEqual({ frame: 201 });

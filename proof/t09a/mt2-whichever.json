@@ -10,7 +10,7 @@
       "afterMark": {
         "started": true,
         "counting": true,
-        "milliseconds": 1.3000000002793968
+        "milliseconds": 1.099999999627471
       }
     },
     {
@@ -28,7 +28,7 @@
       "afterMark": {
         "started": true,
         "counting": true,
-        "milliseconds": 1.8999999999068677
+        "milliseconds": 1.400000000372529
       }
     },
     {
@@ -41,7 +41,7 @@
       "afterMark": {
         "started": true,
         "counting": true,
-        "milliseconds": 1.599999999627471
+        "milliseconds": 1.200000001117587
       }
     }
   ]

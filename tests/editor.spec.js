@@ -116,7 +116,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(rings).toEqual([
     { cx: '972', cy: '176', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
     { cx: '972', cy: '234', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
-    { cx: '972', cy: '350', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
+    { cx: '972', cy: '292', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
   ]);
 
   await expect(page.locator('#hang-time-title')).toHaveAttribute('letter-spacing', '0.3');

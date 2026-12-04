@@ -63,16 +63,21 @@ async function place(page, rowX, rowY, x, y) {
   await page.mouse.click(x, y);
 }
 
+// Impact Timing: go to the frame, then click the Impact Timing row while
+// the Clip is paused. The row marks the frame on show.
 async function markFrame(page, rowX, rowY, frame, frameCount) {
-  await page.mouse.click(rowX, rowY);
   await page.mouse.click(frameToX(frame, frameCount), 556);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent === "Frame " + n);
   }, frame);
   await page.evaluate(() => window.__frameReady);
-  await page.locator("#mark-this-frame").waitFor({ state: "visible" });
-  await page.mouse.click(354, 606);
+  await page.mouse.click(rowX, rowY);
+  await page.waitForFunction((n) => {
+    const clip = window.MarkingClip;
+    const mark = clip && clip.marks && clip.marks["Impact Timing"];
+    return !!(mark && mark.frame === n);
+  }, frame);
 }
 
 async function hangSeconds(page, marks) {
@@ -93,7 +98,7 @@ async function placeMarks(page, marks) {
   const hang = await hangSeconds(page, marks);
   await setHang(page, hang);
   await place(page, 1090, 173, marks.ibp[0], marks.ibp[1]);
-  await place(page, 1090, 347, marks.ll[0], marks.ll[1]);
+  await place(page, 1090, 289, marks.ll[0], marks.ll[1]);
   await markFrame(page, 1090, 231, marks.it, marks.frameCount);
   await page.waitForFunction(() => {
     const status = window.FlightModeller.current.status;

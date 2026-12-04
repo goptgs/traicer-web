@@ -8,7 +8,21 @@ The Customer marks Initial Ball Position, Impact Timing and Landing Location, an
 
 While Initial Ball Position or Landing Location is being placed, a magnified bubble follows the pointer. It is the Clip's own shape, sampled from the video frame, with a thin crosshair, and it hides when the pointer leaves the picture. The left and right arrow keys, and the ‹ › buttons, move exactly one frame when the Customer is not typing in a field.
 
-The ball is still tracked from the frame after impact until it is no longer found. Points that do not sit on a provisional curve are dropped before the fit. If the track is empty, the flight is still fitted from the two picture spots and the Hang Time.
+### The track leads
+
+The ball is tracked from the frame after Impact Timing until it is no longer found, or it leaves the picture. The tracker looks for a small white blob that is new against both of the two frames before it. Until two points are found it searches a launch window that grows upward from Initial Ball Position. After that it searches around a constant-velocity prediction. It stops after three frames in a row with no ball.
+
+A tracked point is dropped only when it is far from a local curve through its neighbours. One stray point does not take its fast neighbours with it.
+
+When at least four points are kept, the physics is fitted to the tracked points only. Launch speed is held to 30–80 m/s, launch angle to 5–25°, and backspin to 1,500–9,000 rpm. Camera height (0.5–2 m) and pitch (−15° to 15°) are fitted. The lens is fixed at a 70° vertical field of view. That is an assumption for the DJI Osmo Action 5 Pro at 16:9, Standard (Dewarp) framing, because DJI publishes only the 155° diagonal. The fit also asks that, in the 3D flight, the ball peaks after the middle of the Hang Time and comes down more steeply than it went up.
+
+After the last tracked frame, the Traice blends smoothly to Landing Location, arriving there on the landing frame (Impact Timing plus Hang Time). Position and direction are continuous where the blend starts, so there is no kink. If nothing usable was tracked, the flight is fitted from Initial Ball Position to Landing Location over the Hang Time, as before.
+
+Each fitted value carries its unit (m/s, degrees, rpm, m, s, picture px). The e2e run writes them to `summary.json`, along with the fit mode, the tracked and dropped points, the last tracked frame, and the 3D apex time against mid Hang Time. Its defaults are now Impact Timing 318 and Hang Time 2.3 s.
+
+### Marking Impact Timing
+
+The "Mark this frame" button is gone. With the Clip paused, clicking the Impact Timing row marks the frame on show. Clicking it again on a marked frame only selects it. The Landing Location row moved up into the gap below Impact Timing.
 
 ## T-01a — Empty state (Screen A)
 

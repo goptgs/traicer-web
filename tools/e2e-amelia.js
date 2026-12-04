@@ -1,7 +1,7 @@
 /*
  * The single command the PM and Jim run.
  *
- * node tools/e2e-amelia.js --clip "<path>/2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4" --it 346 --hang 2.3 --ibp 501,336 --ll 623,294 --out proof-live/e2e [--move-ll 6,0] [--headed]
+ * node tools/e2e-amelia.js --clip "<path>/2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4" --it 318 --hang 2.3 --ibp 501,336 --ll 623,294 --out proof-live/e2e [--move-ll 6,0] [--headed]
  *
  * Run 1 starts at 10 Tokens. It hands in the Clip, places Initial Ball
  * Position, Impact Timing and Landing Location, and enters Hang Time.
@@ -207,7 +207,7 @@ function printTable(checks) {
 async function main() {
   const clip = path.resolve(required("clip"));
   const out = path.resolve(required("out"));
-  const it = Number(option("it", "346"));
+  const it = Number(option("it", "318"));
   const hang = Number(option("hang", "2.3"));
   const ibp = pair(option("ibp", "501,336"), "--ibp");
   const ll = pair(option("ll", "623,294"), "--ll");
@@ -287,8 +287,13 @@ async function main() {
       const current = window.FlightModeller.current;
       const params = current.flightFit.params;
       return {
+        mode: params.mode,
         trackedCount: params.trackedCount,
         outliersDropped: params.outliersDropped,
+        outlierFrames: params.outlierFrames,
+        trackPointsUsed: params.trackPointsUsed,
+        lastTrackedFrame: params.lastTrackedFrame,
+        rmsPx: params.rmsPx,
         launchSpeed: params.launchSpeed,
         launchAngle: params.launchAngle,
         backspin: params.backspin,
@@ -296,7 +301,24 @@ async function main() {
         direction: params.direction,
         camera: params.camera,
         apexFrame: params.apexFrame,
+        worldApexTime: params.worldApexTime,
+        midHangTime: params.hangTime / 2,
+        lateApex: params.lateApex,
+        steeperDescent: params.steeperDescent,
+        landingAngle: params.landingAngle,
+        groundGapAtHang: params.groundGapAtHang,
+        blendGapPx: params.blendGapPx,
         landingFrame: params.landingFrame,
+        hangTime: params.hangTime,
+        units: Object.assign({
+          apexFrame: "frame",
+          landingFrame: "frame",
+          lastTrackedFrame: "frame",
+          midHangTime: "s",
+          groundGapAtHang: "m",
+          blendGapPx: "picture px",
+          camera: { height: "m", pitch: "degrees", verticalFov: "degrees", ballDepth: "m" },
+        }, params.units),
       };
     });
     values.flight = flight;

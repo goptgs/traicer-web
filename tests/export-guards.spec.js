@@ -92,15 +92,13 @@ async function markLandscape(page) {
 }
 
 async function markFrame(page, rowX, rowY, frame) {
-  await page.mouse.click(rowX, rowY);
   await page.mouse.click(drive.frameToX(frame, FRAME_COUNT), 556);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent === "Frame " + n);
   }, frame);
   await page.evaluate(() => window.__frameReady);
-  await page.locator("#mark-this-frame").waitFor({ state: "visible" });
-  await page.mouse.click(354, 606);
+  await page.mouse.click(rowX, rowY);
 }
 
 async function exportLook(page) {

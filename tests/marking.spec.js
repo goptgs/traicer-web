@@ -44,7 +44,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'mark-this-frame', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
@@ -137,9 +137,8 @@ test('M2 S3-H2 U11 any order, no detection', async ({ page }) => {
   await page.mouse.click(LL.x, LL.y);
   await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(IBP.x, IBP.y);
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await expect(page.locator('#hang-time-input')).toHaveValue('');
   await expect(page.locator('#place-marks [data-mark]')).toHaveCount(2);
   await expect(page.locator('#moment-ticks [data-mark]')).toHaveCount(1);
@@ -163,9 +162,8 @@ test('M3 drawn ring, tick, and rail lines', async ({ page }) => {
   expect(Math.abs(cy - IBP.y)).toBeLessThanOrEqual(1);
   expect(radius).toBe(11);
   await expect(page.locator('#place-marks text')).toHaveText('Initial Ball Position');
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const tick = page.locator('#moment-ticks polygon');
   const points = await tick.getAttribute('points');
   const tickX = Number(points.split(/[ ,]/)[0]);
@@ -233,7 +231,6 @@ test('M9 pip', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#thumbnail-pip')).toBeHidden();
   await page.locator('#mark-impact-timing').click();
-  await page.locator('#mark-this-frame').click();
   await expect(page.locator('#thumbnail-pip')).toBeVisible();
   await page.locator('#mark-landing-location').click();
   await page.locator('#mark-impact-timing').click();
@@ -274,9 +271,8 @@ test('M4 Move and Clear', async ({ page }) => {
   const movedY = Number(await page.locator('#place-marks circle').first().getAttribute('cy'));
   expect(Math.abs(moved - IBP.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(movedY - (IBP.y + 48))).toBeLessThanOrEqual(1);
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await page.locator('#mark-landing-location').click();
   await page.locator('#mark-impact-timing').click();
   const momentBox = await page.locator('#selection-ui rect').boundingBox();
@@ -324,11 +320,10 @@ test('M19 replace, escape, scrub, end, muted, and bounds', async ({ page }) => {
   await page.mouse.up();
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 400');
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 201);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const points = await page.locator('#moment-ticks polygon').first().getAttribute('points');
   const tickX = Number(points.split(' ')[0]);
   expect(Math.abs(tickX - frameX(201))).toBeLessThanOrEqual(0.5);
@@ -339,12 +334,11 @@ test('M19 replace, escape, scrub, end, muted, and bounds', async ({ page }) => {
   const muted = await page.locator('#clip-video').evaluate((video) => video.muted);
   expect(muted).toBe(true);
   await page.locator('#timeline-play').click();
-  await expect(page.locator('#mark-this-frame')).toBeHidden();
+  await expect(page.locator('#mark-this-frame')).toHaveCount(0);
   await page.locator('#play-state').click();
   await page.locator('#hang-time-up').click();
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, FRAME_COUNT);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await page.locator('#mark-initial-ball-position').click();
   await page.mouse.click(153, 89);
   await page.locator('#mark-landing-location').click();
@@ -422,14 +416,13 @@ test('M11 proof screenshots of the drawn states and steps', async ({ page }) => 
   await page.mouse.click(IBP.x, IBP.y);
   await page.screenshot({ path: 'proof/t03/state-2.png' });
   await page.screenshot({ path: 'proof/t03/step-2b.png' });
-  await page.locator('#mark-impact-timing').click();
   await page.locator('#timeline-play').click();
   await page.waitForTimeout(250);
   await page.screenshot({ path: 'proof/t03/step-3a.png' });
   await page.locator('#play-state').click();
   await goToFrame(page, 189);
   await page.screenshot({ path: 'proof/t03/step-3b.png' });
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await page.screenshot({ path: 'proof/t03/step-3c.png' });
   await page.locator('#hang-time-input').fill('2.4');
   await page.locator('#hang-time-input').blur();
@@ -441,16 +434,15 @@ test('M11 proof screenshots of the drawn states and steps', async ({ page }) => 
   await page.screenshot({ path: 'proof/t03/step-4b.png' });
   await page.locator('#selection-ui text').filter({ hasText: 'Move' }).click();
   await goToFrame(page, 201);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await page.screenshot({ path: 'proof/t03/step-4c.png' });
   await page.locator('#hang-time-input').fill('2.3');
   await page.locator('#mark-landing-location').click();
   await page.locator('#mark-impact-timing').click();
   await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
   await page.screenshot({ path: 'proof/t03/step-4d.png' });
-  await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 477);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   await page.locator('#hang-time-input').fill('');
   await page.locator('#hang-time-input').blur();
   await page.screenshot({ path: 'proof/t03/state-5a.png' });
@@ -493,8 +485,6 @@ test('M16 E3 no marks means no Hang Time', async ({ page }) => {
 test('M17 the Clip file is not modified', async ({ page }) => {
   const before = fs.readFileSync('test-clips/c1382.mp4');
   await openEditor(page);
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#mark-this-frame').click();
   await page.locator('#timeline-play').click();
   await page.waitForTimeout(200);
   await page.locator('#play-state').click();
@@ -534,7 +524,6 @@ test('M22 a tick click selects it and does not move the frame', async ({ page })
   await expect(page.locator('#moment-ticks [role="button"]')).toHaveCount(0);
   await goToFrame(page, 349);
   await page.mouse.click(1090, 231);
-  await page.mouse.click(354, 606);
   await goToFrame(page, 100);
   const tickX = frameX(349);
   await page.mouse.click(tickX, 556);

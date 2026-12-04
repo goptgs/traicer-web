@@ -54,9 +54,8 @@ async function place(page, rowId, x, y) {
 }
 
 async function markFrame(page, rowId, n) {
-  await page.locator(rowId).click();
   await toFrame(page, n);
-  await page.locator('#mark-this-frame').click();
+  await page.locator(rowId).click();
 }
 
 async function mt(page) {
@@ -108,7 +107,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'mark-this-frame', 'message-5a', 'place-hint'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a', 'place-hint'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text, #selection-ui rect').forEach(consider);
@@ -176,9 +175,8 @@ test('T09a-F305 the first mark starts it, whichever of the four', async ({ page 
   await toFrame(page, 1);
   const impactAtFrame1 = await mt(page);
   expect(impactAtFrame1).toEqual({ started: false, counting: false, milliseconds: 0 });
-  await page.locator('#mark-impact-timing').click();
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 1');
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const impactAfter = await mt(page);
   expect(impactAfter.started).toBe(true);
   expect(impactAfter.counting).toBe(true);
@@ -320,7 +318,7 @@ test('T09a-Move does not restart it', async ({ page }) => {
   await selectTick(page, 189);
   await clickWord(page, 'Move');
   await toFrame(page, 121);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#mark-impact-timing').click();
   const afterMomentMove = await mt(page);
   expect(afterMomentMove.milliseconds).toBeGreaterThanOrEqual(afterMoment.milliseconds);
   expect(afterMomentMove.started).toBe(true);

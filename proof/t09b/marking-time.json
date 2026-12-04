@@ -4,7 +4,7 @@
     "markingTime": {
       "started": true,
       "counting": true,
-      "milliseconds": 37
+      "milliseconds": 37.59999999962747
     }
   },
   "atRender": {
@@ -12,42 +12,42 @@
     "markingTime": {
       "started": true,
       "counting": false,
-      "milliseconds": 6549.700000000186
+      "milliseconds": 6887.700000001118
     },
-    "fromFirstMarkMs": 6549.700000000186
+    "fromFirstMarkMs": 6887.700000001118
   },
   "later1500": {
     "markingTime": {
       "started": true,
       "counting": false,
-      "milliseconds": 6549.700000000186
+      "milliseconds": 6887.700000001118
     }
   },
   "afterRetrace": {
     "atFirstRender": {
       "started": true,
       "counting": false,
-      "milliseconds": 6530.399999999907
+      "milliseconds": 6773.9000000003725
     },
     "whileWaiting": {
       "started": true,
       "counting": false,
-      "milliseconds": 6530.399999999907
+      "milliseconds": 6773.9000000003725
     },
     "afterReady": {
       "started": true,
       "counting": false,
-      "milliseconds": 6530.399999999907
+      "milliseconds": 6773.9000000003725
     },
     "afterHide": {
       "started": true,
       "counting": false,
-      "milliseconds": 6530.399999999907
+      "milliseconds": 6773.9000000003725
     },
     "afterShow": {
       "started": true,
       "counting": false,
-      "milliseconds": 6530.399999999907
+      "milliseconds": 6773.9000000003725
     }
   }
 }
