@@ -1440,7 +1440,8 @@
       pending = window.Exporter.record(traicer, {
         onProgress: function (percent) {
           exportPercent = percent;
-          if (state) paintPanel();
+          // Only the bar: the recording runs in real time.
+          if (state) paintProgress("export-progress", COPY.exporting, percent);
         }
       });
     } catch (err) {
