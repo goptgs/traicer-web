@@ -210,7 +210,7 @@ test("T08-A waiting chip, dimmed Export, marks unchanged", async ({ page }) => {
   expect(again.hangTime.seconds).toBe(marks.hang);
   expect(again.marks["Initial Ball Position"]).toEqual(marks.ibp);
   expect(again.marks["Landing Location"]).toEqual(marks.ll);
-  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
+  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   expect(downloads).toEqual([]);
 });
 
@@ -417,7 +417,7 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   });
   await marked(page, true);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
+  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   await whenReady(page);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await goToFrame(page, 1);
@@ -427,7 +427,7 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
     return frame > limit;
   }, 40, { timeout: 20000 });
-  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
+  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(174, 556);
   await page.evaluate(() => window.__frameReady);
@@ -452,6 +452,6 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   expect(storage.caches).toEqual([]);
   expect(storage.workers).toEqual([]);
   expect(crypto.createHash("sha256").update(fs.readFileSync(CLIP)).digest("hex")).toBe(clipSha);
-  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
+  expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   expect(downloads).toEqual([]);
 });

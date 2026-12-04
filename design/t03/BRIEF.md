@@ -214,7 +214,7 @@ UPLOAD on Screen A shows the editor, as in T-01, with no picker. The Clip is in 
 - **‹ / ›:** steps one frame back or forward. Clamp at Frame 1 and Frame N.
 - **Scrub:** F line 99: "Scrub by dragging along the timeline." Pointer-down on the playhead or the track, then drag. The frame follows the pointer x through the inverse of x(f), rounded to the nearest frame and clamped to 1…N. The "Play" state shows while dragging (FN line 58, "while playing or scrubbing").
 - **End of Clip:** F line 100: "At the end of the Clip, playback stops on the last frame." It stops on Frame N, paused, with the word "Pause". No loop.
-- **Audio:** F line 101: "Audio is muted." Use the `muted` attribute. The local copy also has no audio track.
+- **Audio:** F line 101 (PM ruling, 4 Dec 2026): the editor player plays with sound. A "Sound on" / "Sound off" toggle (its aria-label says the same) beside Pause/Play mutes and unmutes it, starting on Sound on. If the browser refuses play with sound (autoplay policy, `NotAllowedError`), play starts muted and the toggle shows Sound off, so one click brings the sound back. The hidden intake and frame-reader videos stay muted.
 - The frame indicator always shows the frame on screen.
 
 ### 5.4 Place a place-mark (2A, 2B)
@@ -332,7 +332,7 @@ One spec file, `tests/marking.spec.js`. Each test starts from a fresh load, then
 | M15 | S3-Editor amended (F line 69) | State 1 text is exactly the EDITOR_TEXT plus "‹", "›", "Pause", "Frame 1" |
 | M16 | E3 clause | No marks → `clip.hangTime === null` and the card shows the sentence; no Flight Fit or Traicer anywhere in the UI |
 | M17 | Clip not modified (S3-H2, E invariant 1) | The Clip media file's sha256 is unchanged after a full walk (the server serves a static file; assert no write path exists) |
-| M19 | F lines 96–103 | Clicking the picture again with a placed, active place-mark leaves one ring, at the new spot. "Mark this frame" at another frame moves the tick. Esc and a click away end the selection. Clicking the active row changes nothing (DOM equal). Dragging on the track scrubs. Playing to the end stops on Frame N, paused. `video.muted === true`. "Mark this frame" is never visible while playing. Every control's bounding box is inside 1280×800 and no two intersect, including with marks at the four picture corners and ticks at Frame 1 and Frame N. When nothing collides, controls sit at the drawn positions. |
+| M19 | F lines 96–103 | Clicking the picture again with a placed, active place-mark leaves one ring, at the new spot. "Mark this frame" at another frame moves the tick. Esc and a click away end the selection. Clicking the active row changes nothing (DOM equal). Dragging on the track scrubs. Playing to the end stops on Frame N, paused. `video.muted === false`, and the Sound toggle reads Sound on. "Mark this frame" is never visible while playing. Every control's bounding box is inside 1280×800 and no two intersect, including with marks at the four picture corners and ticks at Frame 1 and Frame N. When nothing collides, controls sit at the drawn positions. |
 | M20 | Frame-accurate stepping (§14) | On the synthetic Clip, the frame code read from the video equals the indicator's n for n in {1, 2, 3, 120, 121, 733, 1381, 1382}. 30 › steps from Frame 1 give 30 distinct, consecutive codes, and 30 ‹ steps give the reverse. |
 | M21 | No-Clip fallback | With `media/clip.mp4` absent, the editor shows the T-01 still and no `<video>`, and the amended T-01 editor spec passes. |
 | M18 | y=720 | In every proof screenshot, pixel row y=720 is all Night (7, 21, 38); no `line` at y=720 |
@@ -393,7 +393,7 @@ F line 90: "PM rulings, 30 Nov 1:12 PM ET, for T-03 only. Each is cheap to rever
   - F 98: "Clicking the active rail row changes nothing."
   - F 99: "Scrub by dragging along the timeline."
   - F 100: "At the end of the Clip, playback stops on the last frame."
-  - F 101: "Audio is muted."
+  - F 101: the editor player plays with sound, with a Sound on / Sound off toggle (PM ruling, 4 Dec 2026).
   - F 102: ""Mark this frame" is shown only while the Clip is paused."
 - **Former B6: overlaps.**
   - F line 103: "Overlaps the frames don't draw. Keep every control fully inside the 1280x800 app, and don't let one cover another. Push it inward, and nothing more. The Designer may draw these cases later."
@@ -419,7 +419,7 @@ F line 90: "PM rulings, 30 Nov 1:12 PM ET, for T-03 only. Each is cheap to rever
   - While playing, read the frame from `requestVideoFrameCallback` metadata: `n = clamp(Math.floor(mediaTime × 120000 / 1001 + 1e-6) + 1, 1, FRAME_COUNT)`.
   - On `ended`, or when n reaches FRAME_COUNT, pause and show Frame FRAME_COUNT.
 - **Video element:**
-  - `<video muted playsinline preload="auto">` with no native controls.
+  - `<video playsinline preload="auto">` with no native controls (not muted; see F 101).
   - Positioned exactly over the Clip window (152, 88, 768×432) with an 8 px rounded clip and `object-fit: cover`, matching the still's `xMidYMid slice`.
   - Under the SVG overlays (marks, crosshair). Pointer events go to the overlay.
 - **No file present:**

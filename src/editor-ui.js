@@ -129,6 +129,15 @@
     $("timeline-playhead").setAttribute("cx", String(frameToX(state.frame)));
   }
 
+  function paintSound() {
+    var toggle = $("sound-toggle");
+    if (!toggle) return;
+    var muted = !!(state && state.video && state.video.muted);
+    var label = muted ? "Sound off" : "Sound on";
+    toggle.textContent = label;
+    toggle.setAttribute("aria-label", label);
+  }
+
   function boxesIntersect(a, b) {
     return a.x < b.x2 && a.x2 > b.x && a.y < b.y2 && a.y2 > b.y;
   }
@@ -981,7 +990,17 @@
       assignTime(video, target);
     }
     var pending = video.play();
-    if (pending && pending.catch) pending.catch(function () {});
+    if (pending && pending.catch) {
+      pending.catch(function (err) {
+        // The browser refused play with sound (autoplay policy): play
+        // muted instead, and show Sound off so one click brings it back.
+        if (!err || err.name !== "NotAllowedError" || video.muted || state.video !== video || !state.playing) return;
+        video.muted = true;
+        paintSound();
+        var retry = video.play();
+        if (retry && retry.catch) retry.catch(function () {});
+      });
+    }
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(watchPlay);
   }
 
@@ -1070,10 +1089,12 @@
   function attachVideo() {
     var video = document.createElement("video");
     video.setAttribute("id", "clip-video");
-    video.muted = true;
+    // The editor player plays with sound (F101, PM 4 Dec 2026); the
+    // Sound toggle mutes it.
+    video.muted = false;
     video.loop = false;
     video.removeAttribute("loop");
-    video.setAttribute("muted", "");
+    video.addEventListener("volumechange", paintSound);
     video.setAttribute("playsinline", "");
     video.setAttribute("preload", "auto");
     video.style.position = "absolute";
@@ -1198,6 +1219,12 @@
     $("play-state").addEventListener("click", function (event) {
       event.stopPropagation();
       togglePlay();
+    });
+    $("sound-toggle").addEventListener("click", function (event) {
+      event.stopPropagation();
+      if (!state || !state.video) return;
+      state.video.muted = !state.video.muted;
+      paintSound();
     });
     $("timeline-play").addEventListener("click", function (event) {
       event.stopPropagation();
@@ -1602,6 +1629,7 @@
     }
     buildCrosshair();
     state.video = attachVideo();
+    paintSound();
     var picture = state.metadata && state.metadata.pictureSize;
     window.Renderer.attach({
       overlay: $("editor-overlay"),
