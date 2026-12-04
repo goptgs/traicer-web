@@ -1,5 +1,16 @@
 # Changelog
 
+## Flow v2: four steps
+
+The Marks rail is gone. The editor walks the Customer through four steps, shown as a header across the top bar: 1 Ball at impact, 2 Landing, 3 Watch, 4 Export. A checked step can be opened again; a step not yet reached cannot.
+
+1. **Ball at impact.** Step to the first frame where the ball has been struck and click the ball. "Set ball at impact (frame N)" sets Initial Ball Position and Impact Timing together. Marking Time starts here.
+2. **Landing.** Click where the ball landed. "Create Traice" is enabled once Landing Location is set; Hang Time is not asked for. Nothing goes to the Flight Modeller before Create Traice.
+3. **Watch.** The Flight Modeller tracks the ball from the frame after Impact Timing (progress shown as "Making your Traice… N%"), fits the flight, and plays the Traice from Impact Timing. The tracked positions show as dots. Hang Time is estimated from the track and Landing Location and shown as "Hang Time (estimated)", 0.1–10 s in 0.1 s steps; changing it fits again and redraws, and the label becomes "Hang Time". When fewer than three positions are tracked, or the Customer chooses "Fix the ball track", the Customer clicks the ball, one frame per click, then "Done – ball no longer visible", and the flight is fitted again. Three positions are fewer than the four a track-led fit needs, so three clicks fit by the marks fallback.
+4. **Export.** "Export (1 Token)" when the Export would use a Token, with a percentage while it records. Token and copy rules are unchanged.
+
+The one Style is now warm (red-orange at impact to yellow at the apex), tapers with distance, and has a soft glow, with no markers. The Exported Traicer draws the same animated Traice as the editor.
+
 ## Physics flight and Hang Time
 
 The Traice is now a real ball flight, not a smooth arc drawn on the picture. Gravity, air drag and spin lift act on a golf ball (mass 0.04593 kg, diameter 0.04267 m, air about 1.2 kg per cubic metre). The flight is stepped in small slices with RK4. A locked tripod camera, down the line behind the golfer, is a pinhole. Its height, pitch, field of view and the ball's distance at impact are fitted with the launch, so the flight lands in the picture.
