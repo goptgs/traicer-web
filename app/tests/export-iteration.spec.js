@@ -260,7 +260,7 @@ test("T13-e2e tool", async () => {
     "tools/e2e-amelia.js",
     "--clip", NAMED,
     "--it", "31",
-    "--lm", "211",
+    "--hang", "3",
     "--ibp", "440,400",
     "--ll", "612.8,265",
     "--out", "test-results/e2e",
@@ -288,9 +288,9 @@ test("T13-e2e tool", async () => {
   const proofDir = "proof/t13/e2e";
   fs.mkdirSync(proofDir, { recursive: true });
   [
-    "1-waiting.png",
-    "2-traice-playing.png",
-    "3-after-landing.png",
+    "1-impact.png",
+    "2-apex.png",
+    "3-landing.png",
     "4-open8.png",
     "5-traicer-frame.png",
     "summary.json",

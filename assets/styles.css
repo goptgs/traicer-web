@@ -238,10 +238,108 @@ h1 {
   line-height: 0;
 }
 
+.hero-visual img,
 .hero-visual svg {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.hero-visual {
+  position: relative;
+}
+
+.hero-visual svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#traice-glow {
+  filter: blur(2px);
+}
+
+.screen-note {
+  display: none;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ice-deep);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--frost);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.email-note {
+  max-width: 40em;
+  margin: 8px 0 0;
+  color: var(--frost);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.how h2,
+.who h2 {
+  margin: 0 0 12px;
+  color: var(--core);
+  font-family: Rajdhani, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--ice-deep);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--frost);
+  font-family: Rajdhani, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ice);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  counter-increment: step;
+}
+
+.token {
+  margin: 14px 0 0;
+  color: var(--frost);
+  font-size: 15px;
+}
+
+.who p {
+  margin: 0;
+  color: var(--frost);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.who p + p {
+  margin-top: 6px;
 }
 
 .benefits {
@@ -323,8 +421,15 @@ h1 {
     width: 100%;
   }
 
-  .benefits {
+  .benefits,
+  .steps {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .screen-note {
+    display: block;
   }
 }
 

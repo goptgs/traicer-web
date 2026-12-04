@@ -6,7 +6,6 @@ function recordAt(xFraction) {
   return {
     "Initial Ball Position": { x: xFraction, y: 0.5 },
     "Impact Timing": { frame: 1 },
-    "Landing Moment": { frame: 4 },
     "Landing Location": { x: 0.8, y: 0.5 },
     "Hang Time": { seconds: 0.05, exact: { numerator: 1, denominator: 20 } },
     Clip: {

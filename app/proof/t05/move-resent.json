@@ -7,22 +7,19 @@
     "Impact Timing": {
       "frame": 189
     },
-    "Landing Moment": {
-      "frame": 477
-    },
     "Landing Location": {
       "x": 0.61328125,
       "y": 0.47685185185185186
     },
     "Hang Time": {
-      "seconds": 2.4024,
+      "seconds": 2.4,
       "exact": {
-        "numerator": 3003,
-        "denominator": 1250
+        "numerator": 12,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001
@@ -42,22 +39,19 @@
     "Impact Timing": {
       "frame": 189
     },
-    "Landing Moment": {
-      "frame": 477
-    },
     "Landing Location": {
       "x": 0.61328125,
       "y": 0.47685185185185186
     },
     "Hang Time": {
-      "seconds": 2.4024,
+      "seconds": 2.4,
       "exact": {
-        "numerator": 3003,
-        "denominator": 1250
+        "numerator": 12,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001
@@ -77,22 +71,19 @@
     "Impact Timing": {
       "frame": 189
     },
-    "Landing Moment": {
-      "frame": 400
-    },
     "Landing Location": {
       "x": 0.61328125,
       "y": 0.47685185185185186
     },
     "Hang Time": {
-      "seconds": 1.7600916666666666,
+      "seconds": 2.6,
       "exact": {
-        "numerator": 211211,
-        "denominator": 120000
+        "numerator": 13,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001
@@ -112,22 +103,19 @@
     "Impact Timing": {
       "frame": 201
     },
-    "Landing Moment": {
-      "frame": 400
-    },
     "Landing Location": {
       "x": 0.61328125,
       "y": 0.47685185185185186
     },
     "Hang Time": {
-      "seconds": 1.6599916666666668,
+      "seconds": 2.6,
       "exact": {
-        "numerator": 199199,
-        "denominator": 120000
+        "numerator": 13,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001
@@ -146,23 +134,20 @@
     },
     "Impact Timing": {
       "frame": 201
-    },
-    "Landing Moment": {
-      "frame": 400
     },
     "Landing Location": {
       "x": 0.6484375,
       "y": 0.4444444444444444
     },
     "Hang Time": {
-      "seconds": 1.6599916666666668,
+      "seconds": 2.6,
       "exact": {
-        "numerator": 199199,
-        "denominator": 120000
+        "numerator": 13,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001

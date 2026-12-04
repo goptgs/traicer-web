@@ -20,14 +20,9 @@ const EDITOR_TEXT = [
   "Not marked yet",
   "Impact Timing",
   "Not marked yet",
-  "Landing Moment",
-  "Not marked yet",
   "Landing Location",
   "Not marked yet",
   "Hang Time",
-  "Worked out from Impact Timing",
-  "and Landing Moment when both",
-  "are marked.",
 ];
 
 const IBP = { x: 501, y: 336 };
@@ -183,9 +178,18 @@ function gcdNum(left, right) {
 }
 
 async function markMoment(page, row, y, frame, count) {
-  await page.mouse.click(1090, y);
   await goToFrame(page, frame, count);
-  await page.mouse.click(354, 606);
+  await page.mouse.click(1090, y);
+}
+
+async function enterHang(page, seconds) {
+  const input = page.locator("#hang-time-input");
+  await input.fill(seconds.toFixed(1));
+  await input.blur();
+  await page.waitForFunction((value) => {
+    const hang = window.MarkingClip && window.MarkingClip.hangTime;
+    return !!(hang && hang.seconds === value);
+  }, seconds);
 }
 
 test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ page }) => {
@@ -377,12 +381,13 @@ test("T02a-T166 frame count and rate come from the Clip", async ({ page }) => {
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240", { timeout: 20000 });
   await expect(page.locator("#play-state")).toHaveText("Pause");
   await markMoment(page, "Impact Timing", 231, 31, 240);
-  await markMoment(page, "Landing Moment", 289, 121, 240);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
-  await expect(page.locator("#hang-line-1")).toHaveText("3.0 s");
+  await enterHang(page, 3);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
+  await expect(page.locator("#hang-time-input")).toHaveValue("3.0");
   const clip = await page.evaluate(() => window.FlightModeller.received[0].Clip);
   expect(clip.frameRate).toEqual({ numerator: 30000, denominator: 1001 });
   expect(clip.frameCount).toBe(240);
@@ -395,17 +400,16 @@ test("T02a-T172 variable frame rate: the average is used", async ({ page }) => {
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 360");
   await markMoment(page, "Impact Timing", 231, 1, 360);
-  await markMoment(page, "Landing Moment", 289, 181, 360);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
+  await enterHang(page, 2);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   const clip = await page.evaluate(() => window.FlightModeller.received[0].Clip);
   expect(clip.frameRate).toEqual(expected.frameRate);
   expect(clip.frameRate).toEqual({ numerator: 21600, denominator: 241 });
-  const shown = (180 * 241 / 21600).toFixed(1);
-  expect(shown).toBe("2.0");
-  await expect(page.locator("#hang-line-1")).toHaveText(shown + " s");
+  await expect(page.locator("#hang-time-input")).toHaveValue("2.0");
 });
 
 test("T02b-23 line under UPLOAD", async ({ page }) => {
@@ -540,11 +544,12 @@ test("T02b-24 Metadata recorded, not shown", async ({ page }) => {
   const beforeMarks = await page.locator("#screen-editor").innerText();
   for (const word of hiddenWords) expect(beforeMarks.includes(word)).toBe(false);
   await markMoment(page, "Impact Timing", 231, 189, 1382);
-  await markMoment(page, "Landing Moment", 289, 477, 1382);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
+  await enterHang(page, 2.4);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   const handed = await page.evaluate(() => ({
     picture: window.FlightModeller.received[0].Clip.pictureSize,
     metadata: window.__clipMetadata().pictureSize,
@@ -640,10 +645,9 @@ test("T02a-E216 the Clip is not modified", async ({ page }) => {
   page.on("request", (request) => bodies.push(request.postData()));
   await openWithClip(page, clipPath("c1382.mp4"));
   await markMoment(page, "Impact Timing", 231, 189, 1382);
-  await markMoment(page, "Landing Moment", 289, 477, 1382);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   await page.mouse.click(174, 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 1382", { timeout: 30000 });
@@ -691,7 +695,7 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
 
 test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) => {
   await openWithClip(page, clipPath("c1382.mp4"));
-  await page.mouse.click(1090, 347);
+  await page.mouse.click(1090, 289);
   await page.mouse.click(LL.x, LL.y);
   const markingTime = await page.evaluate(() => window.__markingTime());
   expect(markingTime.started).toBe(true);
@@ -699,10 +703,12 @@ test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) 
   await markMoment(page, "Impact Timing", 231, 189, 1382);
   await page.mouse.click(1090, 173);
   await page.mouse.click(IBP.x, IBP.y);
-  await markMoment(page, "Landing Moment", 289, 477, 1382);
+  await enterHang(page, 2.4);
+  await page.waitForFunction(() => window.FlightModeller.received.length === 1);
   const received = await page.evaluate(() => window.FlightModeller.received);
   expect(received).toHaveLength(1);
   expect(received[0]["Impact Timing"].frame).toBe(189);
-  expect(received[0]["Landing Moment"].frame).toBe(477);
-  await expect(page.locator("#hang-line-1")).toHaveText("2.4 s");
+  expect(received[0]["Hang Time"].seconds).toBe(2.4);
+  expect(received[0]["Landing Moment"]).toBeUndefined();
+  await expect(page.locator("#hang-time-input")).toHaveValue("2.4");
 });

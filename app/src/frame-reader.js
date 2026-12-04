@@ -46,7 +46,9 @@
     video.preload = "auto";
     video.src = clip.src;
 
-    var canvases = [document.createElement("canvas"), document.createElement("canvas")];
+    // Three canvases: the ball track compares a frame with the two before
+    // it, so three painted frames must stay readable at once.
+    var canvases = [document.createElement("canvas"), document.createElement("canvas"), document.createElement("canvas")];
     var slot = 0;
     var closed = false;
     var chain = Promise.resolve();
@@ -59,7 +61,7 @@
 
     function paint(frame) {
       var canvas = canvases[slot];
-      slot = 1 - slot;
+      slot = (slot + 1) % canvases.length;
       var width = video.videoWidth;
       var height = video.videoHeight;
       canvas.width = width;

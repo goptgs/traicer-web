@@ -1,10 +1,10 @@
 {
   "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
-  "sha256": "94a9fa9adae51068884a07b7ac38088b5116cfea411a7e2a02c097b3724a1c82",
+  "sha256": "df6e0e3df967b6e7525d0d5ff3cb292a28b789b5f824930fe0a51f4d6a38b6eb",
   "ffprobe": {
     "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
-    "duration": 4.136967,
-    "frames": 280,
+    "duration": 4.1567,
+    "frames": 281,
     "video": {
       "codec": "h264",
       "width": 1280,

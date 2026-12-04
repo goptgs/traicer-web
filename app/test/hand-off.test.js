@@ -8,10 +8,9 @@ const readyClip = {
   marks: {
     "Initial Ball Position": { x: 0.25, y: 0.75 },
     "Impact Timing": { frame: 10 },
-    "Landing Moment": { frame: 40 },
     "Landing Location": { x: 0.5, y: 0.5 },
   },
-  hangTime: { seconds: 0.25, exact: { numerator: 1, denominator: 4 } },
+  hangTime: { seconds: 2.3, exact: { numerator: 23, denominator: 10 } },
 };
 
 const clipRef = {
@@ -21,15 +20,13 @@ const clipRef = {
   pictureSize: { width: 1280, height: 720 },
 };
 
-test("handOffRecord returns null until all four, Hang Time and the Clip are ready", () => {
-  for (const name of ["Initial Ball Position", "Impact Timing", "Landing Moment", "Landing Location"]) {
+test("handOffRecord returns null until the three marks, Hang Time and the Clip are ready", () => {
+  for (const name of ["Initial Ball Position", "Impact Timing", "Landing Location"]) {
     const clip = JSON.parse(JSON.stringify(readyClip));
     clip.marks[name] = null;
     assert.equal(handOff.handOffRecord(clip, clipRef), null, name);
   }
   const before = JSON.parse(JSON.stringify(readyClip));
-  before.marks["Impact Timing"] = { frame: 40 };
-  before.marks["Landing Moment"] = { frame: 10 };
   before.hangTime = null;
   assert.equal(handOff.handOffRecord(before, clipRef), null);
   assert.equal(handOff.handOffRecord(readyClip, null), null);
@@ -41,8 +38,8 @@ test("handOffRecord returns null until all four, Hang Time and the Clip are read
     "Impact Timing",
     "Initial Ball Position",
     "Landing Location",
-    "Landing Moment",
   ]);
+  assert.equal(Object.hasOwn(record, "Landing Moment"), false);
 });
 
 test("pictureFraction is the identity for 16:9 and crops the other shapes", () => {
@@ -64,12 +61,12 @@ test("pictureFraction is the identity for 16:9 and crops the other shapes", () =
   assert.ok(tall.y > 0 && tallBottom.y < 1);
 });
 
-test("sameRecord compares the hand-off and ignores nothing", () => {
+test("sameRecord compares the hand-off, including Hang Time", () => {
   const left = handOff.handOffRecord(readyClip, clipRef);
   const right = handOff.handOffRecord(JSON.parse(JSON.stringify(readyClip)), clipRef);
   assert.equal(handOff.sameRecord(left, right), true);
   const moved = JSON.parse(JSON.stringify(readyClip));
-  moved.marks["Landing Moment"] = { frame: 41 };
+  moved.hangTime = { seconds: 2.4, exact: { numerator: 12, denominator: 5 } };
   const other = handOff.handOffRecord(moved, clipRef);
   assert.equal(handOff.sameRecord(left, other), false);
 });

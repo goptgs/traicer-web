@@ -3,8 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TrAIcer</title>
+  <title>TrAIcer: Traice the shot</title>
   <meta name="description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <meta property="og:title" content="TrAIcer: Traice the shot">
+  <meta property="og:description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <meta property="og:image" content="assets/og.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.png" type="image/png" sizes="32x32">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Rajdhani:wght@700&display=swap" rel="stylesheet">
@@ -19,14 +24,15 @@
   </header>
 
   <main class="wrap main">
+    <p class="screen-note">TrAIcer works on a desktop or laptop browser.</p>
     <section class="hero">
       <div class="hero-copy">
-        <h1>Trace the shot.</h1>
+        <h1>Traice the shot.</h1>
         <p class="promise">AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.</p>
         <a class="button hero-cta" href="/app/">Try the app</a>
 
         <form id="signup" class="signup" novalidate>
-          <p class="form-lead">We'll email you a sign-in link.</p>
+          <p class="form-lead">Sign up for early access and TrAIcer updates.</p>
           <label class="field-label" for="email">Email</label>
           <div class="signup-row">
             <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-describedby="signup-status">
@@ -34,69 +40,17 @@
           </div>
           <p id="signup-status" class="signup-status" role="status" aria-live="polite" aria-atomic="true"></p>
         </form>
+        <p class="email-note">We only use your email to send your sign-in link and TrAIcer news. We never sell it.</p>
       </div>
 
       <figure class="hero-visual">
-        <svg id="hero-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420" role="img" aria-labelledby="hero-scene-title hero-scene-desc">
-          <title id="hero-scene-title">Night fairway with a Traice</title>
-          <desc id="hero-scene-desc">A golf ball on a dark fairway with one smooth Traice arc rising and descending across the night sky.</desc>
-          <defs>
-            <linearGradient id="sky-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#071526"/>
-              <stop offset="0.72" stop-color="#0A1F34"/>
-              <stop offset="1" stop-color="#0C2838"/>
-            </linearGradient>
-            <filter id="traice-glow" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB">
-              <feGaussianBlur stdDeviation="2"/>
-            </filter>
-          </defs>
-
-          <g id="sky">
-            <rect width="640" height="420" fill="url(#sky-fill)"/>
+        <img src="assets/hero.jpg" width="1600" height="900" alt="A golfer on a fairway, with a Traice drawn from the ball.">
+        <svg id="traice" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path id="traice-glow" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#1AD6F5" stroke-width="6" vector-effect="non-scaling-stroke" opacity="0.55"/>
+            <path id="traice-outer" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#1AD6F5" stroke-width="3.5" vector-effect="non-scaling-stroke"/>
+            <path id="traice-inner" d="M728 518 C903 268, 880 123, 1010 115 C1080 111, 1043 293, 1055 468" stroke="#FFFFFF" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
           </g>
-
-          <g id="stars" fill="#FFFFFF">
-            <circle cx="36" cy="42" r="1.2" opacity="0.85"/>
-            <circle cx="78" cy="96" r="0.8" opacity="0.45"/>
-            <circle cx="128" cy="38" r="1" opacity="0.7"/>
-            <circle cx="168" cy="72" r="0.7" opacity="0.4"/>
-            <circle cx="214" cy="28" r="1.3" opacity="0.9"/>
-            <circle cx="252" cy="58" r="0.8" opacity="0.5"/>
-            <circle cx="292" cy="34" r="0.7" opacity="0.4"/>
-            <circle cx="404" cy="30" r="1.1" opacity="0.8"/>
-            <circle cx="448" cy="56" r="0.8" opacity="0.45"/>
-            <circle cx="492" cy="26" r="1.2" opacity="0.85"/>
-            <circle cx="534" cy="64" r="0.7" opacity="0.4"/>
-            <circle cx="578" cy="36" r="1" opacity="0.7"/>
-            <circle cx="612" cy="88" r="0.8" opacity="0.5"/>
-            <circle cx="48" cy="150" r="0.7" opacity="0.35"/>
-            <circle cx="600" cy="140" r="0.9" opacity="0.55"/>
-            <circle cx="186" cy="120" r="0.6" opacity="0.3"/>
-          </g>
-
-          <g id="fairway">
-            <rect x="0" y="318" width="640" height="102" fill="#0A1C2E"/>
-            <rect x="0" y="318" width="640" height="18" fill="#0E2C40"/>
-            <line id="horizon" x1="0" y1="318" x2="640" y2="318" stroke="#007A94" stroke-width="1.5"/>
-          </g>
-
-          <g id="pin">
-            <line x1="588" y1="268" x2="588" y2="318" stroke="#E8F4FA" stroke-width="1.5" stroke-linecap="round"/>
-            <path d="M588 270 L606 278 L588 286 Z" fill="#2EE8FF"/>
-          </g>
-
-          <g id="traice" fill="none" stroke-linecap="round" stroke-linejoin="round">
-            <path id="traice-glow" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5" opacity="0.55" filter="url(#traice-glow)"/>
-            <path id="traice-outer" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5"/>
-            <path id="traice-inner" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#FFFFFF" stroke-width="1.5"/>
-          </g>
-
-          <g id="ball">
-            <ellipse cx="100" cy="318" rx="11" ry="2.5" fill="#071526" opacity="0.55"/>
-            <circle cx="100" cy="310" r="8" fill="#FFFFFF"/>
-          </g>
-
-          <text id="traice-label" x="324" y="68" text-anchor="middle" font-family="Rajdhani, sans-serif" font-size="18" font-weight="700" fill="#E8F4FA" letter-spacing="0.08em">Traice</text>
         </svg>
       </figure>
     </section>
@@ -115,6 +69,22 @@
         <p>A clean Traice on the Traicer you keep.</p>
       </li>
     </ul>
+
+    <section class="how" aria-labelledby="how-heading">
+      <h2 id="how-heading">How it works</h2>
+      <ol class="steps">
+        <li>Upload a Clip</li>
+        <li>Mark the shot</li>
+        <li>Watch the Traice and Export your Traicer</li>
+      </ol>
+      <p class="token">Each Traicer you Export uses 1 Token.</p>
+    </section>
+
+    <section class="who" aria-labelledby="who-heading">
+      <h2 id="who-heading">Who it's for</h2>
+      <p>Golfers put a Traice on their own shots.</p>
+      <p>Coaches Traice a player's clip and export the Traicer.</p>
+    </section>
   </main>
 
   <footer class="site-footer">

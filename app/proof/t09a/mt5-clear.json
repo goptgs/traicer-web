@@ -5,7 +5,7 @@
       "markingTime": {
         "started": true,
         "counting": true,
-        "milliseconds": 719.1000000000931
+        "milliseconds": 680.0999999996275
       }
     },
     {
@@ -13,7 +13,7 @@
       "markingTime": {
         "started": true,
         "counting": true,
-        "milliseconds": 821.2000000000698
+        "milliseconds": 783.9000000003725
       }
     },
     {
@@ -21,7 +21,7 @@
       "markingTime": {
         "started": true,
         "counting": true,
-        "milliseconds": 1324.4000000000233
+        "milliseconds": 1286.199999999255
       }
     },
     {
@@ -29,7 +29,7 @@
       "markingTime": {
         "started": true,
         "counting": true,
-        "milliseconds": 1352.3000000000466
+        "milliseconds": 1319.800000000745
       }
     }
   ]

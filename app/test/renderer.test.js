@@ -45,7 +45,7 @@ function fitBetween(it, lm) {
   return { startFrame: it, endFrame: lm, points: points };
 }
 
-test("pointsUpTo is empty before Impact Timing and stops at Landing Moment", () => {
+test("pointsUpTo is empty before Impact Timing and stays whole after the landing frame", () => {
   const it = 31;
   const lm = 211;
   const fit = fitBetween(it, lm);
