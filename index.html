@@ -2,301 +2,205 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=1280">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TrAIcer</title>
-  <style>
-    @font-face {
-      font-family: "Rajdhani";
-      font-style: normal;
-      font-weight: 700;
-      font-display: block;
-      src: url("fonts/Rajdhani-Bold.ttf") format("truetype");
-    }
-
-    @font-face {
-      font-family: "Inter";
-      font-style: normal;
-      font-weight: 100 900;
-      font-display: block;
-      src: url("fonts/Inter-Variable.ttf") format("truetype");
-    }
-
-    html,
-    body {
-      margin: 0;
-      padding: 0;
-      background: #071526;
-      overflow: hidden;
-    }
-
-    #screen-a {
-      position: relative;
-      width: 1280px;
-      height: 800px;
-      background: #071526;
-      overflow: hidden;
-    }
-
-    #screen-a > svg {
-      display: block;
-      width: 1280px;
-      height: 800px;
-    }
-
-    svg text {
-      text-rendering: geometricPrecision;
-    }
-
-    /*
-      T-02a: activating it opens the browser's own file chooser for one Clip.
-    */
-    #upload {
-      position: absolute;
-      left: 566px;
-      top: 468px;
-      width: 148px;
-      height: 48px;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 8px;
-      background: transparent;
-      appearance: none;
-      cursor: pointer;
-      font-size: 0;
-      line-height: 0;
-      color: transparent;
-    }
-
-    #upload:focus,
-    #upload:focus-visible {
-      outline: none;
-    }
-
-    #screen-editor {
-      position: relative;
-      width: 1280px;
-      height: 800px;
-      background: #071526;
-      overflow: hidden;
-    }
-
-    #screen-editor > svg {
-      display: block;
-      width: 1280px;
-      height: 800px;
-    }
-
-    #export[aria-disabled="false"] {
-      cursor: pointer;
-    }
-  </style>
+  <meta name="description" content="AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Rajdhani:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
-  <main id="screen-a">
-    <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
-      <rect id="night" x="0" y="0" width="1280" height="800" fill="#071526"/>
-      <rect id="topbar" x="0" y="0" width="1280" height="56" fill="#071526"/>
-      <rect id="topbar-rule" x="0" y="55" width="1280" height="1" fill="#16344A"/>
-      <text id="wordmark" x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
-      <rect id="hand-in-target" x="120" y="138" width="1040" height="500" rx="16" ry="16" fill="rgba(46,232,255,0.04)" stroke="#1AD6F5" stroke-width="1.75" stroke-dasharray="10 9" pointer-events="none"/>
-      <g id="upload-icon" fill="none" stroke="#2EE8FF" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M618,306 L618,318 L662,318 L662,306"/>
-        <line x1="640" y1="306" x2="640" y2="278"/>
-        <path d="M628,290 L640,274 L652,290"/>
-      </g>
-      <text id="message-main" x="640" y="396" text-anchor="middle" font-family="Rajdhani" font-size="36" font-weight="700" fill="#FFFFFF" letter-spacing="0.2">Load up your shot clip(s) to start traicing</text>
-      <text id="message-sub" x="640" y="424" text-anchor="middle" font-family="Inter" font-size="16" font-weight="300" fill="#E8F4FA">It's most optimal to just load videos of your trimmed shot(s)</text>
-      <g id="upload-visual">
-        <rect x="566" y="468" width="148" height="48" rx="8" ry="8" fill="#2EE8FF"/>
-        <text id="upload-label" x="640" y="499" text-anchor="middle" font-family="Rajdhani" font-size="18" font-weight="700" fill="#0A1A2C" letter-spacing="0.8">UPLOAD</text>
-      </g>
-    </svg>
-    <button type="button" id="upload" aria-label="UPLOAD"></button>
+  <header class="site-header">
+    <div class="wrap header-bar">
+      <p class="wordmark">Tr<span>AI</span>cer</p>
+      <a class="button" href="/app/">Try the app</a>
+    </div>
+  </header>
+
+  <main class="wrap main">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Trace the shot.</h1>
+        <p class="promise">AI-powered, fast, simple, reliable golf shot tracer for golfers and coaches, in your desktop or laptop browser.</p>
+        <a class="button hero-cta" href="/app/">Try the app</a>
+
+        <form id="signup" class="signup" novalidate>
+          <p class="form-lead">We'll email you a sign-in link.</p>
+          <label class="field-label" for="email">Email</label>
+          <div class="signup-row">
+            <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-describedby="signup-status">
+            <button type="submit" id="signup-submit" class="button button-quiet">Send link</button>
+          </div>
+          <p id="signup-status" class="signup-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        </form>
+      </div>
+
+      <figure class="hero-visual">
+        <svg id="hero-scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420" role="img" aria-labelledby="hero-scene-title hero-scene-desc">
+          <title id="hero-scene-title">Night fairway with a Traice</title>
+          <desc id="hero-scene-desc">A golf ball on a dark fairway with one smooth Traice arc rising and descending across the night sky.</desc>
+          <defs>
+            <linearGradient id="sky-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#071526"/>
+              <stop offset="0.72" stop-color="#0A1F34"/>
+              <stop offset="1" stop-color="#0C2838"/>
+            </linearGradient>
+            <filter id="traice-glow" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB">
+              <feGaussianBlur stdDeviation="2"/>
+            </filter>
+          </defs>
+
+          <g id="sky">
+            <rect width="640" height="420" fill="url(#sky-fill)"/>
+          </g>
+
+          <g id="stars" fill="#FFFFFF">
+            <circle cx="36" cy="42" r="1.2" opacity="0.85"/>
+            <circle cx="78" cy="96" r="0.8" opacity="0.45"/>
+            <circle cx="128" cy="38" r="1" opacity="0.7"/>
+            <circle cx="168" cy="72" r="0.7" opacity="0.4"/>
+            <circle cx="214" cy="28" r="1.3" opacity="0.9"/>
+            <circle cx="252" cy="58" r="0.8" opacity="0.5"/>
+            <circle cx="292" cy="34" r="0.7" opacity="0.4"/>
+            <circle cx="404" cy="30" r="1.1" opacity="0.8"/>
+            <circle cx="448" cy="56" r="0.8" opacity="0.45"/>
+            <circle cx="492" cy="26" r="1.2" opacity="0.85"/>
+            <circle cx="534" cy="64" r="0.7" opacity="0.4"/>
+            <circle cx="578" cy="36" r="1" opacity="0.7"/>
+            <circle cx="612" cy="88" r="0.8" opacity="0.5"/>
+            <circle cx="48" cy="150" r="0.7" opacity="0.35"/>
+            <circle cx="600" cy="140" r="0.9" opacity="0.55"/>
+            <circle cx="186" cy="120" r="0.6" opacity="0.3"/>
+          </g>
+
+          <g id="fairway">
+            <rect x="0" y="318" width="640" height="102" fill="#0A1C2E"/>
+            <rect x="0" y="318" width="640" height="18" fill="#0E2C40"/>
+            <line id="horizon" x1="0" y1="318" x2="640" y2="318" stroke="#007A94" stroke-width="1.5"/>
+          </g>
+
+          <g id="pin">
+            <line x1="588" y1="268" x2="588" y2="318" stroke="#E8F4FA" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M588 270 L606 278 L588 286 Z" fill="#2EE8FF"/>
+          </g>
+
+          <g id="traice" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path id="traice-glow" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5" opacity="0.55" filter="url(#traice-glow)"/>
+            <path id="traice-outer" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#1AD6F5" stroke-width="3.5"/>
+            <path id="traice-inner" d="M100 310 C175 286, 236 92, 324 90 C412 90, 480 240, 536 312" stroke="#FFFFFF" stroke-width="1.5"/>
+          </g>
+
+          <g id="ball">
+            <ellipse cx="100" cy="318" rx="11" ry="2.5" fill="#071526" opacity="0.55"/>
+            <circle cx="100" cy="310" r="8" fill="#FFFFFF"/>
+          </g>
+
+          <text id="traice-label" x="324" y="68" text-anchor="middle" font-family="Rajdhani, sans-serif" font-size="18" font-weight="700" fill="#E8F4FA" letter-spacing="0.08em">Traice</text>
+        </svg>
+      </figure>
+    </section>
+
+    <ul class="benefits">
+      <li class="benefit">
+        <h2>Fast</h2>
+        <p>A Traice on your clip, without a long setup.</p>
+      </li>
+      <li class="benefit">
+        <h2>Simple</h2>
+        <p>Mark the shot in the browser. Nothing to install.</p>
+      </li>
+      <li class="benefit">
+        <h2>Reliable</h2>
+        <p>A clean Traice on the Traicer you keep.</p>
+      </li>
+    </ul>
   </main>
-  <template id="editor-template">
-    <main id="screen-editor">
-      <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
-        <rect id="editor-night" x="0" y="0" width="1280" height="800" fill="#071526"/>
-        <rect id="editor-topbar" x="0" y="0" width="1280" height="56" fill="#071526"/>
-        <rect id="editor-topbar-rule" x="0" y="55" width="1280" height="1" fill="#16344A"/>
-        <text id="editor-wordmark" x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
-        <g id="thumbnail-column">
-          <rect x="20" y="88" width="116" height="432" fill="#0A1C2E" rx="8" ry="8"/>
-          <rect id="thumbnail-scroll-track" x="126" y="94" width="3" height="420" fill="#16344A" rx="1.5" ry="1.5"/>
-          <rect id="thumbnail-scroll-thumb" x="126" y="94" width="3" height="72" fill="#007A94" rx="1.5" ry="1.5"/>
-          <g id="thumbnail-tile">
-            <clipPath id="thumbnail-clip"><rect x="26" y="94" width="96" height="54" rx="6" ry="6"/></clipPath>
-            <image href="media/s3_editor_jim_thumbnail.jpg" x="26" y="94" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip)"/>
-            <rect x="26" y="94" width="96" height="54" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
-            <circle id="thumbnail-pip" cx="113" cy="139" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1" display="none"/>
-            <text id="thumbnail-label" x="26" y="164" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
-          </g>
-        </g>
-        <g id="clip-window">
-          <rect x="152" y="88" width="768" height="432" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
-          <clipPath id="clip-still-clip"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
-          <image id="clip-still" href="media/s3_editor_jim_clip_still_880x495.jpg" x="152" y="88" width="768" height="432" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-still-clip)"/>
-          <g id="clip-video-slot"></g>
-          <rect id="picture-hit" x="152" y="88" width="768" height="432" fill="#071526" fill-opacity="0"/>
-          <g id="place-marks"></g>
-          <g id="crosshair" display="none" pointer-events="none"></g>
-        </g>
-        <g id="timeline">
-          <rect x="152" y="530" width="768" height="52" fill="#0A1C2E" rx="8" ry="8"/>
-          <polygon id="timeline-play" role="button" points="169,548 184,556 169,564" fill="#E8F4FA"/>
-          <rect id="timeline-track" x="196" y="554" width="712" height="4" fill="#16344A" rx="2" ry="2"/>
-          <rect id="play-fill" x="196" y="554" width="0" height="4" fill="#2EE8FF" rx="2" ry="2" display="none"/>
-          <g id="moment-ticks"></g>
-          <circle id="timeline-playhead" cx="204" cy="556" r="6" fill="#2EE8FF"/>
-        </g>
-        <g id="frame-step">
-          <g id="step-back" role="button">
-            <rect x="152" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
-            <text x="166" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">‹</text>
-          </g>
-          <g id="step-forward" role="button">
-            <rect x="186" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
-            <text x="200" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">›</text>
-          </g>
-          <text id="play-state" role="button" x="224" y="611" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA">Pause</text>
-          <g id="mark-this-frame" role="button" display="none">
-            <rect x="280" y="592" width="148" height="28" fill="#0A1C2E" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
-          </g>
-          <text id="frame-indicator" x="920" y="611" text-anchor="end" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3">Frame 1</text>
-        </g>
-        <g id="marks-rail">
-          <rect x="940" y="88" width="300" height="557" fill="#0A1C2E" rx="10" ry="10"/>
-          <rect id="row-highlight" x="950" y="146" width="280" height="54" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6" display="none"/>
-          <text id="marks-title" x="958" y="116" font-family="Rajdhani" font-size="18" font-weight="700" fill="#2EE8FF" text-anchor="start" letter-spacing="0.4">Marks</text>
-          <text id="marks-sub" x="958" y="136" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">By eye on this Clip</text>
-          <g id="mark-initial-ball-position" role="button">
-            <rect x="950" y="146" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="176" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="172" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Initial Ball Position</text>
-            <text id="status-initial-ball-position" x="988" y="190" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="204" width="264" height="1" fill="#16344A"/>
-          </g>
-          <g id="mark-impact-timing" role="button">
-            <rect x="950" y="204" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="234" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="230" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Impact Timing</text>
-            <text id="status-impact-timing" x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="262" width="264" height="1" fill="#16344A"/>
-          </g>
-          <g id="mark-landing-moment" role="button">
-            <rect x="950" y="262" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="292" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="288" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Moment</text>
-            <text id="status-landing-moment" x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="320" width="264" height="1" fill="#16344A"/>
-          </g>
-          <g id="mark-landing-location" role="button">
-            <rect x="950" y="320" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="350" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="346" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Location</text>
-            <text id="status-landing-location" x="988" y="364" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="378" width="264" height="1" fill="#16344A"/>
-          </g>
-          <g id="hang-time">
-            <rect x="952" y="513" width="276" height="116" fill="#0D2438" rx="8" ry="8"/>
-            <text id="hang-time-title" x="968" y="539" font-family="Rajdhani" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0.3">Hang Time</text>
-            <text id="hang-line-1" x="968" y="563" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Worked out from Impact Timing</text>
-            <text id="hang-line-2" x="968" y="581" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">and Landing Moment when both</text>
-            <text id="hang-line-3" x="968" y="599" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">are marked.</text>
-          </g>
-        </g>
-        <g id="selection-ui"></g>
-        <g id="message-5a" display="none">
-          <rect x="152" y="628" width="768" height="36" fill="#0D2438" stroke="#FFD60A" stroke-width="1" rx="8" ry="8"/>
-        </g>
-      </svg>
-    </main>
-  </template>
+
+  <footer class="site-footer">
+    <div class="wrap">© 2026 PTGS LLC</div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script>
-    function loadLocalScript(url) {
-      var xhr = new XMLHttpRequest();
-      xhr.open("GET", url, false);
-      xhr.send(null);
-      if (xhr.status !== 200) {
-        throw new Error("Could not load " + url);
+    // Public anon key only. Never put a service-role key or any other secret in this page.
+    const SUPABASE_URL = "https://lxgdmsmvlsgndsntyhra.supabase.co";
+    const SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY";
+    const EMAIL_REDIRECT_TO = "https://traicer.golf/app/";
+
+    const form = document.getElementById("signup");
+    const emailInput = document.getElementById("email");
+    const submitButton = document.getElementById("signup-submit");
+    const statusEl = document.getElementById("signup-status");
+    const submitLabel = submitButton.textContent;
+
+    function signUpConfigured() {
+      return typeof SUPABASE_ANON_KEY === "string"
+        && SUPABASE_ANON_KEY.trim() !== ""
+        && SUPABASE_ANON_KEY !== "REPLACE_WITH_SUPABASE_ANON_KEY";
+    }
+
+    function validEmail(value) {
+      const email = value.trim();
+      if (!email || email.length > 254) return false;
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    }
+
+    function setStatus(message, state) {
+      statusEl.textContent = message;
+      if (state) statusEl.dataset.state = state;
+      else delete statusEl.dataset.state;
+    }
+
+    function setBusy(busy) {
+      submitButton.disabled = busy;
+      submitButton.textContent = busy ? "Sending…" : submitLabel;
+      form.setAttribute("aria-busy", busy ? "true" : "false");
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const email = emailInput.value.trim();
+
+      if (!validEmail(email)) {
+        emailInput.setAttribute("aria-invalid", "true");
+        setStatus("Enter a valid email address.", "error");
+        emailInput.focus();
+        return;
       }
-      (0, eval)(xhr.responseText);
-    }
-    loadLocalScript("src/marking-assistant.js");
-    loadLocalScript("src/hand-off.js");
-    loadLocalScript("src/frame-reader.js");
-    loadLocalScript("src/ball-tracker.js");
-    loadLocalScript("src/flight-fit.js");
-    loadLocalScript("src/style.js");
-    loadLocalScript("src/flight-modeller.js");
-    loadLocalScript("src/marking-time.js");
-    loadLocalScript("src/clip-intake.js");
-    loadLocalScript("src/playback-copy.js");
-    loadLocalScript("src/renderer.js");
-    loadLocalScript("src/cashier.js");
-    loadLocalScript("src/export-rules.js");
-    loadLocalScript("src/exporter.js");
-    loadLocalScript("src/editor-ui.js");
 
-    var clipFile = document.createElement("input");
-    clipFile.type = "file";
-    clipFile.id = "clip-file";
-    clipFile.accept = "video/*";
-    clipFile.hidden = true;
-    document.body.appendChild(clipFile);
+      emailInput.setAttribute("aria-invalid", "false");
 
-    var intakeGeneration = 0;
-    var UNREADABLE_LINE = "This Clip can't be read. Try another video file.";
+      if (!signUpConfigured()) {
+        setStatus("Sign-up is not configured yet.", "error");
+        return;
+      }
 
-    function removeUnreadable() {
-      var line = document.getElementById("clip-unreadable");
-      if (line && line.parentNode) line.parentNode.removeChild(line);
-    }
+      const createClient = typeof supabase !== "undefined" && supabase && supabase.createClient;
+      if (typeof createClient !== "function") {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+        return;
+      }
 
-    function showUnreadable() {
-      removeUnreadable();
-      var svg = document.querySelector("#screen-a > svg");
-      if (!svg) return;
-      var line = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      line.setAttribute("id", "clip-unreadable");
-      line.setAttribute("x", "640");
-      line.setAttribute("y", "540");
-      line.setAttribute("text-anchor", "middle");
-      line.setAttribute("font-family", "Inter");
-      line.setAttribute("font-size", "12");
-      line.setAttribute("font-weight", "400");
-      line.setAttribute("fill", "#C9D8E3");
-      line.textContent = UNREADABLE_LINE;
-      svg.appendChild(line);
-    }
+      setBusy(true);
+      setStatus("Sending your sign-in link.", "pending");
 
-    document.getElementById("upload").addEventListener("click", function () {
-      clipFile.value = "";
-      clipFile.click();
-    });
-    clipFile.addEventListener("change", function () {
-      var file = clipFile.files && clipFile.files[0];
-      if (!file) return;
-      removeUnreadable();
-      intakeGeneration += 1;
-      var generation = intakeGeneration;
-      window.ClipIntake.prepare(file, generation).then(function (ready) {
-        if (generation !== intakeGeneration) {
-          URL.revokeObjectURL(ready.clipSource.src);
-          URL.revokeObjectURL(ready.thumbnailUrl);
-          return;
+      try {
+        const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { error } = await client.auth.signInWithOtp({
+          email: email,
+          options: { emailRedirectTo: EMAIL_REDIRECT_TO }
+        });
+        if (error) {
+          setStatus("We could not send the sign-in link. Please try again.", "error");
+        } else {
+          setStatus("Check your inbox for your sign-in link.", "success");
         }
-        var fragment = document.getElementById("editor-template").content.cloneNode(true);
-        fragment.querySelector("#thumbnail-tile image").setAttribute("href", ready.thumbnailUrl);
-        document.body.appendChild(fragment);
-        document.getElementById("screen-a").hidden = true;
-        window.startMarkingEditor(ready.clipSource);
-      }, function (reason) {
-        if (generation !== intakeGeneration) return;
-        console.info("Clip not ready:", reason);
-        showUnreadable();
-      });
+      } catch (err) {
+        setStatus("We could not send the sign-in link. Please try again.", "error");
+      } finally {
+        setBusy(false);
+      }
     });
   </script>
 </body>
