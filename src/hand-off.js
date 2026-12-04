@@ -69,7 +69,7 @@
   // (PM, 4 Dec 2026, 8:24 AM ET). Hang Time goes when it is on the Clip,
   // marked estimated when it is the Flight Modeller's estimate. Tracked
   // Ball Positions go when there are at least three; otherwise the Flight
-  // Modeller tracks the ball. There is no Landing Moment.
+  // Modeller tracks the ball.
   function handOffRecord(clip, clipRef) {
     if (!clip || !clip.marks || !clipRef || !clipRef.pictureSize) return null;
     var initial = clip.marks["Initial Ball Position"];

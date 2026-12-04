@@ -76,13 +76,11 @@ async function commitStep(page) {
   await page.locator("#step-commit").click();
 }
 
+// marks.hang: a test shortcut for a Hang Time the Customer has already
+// adjusted, so the first Flight Fit uses it and no estimate is made.
 async function hangSeconds(page, marks) {
   if (marks.hang != null && marks.hang !== "") return Number(marks.hang);
-  if (marks.lm == null) return null;
-  const rate = await page.evaluate(() => window.__clipMetadata().frameRate);
-  const seconds = (marks.lm - marks.it) * rate.denominator / rate.numerator;
-  const tenths = Math.round(seconds * 10);
-  return Math.min(10, Math.max(0.1, tenths / 10));
+  return null;
 }
 
 // On Watch, the Hang Time field.

@@ -154,7 +154,7 @@ test.describe("paid iteration", () => {
       ibp: drive.appPoint(480, 520, LANDSCAPE),
       ll: LL,
       it: 31,
-      lm: 211,
+      hang: 3,
       frameCount: FRAME_COUNT,
     });
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });

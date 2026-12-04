@@ -54,7 +54,7 @@ async function marked(page) {
     ibp: IBP,
     ll: LL,
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: 240,
     waitForTrack: false,
   });

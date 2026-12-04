@@ -36,30 +36,30 @@ test("pictureToApp(pictureFraction(p)) round-trips for 16:9 and 9:16", () => {
   });
 });
 
-function fitBetween(it, lm) {
+function fitBetween(it, landingFrame) {
   const points = [];
   let frame;
-  for (frame = it; frame <= lm; frame += 1) {
+  for (frame = it; frame <= landingFrame; frame += 1) {
     points.push({ frame: frame, x: frame / 1000, y: 0.25 });
   }
-  return { startFrame: it, endFrame: lm, points: points };
+  return { startFrame: it, endFrame: landingFrame, points: points };
 }
 
 test("pointsUpTo is empty before Impact Timing and stays whole after the landing frame", () => {
   const it = 31;
-  const lm = 211;
-  const fit = fitBetween(it, lm);
+  const landingFrame = 211;
+  const fit = fitBetween(it, landingFrame);
   assert.deepEqual(Renderer.pointsUpTo(fit, it - 1), []);
   const atImpact = Renderer.pointsUpTo(fit, it);
   assert.equal(atImpact.length, 1);
   assert.equal(atImpact[0].frame, it);
-  const atLanding = Renderer.pointsUpTo(fit, lm);
-  assert.equal(atLanding.length, lm - it + 1);
+  const atLanding = Renderer.pointsUpTo(fit, landingFrame);
+  assert.equal(atLanding.length, landingFrame - it + 1);
   assert.equal(atLanding[0].frame, it);
-  assert.equal(atLanding[atLanding.length - 1].frame, lm);
+  assert.equal(atLanding[atLanding.length - 1].frame, landingFrame);
   const atEnd = Renderer.pointsUpTo(fit, 240);
-  assert.equal(atEnd.length, lm - it + 1);
-  assert.equal(atEnd[atEnd.length - 1].frame, lm);
+  assert.equal(atEnd.length, landingFrame - it + 1);
+  assert.equal(atEnd[atEnd.length - 1].frame, landingFrame);
   const mid = Renderer.pointsUpTo(fit, 121);
   assert.equal(mid.length, 91);
   let index;

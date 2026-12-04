@@ -135,7 +135,7 @@ async function markLandscape(page) {
     ibp: drive.appPoint(480, 520, LANDSCAPE),
     ll: drive.appPoint(768, 295, LANDSCAPE),
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: 240,
   });
 }
@@ -146,7 +146,7 @@ async function markPortrait(page) {
     ibp: drive.appPoint(180, 400, PORTRAIT_SIZE),
     ll: drive.appPoint(232, 280, PORTRAIT_SIZE),
     it: 31,
-    lm: 151,
+    hang: 2,
     frameCount: 180,
   });
 }
@@ -167,7 +167,7 @@ test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ 
     ibp: drive.appPoint(480, 520, LANDSCAPE),
     ll: drive.appPoint(768, 295, LANDSCAPE),
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: 240,
   });
   await ready(page);

@@ -396,7 +396,7 @@ const ARC_PICTURE = { width: 1280, height: 720 };
 const ARC_IBP = drive.appPoint(480, 520, ARC_PICTURE);
 const ARC_LL = drive.appPoint(768, 295, ARC_PICTURE);
 const ARC_IT = 31;
-const ARC_LM = 211;
+const ARC_HANG = 3;
 const ARC_FRAMES = 240;
 const CHIP_TEXT = 'Working out your Traice\u2026';
 const t09bProof = {};
@@ -458,7 +458,7 @@ async function placeArcMarks(page) {
     ibp: ARC_IBP,
     ll: ARC_LL,
     it: ARC_IT,
-    lm: ARC_LM,
+    hang: ARC_HANG,
     frameCount: ARC_FRAMES,
     // Return on Create Traice, while the Flight Modeller is still working.
     waitForTrack: false,

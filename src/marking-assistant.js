@@ -1,12 +1,9 @@
 /*
  * Marking Assistant. Keeps the marks and the Hang Time for one Clip.
  *
- * Hang Time is a number the Customer enters. It is not worked out from
- * a Landing Moment. The field steps by 0.1 s, from 0.1 s to 10 s.
- * It stays empty until the Customer enters it. Initial Ball Position,
- * Impact Timing and Landing Location do not change it.
- *
- * There is no Landing Moment.
+ * Hang Time is the Flight Modeller's estimate (hangEstimated true) until
+ * the Customer adjusts it on Watch. The field steps by 0.1 s, from 0.1 s
+ * to 10 s. It is empty until the first estimate.
  *
  * Tracked Ball Positions are kept on the Clip too: one per frame after
  * Impact Timing, each found by tracking or set by the Customer (corrected).

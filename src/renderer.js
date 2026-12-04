@@ -111,9 +111,9 @@
   function pointsUpTo(flightFit, frame) {
     if (!flightFit || !flightFit.points) return [];
     var it = flightFit.startFrame;
-    var lm = flightFit.endFrame;
+    var landingFrame = flightFit.endFrame;
     if (typeof frame !== "number" || frame < it) return [];
-    var limit = frame < lm ? frame : lm;
+    var limit = frame < landingFrame ? frame : landingFrame;
     var out = [];
     var index;
     for (index = 0; index < flightFit.points.length; index += 1) {

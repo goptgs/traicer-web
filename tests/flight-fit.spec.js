@@ -57,7 +57,7 @@ async function marked(page) {
     ibp: IBP,
     ll: LL,
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: 240,
   });
 }
@@ -91,7 +91,7 @@ test("an empty track asks for the ball; three clicks fit by the marks fallback w
     window.__forceEmptyTrack = true;
   });
   await openWithClip(page, CLIP);
-  await drive.placeMarks(page, { ibp: IBP, ll: LL, it: 31, lm: 211, frameCount: 240, waitForTrack: false });
+  await drive.placeMarks(page, { ibp: IBP, ll: LL, it: 31, hang: 3, frameCount: 240, waitForTrack: false });
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   const asked = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   expect(asked.status).toBe("needs-ball");

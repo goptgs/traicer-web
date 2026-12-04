@@ -10,7 +10,9 @@ const PICTURE = { width: 1280, height: 720 };
 const IBP = drive.appPoint(480, 520, PICTURE);
 const LL = drive.appPoint(768, 295, PICTURE);
 const IT = 31;
-const LM = 211;
+const HANG = 3;
+// Impact Timing plus Hang Time (3 s at 60 fps): the landing frame.
+const LANDING_FRAME = IT + 180;
 const FRAME_COUNT = 240;
 const CHIP_TEXT = "Working out your Traice\u2026";
 
@@ -46,8 +48,8 @@ test.beforeEach(async ({ page }) => {
   page.on("download", (item) => downloads.push(item.suggestedFilename()));
 });
 
-// Flow v2: Ball at impact, Landing, Create Traice. LM gives the Hang Time
-// (3.0 s), put on the Clip as the Customer's. early: return on Create
+// Flow v2: Ball at impact, Landing, Create Traice, with a Hang Time of
+// 3.0 s already adjusted by the Customer (test shortcut). early: return on Create
 // Traice, while the Flight Modeller is still working.
 async function marked(page, early) {
   await openWithClip(page, CLIP);
@@ -55,7 +57,7 @@ async function marked(page, early) {
     ibp: IBP,
     ll: LL,
     it: IT,
-    lm: LM,
+    hang: HANG,
     frameCount: FRAME_COUNT,
     waitForTrack: !early,
   });
@@ -297,7 +299,7 @@ test("T08-progressive the Traice follows the playhead", async ({ page }) => {
       expect(sample.pointCount).toBe(0);
       expect(sample.drawnTo).toBeNull();
     } else {
-      expect(Math.abs(sample.drawnTo - Math.min(sample.frame, LM))).toBeLessThanOrEqual(1);
+      expect(Math.abs(sample.drawnTo - Math.min(sample.frame, LANDING_FRAME))).toBeLessThanOrEqual(1);
     }
   });
   expect(samples.some((sample) => sample.frame < IT)).toBe(true);
@@ -336,7 +338,7 @@ test("T08-C the complete Traice stays after landing", async ({ page }) => {
     };
   });
   expect(landed.view.pointCount).toBe(181);
-  expect(landed.view.drawnTo).toBe(LM);
+  expect(landed.view.drawnTo).toBe(LANDING_FRAME);
   expect(landed.sameAsLanding).toBe(true);
   expect(landed.lines).toBeGreaterThan(10);
   expect(landed.glow).toBe(landed.lines);
@@ -388,7 +390,7 @@ test("T08-retraice a moved Landing Location is drawn again", async ({ page }) =>
 test("T08 a Hang Time change on Watch refits and redraws", async ({ page }) => {
   await marked(page);
   await whenReady(page);
-  expect(await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame)).toBe(LM);
+  expect(await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame)).toBe(LANDING_FRAME);
   await page.evaluate(() => {
     window.__seen = [];
     window.Renderer.onChange((state) => { window.__seen.push(state); });

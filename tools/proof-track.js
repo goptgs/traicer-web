@@ -2,7 +2,7 @@
  * Proof stills of the ball track. Synthetic clips only in this build.
  * The Builder runs the live proof on Jim's Amelia Clip separately.
  *
- * node tools/proof-track.js --clip <file> --ibp ax,ay --ll ax,ay --it N --lm N [--frames a,b,c] [--fit] [--empty-track] --out <dir>
+ * node tools/proof-track.js --clip <file> --ibp ax,ay --ll ax,ay --it N [--hang S] [--frames a,b,c] [--fit] [--empty-track] --out <dir>
  *
  * --fit draws the Flight Fit and writes flight-fit.json.
  * --empty-track sets window.__forceEmptyTrack before load, so the fit
@@ -77,7 +77,7 @@ async function main() {
   const ibp = pair(required("ibp"));
   const ll = pair(required("ll"));
   const it = Number(required("it"));
-  const lm = Number(required("lm"));
+  const hang = option("hang");
   const out = path.resolve(required("out"));
   const listed = option("frames");
   const drawFit = flag("fit");
@@ -97,7 +97,7 @@ async function main() {
     }
     await drive.openWithClip(page, clip);
     const frameCount = await page.evaluate(() => window.__clipMetadata().frameCount);
-    await drive.placeMarks(page, { ibp: ibp, ll: ll, it: it, lm: lm, frameCount: frameCount });
+    await drive.placeMarks(page, { ibp: ibp, ll: ll, it: it, hang: hang, frameCount: frameCount });
     const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => ({
       generation: current.generation,
       status: current.status,
@@ -111,7 +111,7 @@ async function main() {
     const frames = listed
       ? listed.split(",").map(Number)
       : (drawFit
-        ? fitDefaultFrames(it, settled.track.lastFrame, lm)
+        ? fitDefaultFrames(it, settled.track.lastFrame, settled.flightFit ? settled.flightFit.endFrame : settled.track.lastFrame)
         : defaultFrames(it, settled.track.lastFrame));
     const pictures = await page.evaluate(async (spec) => {
       const wanted = spec.frames;

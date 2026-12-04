@@ -86,7 +86,7 @@ async function markLandscape(page) {
     ibp: drive.appPoint(480, 520, LANDSCAPE),
     ll: drive.appPoint(768, 295, LANDSCAPE),
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: FRAME_COUNT,
     // Return on Create Traice; the tests wait for the Traice themselves.
     waitForTrack: false,
