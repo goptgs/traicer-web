@@ -5,7 +5,6 @@ const fs = require("node:fs");
 const { openWithClip } = require("./helpers/clip");
 const { ensureC1382 } = require("../test/make-clips");
 
-const BASE = "cursor/t-06b-flight-fit-f475";
 const ARC = [[100, 200], [400, 100], [700, 250]];
 const ARC_POINTS = "100.00,200.00 400.00,100.00 700.00,250.00";
 
@@ -230,26 +229,10 @@ test("T07-no pick", async ({ page }) => {
   const text = await page.locator("#screen-editor").innerText();
   expect(text.includes("Style")).toBe(false);
 
-  const diff = execFileSync("git", ["diff", "--no-color", "--unified=0", BASE, "--", "index.html"], { encoding: "utf8" });
-  const added = diff.split("\n").filter((line) => line.startsWith("+") && !line.startsWith("+++"));
-  const removed = diff.split("\n").filter((line) => line.startsWith("-") && !line.startsWith("---"));
-  expect(removed).toEqual([]);
-  expect(added).toEqual([
-    '+',
-    '+    #export[aria-disabled="false"] {',
-    '+      cursor: pointer;',
-    '+    }',
-    '+    loadLocalScript("src/style.js");',
-    '+    loadLocalScript("src/renderer.js");',
-    '+    loadLocalScript("src/cashier.js");',
-    '+    loadLocalScript("src/export-rules.js");',
-    '+    loadLocalScript("src/exporter.js");',
-  ]);
-  expect(diff.includes("editor-template")).toBe(false);
-  expect(diff.includes("id=\"screen-a\"")).toBe(false);
-
-  const screenSpec = execFileSync("git", ["diff", "--no-color", BASE, "--", "tests/screen-a.spec.js"], { encoding: "utf8" });
-  expect(screenSpec).toBe("");
+  const screenA = await page.locator("#screen-a").innerHTML();
+  expect(screenA.includes("editor-template")).toBe(false);
+  expect(screenA.includes("Hang Time")).toBe(false);
+  expect(screenA.includes("Landing Moment")).toBe(false);
 });
 
 test("proof swatch of the default Style on Frame 1", async ({ page }) => {

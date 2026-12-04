@@ -7,7 +7,6 @@ function sample() {
     handOff: {
       "Initial Ball Position": { x: 0.2, y: 0.4 },
       "Impact Timing": { frame: 31 },
-      "Landing Moment": { frame: 151 },
       "Landing Location": { x: 0.55, y: 0.3 },
       "Hang Time": { seconds: 2, exact: { numerator: 2, denominator: 1 } },
     },
@@ -30,7 +29,7 @@ test("filename keeps the Clip name and adds TrAIcer vN", () => {
   );
 });
 
-test("traicerKey changes with the four items, the Clip and the Style, not Hang Time", () => {
+test("traicerKey changes with the marks, Hang Time, the Clip and the Style", () => {
   const base = ExportRules.traicerKey(sample());
   function differs(edit) {
     const next = sample();
@@ -40,7 +39,6 @@ test("traicerKey changes with the four items, the Clip and the Style, not Hang T
   differs((traicer) => { traicer.handOff["Initial Ball Position"].x += 0.01; });
   differs((traicer) => { traicer.handOff["Initial Ball Position"].y += 0.01; });
   differs((traicer) => { traicer.handOff["Impact Timing"].frame += 1; });
-  differs((traicer) => { traicer.handOff["Landing Moment"].frame += 1; });
   differs((traicer) => { traicer.handOff["Landing Location"].x += 0.01; });
   differs((traicer) => { traicer.handOff["Landing Location"].y += 0.01; });
   differs((traicer) => { traicer.clip.src = "blob:clip-b"; });
@@ -48,8 +46,8 @@ test("traicerKey changes with the four items, the Clip and the Style, not Hang T
   differs((traicer) => { traicer.style = { id: "other" }; });
 
   const hang = sample();
-  hang.handOff["Hang Time"] = { seconds: 9.5, exact: { numerator: 19, denominator: 2 } };
-  assert.equal(ExportRules.traicerKey(hang), base);
+  hang.handOff["Hang Time"] = { seconds: 2.4, exact: { numerator: 12, denominator: 5 } };
+  assert.notEqual(ExportRules.traicerKey(hang), base);
 });
 
 test("helper is absent, then one Token, then unchanged", () => {

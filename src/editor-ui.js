@@ -1,5 +1,5 @@
 /*
- * T-03 marking on the editor. Hang Time comes only from the Marking Assistant.
+ * T-03 marking on the editor. Hang Time is the number the Customer enters.
  * Frame rate and frame count are read from the Customer's Clip at Intake (T-02a):
  * the stated average frame rate, frames counted from Frame 1.
  * The Clip reference's picture size is the Metadata picture size (T-02b).
@@ -17,7 +17,6 @@
   var ROWS = {
     "Initial Ball Position": { id: "mark-initial-ball-position", status: "status-initial-ball-position", top: 146, kind: "place" },
     "Impact Timing": { id: "mark-impact-timing", status: "status-impact-timing", top: 204, kind: "moment" },
-    "Landing Moment": { id: "mark-landing-moment", status: "status-landing-moment", top: 262, kind: "moment" },
     "Landing Location": { id: "mark-landing-location", status: "status-landing-location", top: 320, kind: "place" }
   };
 
@@ -34,6 +33,7 @@
   // availability input changes, or until Export is available again.
   var exportReason = null;
   var exportReasonInputs = null;
+  var HANG_DEBOUNCE = 280;
 
   function $(id) {
     return document.getElementById(id);
@@ -114,40 +114,6 @@
     return !state.playing && !state.scrubbing;
   }
 
-  function setHangLines(mode, numberText) {
-    var line1 = $("hang-line-1");
-    var line2 = $("hang-line-2");
-    var line3 = $("hang-line-3");
-    if (mode === "number") {
-      line1.setAttribute("x", "968");
-      line1.setAttribute("y", "563");
-      line1.setAttribute("font-family", "Rajdhani");
-      line1.setAttribute("font-size", "16");
-      line1.setAttribute("font-weight", "700");
-      line1.setAttribute("fill", "#2EE8FF");
-      line1.setAttribute("letter-spacing", "0.2");
-      line1.textContent = numberText;
-      line2.setAttribute("y", "585");
-      line2.textContent = "Worked out from Impact Timing";
-      line3.setAttribute("y", "601");
-      line3.textContent = "and Landing Moment.";
-      show(line3, true);
-    } else {
-      line1.setAttribute("y", "563");
-      line1.setAttribute("font-family", "Inter");
-      line1.setAttribute("font-size", "12");
-      line1.setAttribute("font-weight", "400");
-      line1.setAttribute("fill", "#C9D8E3");
-      line1.removeAttribute("letter-spacing");
-      line1.textContent = "Worked out from Impact Timing";
-      line2.setAttribute("y", "581");
-      line2.textContent = "and Landing Moment when both";
-      line3.setAttribute("y", "599");
-      line3.textContent = "are marked.";
-      show(line3, true);
-    }
-  }
-
   function paintRail() {
     var any = false;
     Object.keys(ROWS).forEach(function (name) {
@@ -190,26 +156,11 @@
   }
 
   function paintHang() {
-    var impact = markRecord("Impact Timing");
-    var landing = markRecord("Landing Moment");
-    var both = !!(impact && landing);
+    var input = $("hang-time-input");
+    if (!input || document.activeElement === input) return;
     var hang = state.clip.hangTime;
-    var bar = $("message-5a");
-    if (hang) {
-      setHangLines("number", (window.MarkingAssistant.tenthsShown(hang) / 10).toFixed(1) + " s");
-    } else {
-      setHangLines("sentence");
-    }
-    var showBar = both && hang === null;
-    show(bar, showBar);
-    var message = $("message-5a-text");
-    if (showBar) {
-      ensureText(bar, "message-5a-text", {
-        x: 166, y: 658, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#E8F4FA"
-      }, "Landing Moment is before Impact Timing in this Clip.");
-    } else if (message) {
-      message.remove();
-    }
+    var shown = hang ? hang.seconds.toFixed(1) : "";
+    if (input.value !== shown) input.value = shown;
   }
 
   function paintTransport() {
@@ -396,7 +347,7 @@
     var host = $("moment-ticks");
     while (host.firstChild) host.removeChild(host.firstChild);
     var marks = [];
-    ["Impact Timing", "Landing Moment"].forEach(function (name) {
+    ["Impact Timing"].forEach(function (name) {
       var record = markRecord(name);
       if (!record) return;
       var x = frameToX(record.frame);
@@ -500,6 +451,86 @@
     }
   }
 
+  function picturePixel(point) {
+    var picture = state.metadata && state.metadata.pictureSize;
+    if (!picture) return null;
+    var scale = Math.max(CLIP_W / picture.width, CLIP_H / picture.height);
+    var drawnW = picture.width * scale;
+    var drawnH = picture.height * scale;
+    var offsetX = (CLIP_W - drawnW) / 2;
+    var offsetY = (CLIP_H - drawnH) / 2;
+    return {
+      x: (point.x - CLIP_X - offsetX) / scale,
+      y: (point.y - CLIP_Y - offsetY) / scale,
+    };
+  }
+
+  function hideZoom() {
+    var bubble = $("hover-zoom");
+    if (bubble) bubble.hidden = true;
+  }
+
+  function paintZoom(point) {
+    var bubble = $("hover-zoom");
+    if (!bubble) return;
+    var mouse = !state.pointerType || state.pointerType === "mouse";
+    var placing = state.active && isPlace(state.active) && point && mouse;
+    var picture = state.metadata && state.metadata.pictureSize;
+    var source = state.video || $("clip-still");
+    if (!placing || !picture || !source || !picture.width || !picture.height) {
+      bubble.hidden = true;
+      return;
+    }
+    var pixel = picturePixel(point);
+    if (!pixel) {
+      bubble.hidden = true;
+      return;
+    }
+    var aspect = picture.width / picture.height;
+    var bw;
+    var bh;
+    if (aspect >= 1) {
+      bw = 168;
+      bh = Math.max(1, Math.round(168 / aspect));
+    } else {
+      bh = 168;
+      bw = Math.max(1, Math.round(168 * aspect));
+    }
+    var mag = 4;
+    var sw = bw / mag;
+    var sh = bh / mag;
+    if (sw > picture.width) sw = picture.width;
+    if (sh > picture.height) sh = picture.height;
+    var sx = pixel.x - sw / 2;
+    var sy = pixel.y - sh / 2;
+    if (sx < 0) sx = 0;
+    if (sy < 0) sy = 0;
+    if (sx + sw > picture.width) sx = picture.width - sw;
+    if (sy + sh > picture.height) sy = picture.height - sh;
+    var canvas = $("hover-zoom-canvas");
+    canvas.width = bw;
+    canvas.height = bh;
+    var context = canvas.getContext("2d");
+    context.imageSmoothingEnabled = false;
+    try {
+      context.drawImage(source, sx, sy, sw, sh, 0, 0, bw, bh);
+    } catch (err) {
+      bubble.hidden = true;
+      return;
+    }
+    bubble.style.width = bw + "px";
+    bubble.style.height = bh + "px";
+    var left = point.x - bw - 18;
+    var top = point.y - bh - 18;
+    if (left < 8) left = point.x + 18;
+    if (top < 8) top = point.y + 18;
+    if (left + bw > 1272) left = 1272 - bw;
+    if (top + bh > 792) top = 792 - bh;
+    bubble.style.left = left + "px";
+    bubble.style.top = top + "px";
+    bubble.hidden = false;
+  }
+
   function paintHint(pointer) {
     var cross = $("crosshair");
     var svg = $("screen-editor").querySelector("svg");
@@ -508,9 +539,11 @@
     if (!showHint) {
       if (hint) hint.remove();
       show(cross, false);
+      hideZoom();
       paintReason();
       return;
     }
+    paintZoom(pointer);
     var hintY = 660;
     if ($("message-5a").getAttribute("display") !== "none") hintY = 620;
     var copy = state.active === "Landing Location"
@@ -552,8 +585,6 @@
   function setMoment(name, frame) {
     if (name === "Impact Timing") {
       window.MarkingAssistant.markImpactTiming(state.clip, frame);
-    } else {
-      window.MarkingAssistant.markLandingMoment(state.clip, frame);
     }
     render();
     afterMarksChange();
@@ -563,7 +594,6 @@
     if (name === "Initial Ball Position") window.MarkingAssistant.clearInitialBallPosition(state.clip);
     else if (name === "Landing Location") window.MarkingAssistant.clearLandingLocation(state.clip);
     else if (name === "Impact Timing") window.MarkingAssistant.clearImpactTiming(state.clip);
-    else window.MarkingAssistant.clearLandingMoment(state.clip);
     state.selected = null;
     render();
     afterMarksChange();
@@ -571,7 +601,7 @@
 
   function marksBlockHandOff() {
     var marks = state.clip.marks;
-    if (!marks["Initial Ball Position"] || !marks["Impact Timing"] || !marks["Landing Moment"] || !marks["Landing Location"]) {
+    if (!marks["Initial Ball Position"] || !marks["Impact Timing"] || !marks["Landing Location"]) {
       return true;
     }
     return !state.clip.hangTime;
@@ -591,8 +621,12 @@
   }
 
   function afterMarksChange() {
+    if (state.hangTimer) {
+      clearTimeout(state.hangTimer);
+      state.hangTimer = null;
+    }
     var marks = state.clip.marks;
-    if (!state.markingTime.started && (marks["Initial Ball Position"] || marks["Impact Timing"] || marks["Landing Moment"] || marks["Landing Location"])) {
+    if (!state.markingTime.started && (marks["Initial Ball Position"] || marks["Impact Timing"] || marks["Landing Location"])) {
       window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
     }
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
@@ -909,12 +943,60 @@
     return video;
   }
 
+  function commitHangText(text) {
+    var trimmed = String(text).trim();
+    if (trimmed === "") {
+      window.MarkingAssistant.setHangTime(state.clip, null);
+      return true;
+    }
+    if (!/^\d+(\.\d+)?$/.test(trimmed)) return false;
+    window.MarkingAssistant.setHangTime(state.clip, Number(trimmed));
+    return true;
+  }
+
+  function scheduleHang() {
+    if (state.hangTimer) clearTimeout(state.hangTimer);
+    state.hangTimer = setTimeout(function () {
+      state.hangTimer = null;
+      afterMarksChange();
+    }, HANG_DEBOUNCE);
+  }
+
+  function stepHang(direction) {
+    var tenths = state.clip.hangTime ? Math.round(state.clip.hangTime.seconds * 10) : 0;
+    if (tenths === 0 && direction < 0) return;
+    var next = tenths === 0 ? 1 : tenths + direction;
+    if (next < 1) next = 1;
+    if (next > 100) next = 100;
+    window.MarkingAssistant.setHangTime(state.clip, next / 10);
+    var input = $("hang-time-input");
+    if (input) input.value = (next / 10).toFixed(1);
+    scheduleHang();
+  }
+
   function bind() {
     Object.keys(ROWS).forEach(function (name) {
       $(ROWS[name].id).addEventListener("click", function (event) {
         event.stopPropagation();
         onRow(name);
       });
+    });
+    var hangInput = $("hang-time-input");
+    hangInput.addEventListener("input", function () {
+      if (commitHangText(hangInput.value)) scheduleHang();
+    });
+    hangInput.addEventListener("change", function () {
+      if (commitHangText(hangInput.value)) scheduleHang();
+      var hang = state.clip.hangTime;
+      hangInput.value = hang ? hang.seconds.toFixed(1) : "";
+    });
+    $("hang-time-up").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepHang(1);
+    });
+    $("hang-time-down").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepHang(-1);
     });
     $("step-back").addEventListener("click", function (event) {
       event.stopPropagation();
@@ -939,6 +1021,7 @@
       }
     });
     $("picture-hit").addEventListener("pointermove", function (event) {
+      state.pointerType = event.pointerType;
       if (!(state.active && isPlace(state.active))) {
         state.pointer = null;
         paintHint(null);
@@ -950,6 +1033,7 @@
     });
     $("picture-hit").addEventListener("pointerleave", function () {
       state.pointer = null;
+      state.pointerType = null;
       paintHint(null);
     });
     $("picture-hit").addEventListener("click", function (event) {
@@ -987,10 +1071,19 @@
       if (point.x >= 196) beginScrub(event);
     });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && state && state.selected) {
+      if (!state) return;
+      if (event.key === "Escape" && state.selected) {
         state.selected = null;
         render();
+        return;
       }
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      var target = event.target;
+      var tag = target && target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (target && target.isContentEditable) return;
+      event.preventDefault();
+      stepBy(event.key === "ArrowLeft" ? -1 : 1);
     });
     document.addEventListener("click", function (event) {
       if (!state || !state.selected) return;
@@ -1255,6 +1348,8 @@
       selected: null,
       pointer: null,
       playTimer: null,
+      hangTimer: null,
+      pointerType: null,
       video: null,
       targetFrame: 1,
       shownFrame: 0,

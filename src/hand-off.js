@@ -67,14 +67,12 @@
     if (!clip || !clip.marks || !clipRef || !clipRef.pictureSize) return null;
     var initial = clip.marks["Initial Ball Position"];
     var impact = clip.marks["Impact Timing"];
-    var landing = clip.marks["Landing Moment"];
     var location = clip.marks["Landing Location"];
-    if (!initial || !impact || !landing || !location) return null;
+    if (!initial || !impact || !location) return null;
     if (!clip.hangTime) return null;
     var record = {};
     record["Initial Ball Position"] = pictureFraction(initial, clipRef.pictureSize);
     record["Impact Timing"] = { frame: impact.frame };
-    record["Landing Moment"] = { frame: landing.frame };
     record["Landing Location"] = pictureFraction(location, clipRef.pictureSize);
     var hang = {};
     hang.seconds = clip.hangTime.seconds;

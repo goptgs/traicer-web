@@ -3,7 +3,8 @@
  *
  * Export is an action on the Traicer, not a second work object.
  * Unchanged means the same hand-off items and the same Clip and Style
- * as the last Export. Hang Time is not one of those items.
+ * as the last Export. Hang Time is one of those items: a new Hang
+ * Time is another iteration.
  *
  * The filename is the Clip name before " CLIP.mp4" (or the whole name
  * before ".mp4") then " TrAIcer vN.mp4", N from 1. A Clip whose name
@@ -42,15 +43,16 @@
     var handOff = traicer.handOff;
     var initial = handOff["Initial Ball Position"];
     var impact = handOff["Impact Timing"];
-    var landing = handOff["Landing Moment"];
     var location = handOff["Landing Location"];
+    var hang = handOff["Hang Time"];
     return JSON.stringify([
       initial.x,
       initial.y,
       impact.frame,
-      landing.frame,
       location.x,
       location.y,
+      hang.exact.numerator,
+      hang.exact.denominator,
       traicer.clip.src,
       traicer.clip.name,
       traicer.style.id,

@@ -140,15 +140,13 @@ test('M2 S3-H2 U11 any order, no detection', async ({ page }) => {
   await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 189);
   await page.locator('#mark-this-frame').click();
-  await page.locator('#mark-landing-moment').click();
-  await goToFrame(page, 477);
-  await page.locator('#mark-this-frame').click();
+  await expect(page.locator('#hang-time-input')).toHaveValue('');
   await expect(page.locator('#place-marks [data-mark]')).toHaveCount(2);
-  await expect(page.locator('#moment-ticks [data-mark]')).toHaveCount(2);
+  await expect(page.locator('#moment-ticks [data-mark]')).toHaveCount(1);
   await expect(page.locator('#status-initial-ball-position')).toHaveText('On the picture');
   await expect(page.locator('#status-landing-location')).toHaveText('On the picture');
   await expect(page.locator('#status-impact-timing')).toHaveText('Frame 189');
-  await expect(page.locator('#status-landing-moment')).toHaveText('Frame 477');
+  await expect(page.locator('#mark-landing-moment')).toHaveCount(0);
   const disabled = await page.locator('#marks-rail [aria-disabled="true"]').count();
   expect(disabled).toBe(0);
 });
@@ -187,43 +185,40 @@ test('M12 crosshair follows the pointer', async ({ page }) => {
     expect(Math.abs(Number(match[2]) - point.y)).toBeLessThanOrEqual(1);
   }
   await expect(page.locator('#place-hint')).toHaveText('Click on the picture to place Landing Location.');
+  await expect(page.locator('#hover-zoom')).toBeVisible();
+  const zoom = await page.locator('#hover-zoom-canvas').evaluate((canvas) => ({
+    width: canvas.width,
+    height: canvas.height,
+  }));
+  const picture = await page.evaluate(() => window.__clipMetadata().pictureSize);
+  expect(Math.abs(zoom.width / zoom.height - picture.width / picture.height)).toBeLessThan(0.02);
+  await page.mouse.move(30, 760);
+  await expect(page.locator('#hover-zoom')).toBeHidden();
   await page.screenshot({ path: 'proof/t03/step-2a-landing-location.png' });
 });
 
-test('M5 M6 M7 Hang Time follows the marks, including 5a', async ({ page }) => {
+test('M5 Hang Time is entered, and Landing Location does not change it', async ({ page }) => {
   await openEditor(page);
-  await expect(page.locator('#hang-line-1')).toHaveText('Worked out from Impact Timing');
-  await page.locator('#mark-impact-timing').click();
-  await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
-  await expect(page.locator('#hang-line-3')).toHaveText('are marked.');
-  await page.locator('#mark-landing-moment').click();
-  await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
-  await expect(page.locator('#message-5a-text')).toHaveText('Landing Moment is before Impact Timing in this Clip.');
-  await expect(page.locator('#hang-line-1')).toHaveText('Worked out from Impact Timing');
-  await goToFrame(page, 477);
-  await page.locator('#mark-this-frame').click();
-  await expect(page.locator('#hang-line-1')).toHaveText('2.4 s');
-  const shown = await page.evaluate(() => {
-    const hang = window.MarkingClip.hangTime;
-    return {
-      text: document.getElementById('hang-line-1').textContent,
-      tenths: window.MarkingAssistant.tenthsShown(hang),
-      seconds: hang.seconds,
-    };
-  });
-  expect(shown.text).toBe((shown.tenths / 10).toFixed(1) + ' s');
-  expect(shown.seconds).toBeCloseTo(2.4024, 6);
-  await page.locator('#mark-impact-timing').click();
-  await goToFrame(page, 201);
-  await page.locator('#mark-this-frame').click();
-  await expect(page.locator('#hang-line-1')).toHaveText('2.3 s');
-  await page.locator('#mark-landing-moment').click();
-  await page.locator('#mark-impact-timing').click();
-  await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
-  await expect(page.locator('#hang-line-3')).toHaveText('are marked.');
-  expect(await page.locator('#hang-time input, #hang-time [contenteditable="true"]').count()).toBe(0);
+  await expect(page.locator('#hang-time-input')).toHaveValue('');
+  await page.locator('#hang-time-up').click();
+  await expect(page.locator('#hang-time-input')).toHaveValue('0.1');
+  await page.locator('#hang-time-down').click();
+  await expect(page.locator('#hang-time-input')).toHaveValue('0.1');
+  await page.locator('#hang-time-input').fill('2.34');
+  await page.locator('#hang-time-input').blur();
+  await expect(page.locator('#hang-time-input')).toHaveValue('2.3');
+  const before = await page.evaluate(() => window.MarkingClip.hangTime.seconds);
+  expect(before).toBe(2.3);
+  await page.locator('#mark-landing-location').click();
+  await page.mouse.click(LL.x, LL.y);
+  await page.locator('#mark-landing-location').click();
+  await page.mouse.click(700, 250);
+  const after = await page.evaluate(() => window.MarkingClip.hangTime.seconds);
+  expect(after).toBe(2.3);
+  await page.locator('#hang-time-input').fill('');
+  await page.locator('#hang-time-input').blur();
+  await expect(page.locator('#hang-time-input')).toHaveValue('');
+  expect(await page.evaluate(() => window.MarkingClip.hangTime)).toBeNull();
 });
 
 test('M8 5b is not built', async ({ page }) => {
@@ -346,9 +341,7 @@ test('M19 replace, escape, scrub, end, muted, and bounds', async ({ page }) => {
   await page.locator('#timeline-play').click();
   await expect(page.locator('#mark-this-frame')).toBeHidden();
   await page.locator('#play-state').click();
-  await page.locator('#mark-landing-moment').click();
-  await goToFrame(page, 1);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#hang-time-up').click();
   await page.locator('#mark-impact-timing').click();
   await goToFrame(page, FRAME_COUNT);
   await page.locator('#mark-this-frame').click();
@@ -362,7 +355,7 @@ test('M19 replace, escape, scrub, end, muted, and bounds', async ({ page }) => {
   await assertLaidOut(page);
   await page.locator('#mark-impact-timing').click();
   await assertLaidOut(page);
-  await page.locator('#mark-landing-moment').click();
+  await page.locator('#hang-time-down').click();
   await assertLaidOut(page);
   await page.keyboard.press('Escape');
   await page.locator('#mark-initial-ball-position').click();
@@ -399,6 +392,17 @@ test('M20 frame-accurate stepping from the burned-in code', async ({ page }) => 
   }
   // Thirty steps forward land on Frame 31. Thirty steps back show Frames 30 through 1.
   expect(back).toEqual(Array.from({ length: 30 }, (_, index) => 30 - index));
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => window.__frameReady);
+  expect(await readFrameCode(page)).toBe(2);
+  await page.locator('#hang-time-input').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => window.__frameReady);
+  expect(await readFrameCode(page)).toBe(2);
+  await page.locator('#hang-time-input').blur();
+  await page.keyboard.press('ArrowLeft');
+  await page.evaluate(() => window.__frameReady);
+  expect(await readFrameCode(page)).toBe(1);
 });
 
 test('M11 proof screenshots of the drawn states and steps', async ({ page }) => {
@@ -427,9 +431,8 @@ test('M11 proof screenshots of the drawn states and steps', async ({ page }) => 
   await page.screenshot({ path: 'proof/t03/step-3b.png' });
   await page.locator('#mark-this-frame').click();
   await page.screenshot({ path: 'proof/t03/step-3c.png' });
-  await page.locator('#mark-landing-moment').click();
-  await goToFrame(page, 477);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#hang-time-input').fill('2.4');
+  await page.locator('#hang-time-input').blur();
   await page.screenshot({ path: 'proof/t03/state-3.png' });
   await page.locator('#place-marks [data-mark="Initial Ball Position"]').click();
   await page.screenshot({ path: 'proof/t03/state-4.png' });
@@ -440,16 +443,16 @@ test('M11 proof screenshots of the drawn states and steps', async ({ page }) => 
   await goToFrame(page, 201);
   await page.locator('#mark-this-frame').click();
   await page.screenshot({ path: 'proof/t03/step-4c.png' });
-  await page.locator('#mark-landing-moment').click();
+  await page.locator('#hang-time-input').fill('2.3');
+  await page.locator('#mark-landing-location').click();
   await page.locator('#mark-impact-timing').click();
   await page.locator('#selection-ui text').filter({ hasText: 'Clear' }).click();
   await page.screenshot({ path: 'proof/t03/step-4d.png' });
   await page.locator('#mark-impact-timing').click();
   await goToFrame(page, 477);
   await page.locator('#mark-this-frame').click();
-  await page.locator('#mark-landing-moment').click();
-  await goToFrame(page, 189);
-  await page.locator('#mark-this-frame').click();
+  await page.locator('#hang-time-input').fill('');
+  await page.locator('#hang-time-input').blur();
   await page.screenshot({ path: 'proof/t03/state-5a.png' });
 });
 
@@ -481,7 +484,7 @@ test('M16 E3 no marks means no Hang Time', async ({ page }) => {
   await openEditor(page);
   const hang = await page.evaluate(() => window.MarkingClip.hangTime);
   expect(hang).toBeNull();
-  await expect(page.locator('#hang-line-3')).toHaveText('are marked.');
+  await expect(page.locator('#hang-time-input')).toHaveValue('');
   const text = await page.locator('#screen-editor').innerText();
   expect(text).not.toContain('Flight Fit');
   expect(text).not.toContain('Traicer');

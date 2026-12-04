@@ -7,22 +7,19 @@
     "Impact Timing": {
       "frame": 189
     },
-    "Landing Moment": {
-      "frame": 477
-    },
     "Landing Location": {
       "x": 0.61328125,
       "y": 0.47685185185185186
     },
     "Hang Time": {
-      "seconds": 2.4024,
+      "seconds": 2.4,
       "exact": {
-        "numerator": 3003,
-        "denominator": 1250
+        "numerator": 12,
+        "denominator": 5
       }
     },
     "Clip": {
-      "src": "media/clip.mp4",
+      "src": "blob:http://127.0.0.1:4173/02267b45-acc9-4f93-9a45-b8b2b4ad4770",
       "frameRate": {
         "numerator": 120000,
         "denominator": 1001

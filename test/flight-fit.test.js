@@ -3,134 +3,43 @@ const assert = require("node:assert/strict");
 const FlightFitModel = require("../src/flight-fit");
 const FlightModeller = require("../src/flight-modeller");
 
-const PICTURE = { width: 1280, height: 720 };
+const AMELIA = {
+  ibp: { x: 501 / 1920, y: 336 / 1080 },
+  ll: { x: 623 / 1920, y: 294 / 1080 },
+  itFrame: 346,
+  hang: 2.3,
+  frameRate: { numerator: 120000, denominator: 1001 },
+  pictureSize: { width: 1920, height: 1080 },
+  frameCount: 1382,
+  track: { points: [] },
+};
 
-function truthCentre(frame) {
-  const t = Math.max(0, (frame - 31) / 60);
-  return {
-    x: 480 + 120 * t - 8 * t * t,
-    y: 520 - 300 * t + 75 * t * t,
-  };
-}
-
-function ballArcFit(points) {
-  return FlightFitModel.fit({
-    ibp: { x: 480 / 1280, y: 520 / 720 },
-    ll: { x: 768 / 1280, y: 295 / 720 },
-    itFrame: 31,
-    lmFrame: 211,
-    frameRate: { numerator: 60, denominator: 1 },
-    pictureSize: PICTURE,
-    track: { points },
+function worldApex(fit) {
+  let best = fit.params.profile[1];
+  fit.params.profile.forEach((row) => {
+    if (row.t > 0 && row.t < fit.params.hangTime && row.worldY > best.worldY) best = row;
   });
+  return best;
 }
 
-function minY(fit) {
-  let min = Infinity;
-  fit.points.forEach((point) => {
-    if (point.y < min) min = point.y;
+function screenPeak(fit) {
+  let best = fit.params.profile[1];
+  fit.params.profile.forEach((row) => {
+    if (row.t > 0 && row.t < fit.params.hangTime && row.y < best.y) best = row;
   });
-  return min;
-}
-
-function risesThenFalls(points) {
-  if (points.length < 3) return false;
-  let minIndex = 0;
-  let index;
-  for (index = 1; index < points.length; index += 1) {
-    if (points[index].y < points[minIndex].y) minIndex = index;
-  }
-  if (minIndex <= 0 || minIndex >= points.length - 1) return false;
-  for (index = 1; index <= minIndex; index += 1) {
-    if (!(points[index].y < points[index - 1].y)) return false;
-  }
-  for (index = minIndex + 1; index < points.length; index += 1) {
-    if (!(points[index].y > points[index - 1].y)) return false;
-  }
-  return true;
-}
-
-function monotoneX(points) {
-  const span = points[points.length - 1].x - points[0].x;
-  const dir = span === 0 ? 0 : (span > 0 ? 1 : -1);
-  let index;
-  for (index = 1; index < points.length; index += 1) {
-    const step = points[index].x - points[index - 1].x;
-    if (dir === 0) {
-      if (Math.abs(step) > 1e-9) return false;
-    } else if (step * dir < -1e-9) return false;
-  }
-  return true;
-}
-
-function finiteFit(fit) {
-  if (!Number.isFinite(fit.params.k)) return false;
-  if (!Number.isFinite(fit.params.c)) return false;
-  if (!Number.isFinite(fit.params.A)) return false;
-  if (!Number.isFinite(fit.params.A0)) return false;
-  if (!Number.isFinite(fit.params.rmsPx)) return false;
-  return fit.points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
-}
-
-function lcg(seed) {
-  let state = seed >>> 0;
-  return function next() {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
-function randomHand(rand) {
-  const itFrame = 1 + Math.floor(rand() * 30);
-  const span = 24 + Math.floor(rand() * 160);
-  const rates = [
-    { numerator: 60, denominator: 1 },
-    { numerator: 30, denominator: 1 },
-    { numerator: 120000, denominator: 1001 },
-  ];
-  return {
-    ibp: { x: 0.08 + rand() * 0.84, y: 0.08 + rand() * 0.84 },
-    ll: { x: 0.08 + rand() * 0.84, y: 0.08 + rand() * 0.84 },
-    itFrame,
-    lmFrame: itFrame + span,
-    frameRate: rates[Math.floor(rand() * rates.length)],
-    pictureSize: PICTURE,
-  };
-}
-
-function shortTrack(hand, rand) {
-  const span = hand.lmFrame - hand.itFrame;
-  const count = 3 + Math.floor(rand() * 4);
-  const points = [];
-  const seen = new Set();
-  let index;
-  for (index = 1; index <= count; index += 1) {
-    const frame = hand.itFrame + Math.max(1, Math.round(span * index / (count + 4)));
-    if (frame <= hand.itFrame || frame >= hand.lmFrame || seen.has(frame)) continue;
-    seen.add(frame);
-    const s = (frame - hand.itFrame) / span;
-    const x = hand.ibp.x + (hand.ll.x - hand.ibp.x) * s + (rand() - 0.5) * 0.01;
-    const y = hand.ibp.y + (hand.ll.y - hand.ibp.y) * s - 0.12 * s * (1 - s) + (rand() - 0.5) * 0.01;
-    points.push({
-      frame,
-      x: Math.min(0.98, Math.max(0.02, x)),
-      y: Math.min(0.98, Math.max(0.02, y)),
-    });
-  }
-  return points;
+  return best;
 }
 
 function recordAt(xFraction, llx, lly) {
   return {
     "Initial Ball Position": { x: xFraction, y: 0.5 },
     "Impact Timing": { frame: 1 },
-    "Landing Moment": { frame: 4 },
     "Landing Location": { x: llx, y: lly },
-    "Hang Time": { seconds: 0.05, exact: { numerator: 1, denominator: 20 } },
+    "Hang Time": { seconds: 0.5, exact: { numerator: 1, denominator: 2 } },
     Clip: {
       src: "blob:test",
       frameRate: { numerator: 60, denominator: 1 },
-      frameCount: 8,
+      frameCount: 40,
       pictureSize: { width: 100, height: 40 },
     },
   };
@@ -176,92 +85,94 @@ function readerFor(shift) {
   };
 }
 
-describe("flight fit", { concurrency: false }, () => {
-  test("the ball-arc flight fits inside 2 px RMS and ends on the Landing Location", () => {
-    const points = [];
-    let frame;
-    for (frame = 32; frame <= 121; frame += 1) {
-      const centre = truthCentre(frame);
-      points.push({ frame, x: centre.x / 1280, y: centre.y / 720 });
-    }
-    const fit = ballArcFit(points);
-    const ibp = { x: 480 / 1280, y: 520 / 720 };
-    const ll = { x: 768 / 1280, y: 295 / 720 };
-    assert.equal(fit.points.length, 211 - 31 + 1);
-    assert.equal(fit.points[0].frame, 31);
-    assert.equal(fit.points[0].x, ibp.x);
-    assert.equal(fit.points[0].y, ibp.y);
+describe("physics flight", () => {
+  test("a reference flight peaks late, descends steeper than it launched, and shrinks down the line", () => {
+    const shot = FlightFitModel.referenceFlight();
+    assert.equal(shot.lateApex, true);
+    assert.ok(shot.apexTime > shot.hang * 0.5);
+    assert.equal(shot.steeperDescent, true);
+    assert.ok(shot.landingAngle > shot.launchAngle);
+    assert.equal(shot.perspectiveShrink, true);
+    assert.ok(shot.depthEnd > shot.depthStart);
+    assert.ok(shot.pixelPerMetreEnd < shot.pixelPerMetreStart);
+  });
+
+  test("the Amelia marks start at the ball, land on the mark, peak after mid-hang, and shrink", () => {
+    const fit = FlightFitModel.fit(AMELIA);
+    assert.equal(fit.points[0].frame, 346);
+    assert.equal(fit.points[0].x, AMELIA.ibp.x);
+    assert.equal(fit.points[0].y, AMELIA.ibp.y);
     const last = fit.points[fit.points.length - 1];
-    assert.equal(last.frame, 211);
-    assert.equal(last.x, ll.x);
-    assert.equal(last.y, ll.y);
+    assert.equal(last.frame, 622);
+    assert.equal(fit.params.landingFrame, 622);
+    assert.equal(last.x, AMELIA.ll.x);
+    assert.equal(last.y, AMELIA.ll.y);
+    const apex = worldApex(fit);
+    assert.ok(apex.t > 2.3 * 0.5, "apex at " + apex.t);
+    assert.equal(fit.params.lateApex, true);
+    assert.ok(fit.params.landingAngle > 0);
+    assert.ok(fit.params.profile[fit.params.profile.length - 1].worldY < apex.worldY);
+    assert.equal(fit.params.perspectiveShrink, true);
+    assert.ok(fit.params.profile[fit.params.profile.length - 1].depth > fit.params.profile[0].depth);
+    const peak = screenPeak(fit);
+    assert.ok(peak.y < fit.params.profile[0].y);
+    assert.ok(peak.y < fit.params.profile[fit.params.profile.length - 1].y);
+    assert.ok(fit.params.landingErrorPx < 8);
+    assert.equal(fit.params.trackPointsUsed, 0);
     assert.equal(Object.isFrozen(fit), true);
-    assert.ok(fit.params.rmsPx <= 2, "rms " + fit.params.rmsPx);
-    let max = 0;
-    points.forEach((sample) => {
-      const fitted = fit.points[sample.frame - 31];
-      const dx = fitted.x * 1280 - sample.x * 1280;
-      const dy = fitted.y * 720 - sample.y * 720;
-      const error = Math.hypot(dx, dy);
-      if (error > max) max = error;
-      assert.ok(error <= 4, "frame " + sample.frame + " off by " + error);
-    });
-    assert.ok(max <= 4);
-    assert.ok(risesThenFalls(fit.points));
-    assert.equal(fit.params.trackPointsUsed, points.length);
   });
 
-  test("screen x stays monotone and screen y has one interior minimum", () => {
-    const rand = lcg(6062);
-    let n;
-    for (n = 0; n < 200; n += 1) {
-      const hand = randomHand(rand);
-      const tracks = [[], shortTrack(hand, rand)];
-      tracks.forEach((points, which) => {
-        const fit = FlightFitModel.fit(Object.assign({ track: { points } }, hand));
-        const label = "case " + n + " track " + which + " k " + fit.params.k + " c " + fit.params.c;
-        assert.equal(finiteFit(fit), true, label);
-        assert.equal(monotoneX(fit.points), true, label);
-        assert.equal(risesThenFalls(fit.points), true, label);
-        assert.equal(fit.points[0].x, hand.ibp.x, label);
-        assert.equal(fit.points[0].y, hand.ibp.y, label);
-        assert.equal(fit.points[fit.points.length - 1].x, hand.ll.x, label);
-        assert.equal(fit.points[fit.points.length - 1].y, hand.ll.y, label);
-        assert.ok(fit.params.apexFrame > hand.itFrame && fit.params.apexFrame < hand.lmFrame, label);
+  test("a stray early point is dropped before the flight is fitted", () => {
+    const points = [{ frame: 32, x: 0.92, y: 0.08 }];
+    let frame;
+    for (frame = 33; frame <= 70; frame += 1) {
+      const step = frame - 33;
+      points.push({
+        frame,
+        x: 0.3 + step * 0.004,
+        y: 0.62 - step * 0.003,
       });
     }
-  });
-
-  test("a longer Hang Time lifts the arc, and an empty track uses the hand-off alone", () => {
-    function hangFit(lmFrame) {
-      return FlightFitModel.fit({
-        ibp: { x: 480 / 1280, y: 520 / 720 },
-        ll: { x: 700 / 1280, y: 400 / 720 },
-        itFrame: 31,
-        lmFrame,
-        frameRate: { numerator: 60, denominator: 1 },
-        pictureSize: PICTURE,
-        track: { points: [] },
-      });
-    }
-    const one = hangFit(31 + 60);
-    const two = hangFit(31 + 120);
-    const three = hangFit(31 + 180);
-    assert.ok(minY(two) < minY(one));
-    assert.ok(minY(three) < minY(two));
-    [one, two, three].forEach((fit) => {
-      assert.equal(fit.params.trackPointsUsed, 0);
-      assert.equal(fit.params.k, 0.8);
-      assert.equal(fit.params.c, 0.6);
-      assert.equal(fit.points[0].x, 480 / 1280);
-      assert.equal(fit.points[0].y, 520 / 720);
-      assert.equal(fit.points[fit.points.length - 1].x, 700 / 1280);
-      assert.equal(fit.points[fit.points.length - 1].y, 400 / 720);
-      assert.equal(risesThenFalls(fit.points), true);
-      assert.equal(finiteFit(fit), true);
+    const fit = FlightFitModel.fit({
+      ibp: { x: 0.28, y: 0.66 },
+      ll: { x: 0.55, y: 0.4 },
+      itFrame: 31,
+      hang: 2,
+      frameRate: { numerator: 60, denominator: 1 },
+      pictureSize: { width: 1280, height: 720 },
+      frameCount: 200,
+      track: { points },
     });
+    assert.ok(fit.params.outliersDropped >= 1);
+    assert.ok(fit.params.outlierFrames.indexOf(32) >= 0);
+    assert.equal(fit.params.trackPointsUsed, points.length - fit.params.outliersDropped);
+    assert.equal(fit.points[0].x, 0.28);
+    assert.equal(fit.points[fit.points.length - 1].x, 0.55);
   });
 
+  test("an empty track still fits from Initial Ball Position, Landing Location and Hang Time", () => {
+    const fit = FlightFitModel.fit({
+      ibp: { x: 0.2, y: 0.7 },
+      ll: { x: 0.45, y: 0.42 },
+      itFrame: 10,
+      hang: 1.6,
+      frameRate: { numerator: 60, denominator: 1 },
+      pictureSize: { width: 1280, height: 720 },
+      frameCount: 200,
+      track: { points: [] },
+    });
+    assert.equal(fit.params.trackedCount, 0);
+    assert.equal(fit.params.trackPointsUsed, 0);
+    assert.equal(fit.points[0].frame, 10);
+    assert.equal(fit.points[0].x, 0.2);
+    assert.equal(fit.points[fit.points.length - 1].y, 0.42);
+    assert.equal(fit.params.perspectiveShrink, true);
+    assert.ok(Number.isFinite(fit.params.launchSpeed));
+    assert.ok(Number.isFinite(fit.params.camera.ballDepth));
+  });
+});
+
+describe("flight modeller hand-off", { concurrency: false }, () => {
   test("a newer Flight Fit replaces the earlier one and a stale run does not emit", async () => {
     const seen = [];
     const unsubscribe = FlightModeller.onFlightFit((flightFit, gen) => {

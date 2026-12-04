@@ -90,6 +90,93 @@
     #export[aria-disabled="false"] {
       cursor: pointer;
     }
+
+    #hang-time-input {
+      position: absolute;
+      left: 968px;
+      top: 560px;
+      width: 88px;
+      height: 32px;
+      margin: 0;
+      padding: 0 8px;
+      border: 1px solid #16344A;
+      border-radius: 6px;
+      background: #071526;
+      color: #2EE8FF;
+      font-family: Rajdhani, sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      box-sizing: border-box;
+    }
+
+    #hang-time-input:focus {
+      outline: 1px solid #2EE8FF;
+    }
+
+    #hang-time-unit {
+      position: absolute;
+      left: 1064px;
+      top: 568px;
+      color: #C9D8E3;
+      font-family: Inter, sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    #hang-time-down,
+    #hang-time-up {
+      position: absolute;
+      top: 560px;
+      width: 32px;
+      height: 32px;
+      margin: 0;
+      padding: 0;
+      border: 1px solid #16344A;
+      border-radius: 6px;
+      background: #0D2438;
+      color: #E8F4FA;
+      font-family: Inter, sans-serif;
+      font-size: 16px;
+      line-height: 30px;
+      cursor: pointer;
+    }
+
+    #hang-time-down { left: 1088px; }
+    #hang-time-up { left: 1128px; }
+
+    #hover-zoom {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      border: 1px solid #2EE8FF;
+      box-sizing: border-box;
+      overflow: hidden;
+      background: #071526;
+    }
+
+    #hover-zoom canvas {
+      display: block;
+    }
+
+    #hover-zoom-h,
+    #hover-zoom-v {
+      position: absolute;
+      background: #2EE8FF;
+    }
+
+    #hover-zoom-h {
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+    }
+
+    #hover-zoom-v {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+    }
   </style>
 </head>
 <body>
@@ -184,13 +271,6 @@
             <text id="status-impact-timing" x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
             <rect x="958" y="262" width="264" height="1" fill="#16344A"/>
           </g>
-          <g id="mark-landing-moment" role="button">
-            <rect x="950" y="262" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="292" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="288" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Moment</text>
-            <text id="status-landing-moment" x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="320" width="264" height="1" fill="#16344A"/>
-          </g>
           <g id="mark-landing-location" role="button">
             <rect x="950" y="320" width="280" height="54" fill="#071526" fill-opacity="0"/>
             <circle cx="972" cy="350" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
@@ -201,9 +281,6 @@
           <g id="hang-time">
             <rect x="952" y="513" width="276" height="116" fill="#0D2438" rx="8" ry="8"/>
             <text id="hang-time-title" x="968" y="539" font-family="Rajdhani" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0.3">Hang Time</text>
-            <text id="hang-line-1" x="968" y="563" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Worked out from Impact Timing</text>
-            <text id="hang-line-2" x="968" y="581" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">and Landing Moment when both</text>
-            <text id="hang-line-3" x="968" y="599" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">are marked.</text>
           </g>
         </g>
         <g id="selection-ui"></g>
@@ -211,6 +288,15 @@
           <rect x="152" y="628" width="768" height="36" fill="#0D2438" stroke="#FFD60A" stroke-width="1" rx="8" ry="8"/>
         </g>
       </svg>
+      <input id="hang-time-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Hang Time" />
+      <span id="hang-time-unit">s</span>
+      <button type="button" id="hang-time-down" aria-label="Hang Time down">▾</button>
+      <button type="button" id="hang-time-up" aria-label="Hang Time up">▴</button>
+      <div id="hover-zoom" hidden>
+        <canvas id="hover-zoom-canvas" width="168" height="94"></canvas>
+        <span id="hover-zoom-h"></span>
+        <span id="hover-zoom-v"></span>
+      </div>
     </main>
   </template>
   <script>

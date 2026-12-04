@@ -3,7 +3,8 @@
  *
  * The seed is the Customer's Initial Ball Position on the Impact Timing
  * frame. The track follows the ball until it is no longer visible, and it
- * never runs past the Landing Moment frame.
+ * never runs past the landing frame. That frame is the end of the
+ * Hang Time, passed in as endFrame.
  *
  * Usable from Node (require) and from a browser script tag
  * (global BallTracker).
@@ -349,7 +350,7 @@
 
       function step(frame) {
         if (frame > endFrame) {
-          return finish(startFrame, seed, points, lastFound, "landing-moment");
+          return finish(startFrame, seed, points, lastFound, "hang-time");
         }
         var vx = prevPos ? lastPos.x - prevPos.x : 0;
         var vy = prevPos ? lastPos.y - prevPos.y : 0;

@@ -22,14 +22,9 @@ const EDITOR_TEXT = [
   'Not marked yet',
   'Impact Timing',
   'Not marked yet',
-  'Landing Moment',
-  'Not marked yet',
   'Landing Location',
   'Not marked yet',
   'Hang Time',
-  'Worked out from Impact Timing',
-  'and Landing Moment when both',
-  'are marked.',
 ];
 
 async function loadFontsAndStills(page) {
@@ -77,7 +72,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
 
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
   const extra = EDITOR_TEXT.filter((value, index, all) => all.indexOf(value) !== index);
-  expect(extra).toEqual(['Not marked yet', 'Not marked yet', 'Not marked yet']);
+  expect(extra).toEqual(['Not marked yet', 'Not marked yet']);
   expect(EDITOR_TEXT.filter((value) => value === 'Thumbnail')).toHaveLength(1);
   // T-08 draws the balance and the Export control. "10 Tokens" is not the
   // line "Token", and Export is the control, not a collected Token.
@@ -121,13 +116,12 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(rings).toEqual([
     { cx: '972', cy: '176', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
     { cx: '972', cy: '234', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
-    { cx: '972', cy: '292', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
     { cx: '972', cy: '350', r: '6.5', fill: 'none', stroke: '#007A94', width: '1.5' },
   ]);
 
   await expect(page.locator('#hang-time-title')).toHaveAttribute('letter-spacing', '0.3');
-  await expect(page.locator('#hang-time svg text, #hang-time text')).toHaveCount(4);
-  expect(await page.locator('#hang-time circle, #hang-time input').count()).toBe(0);
+  await expect(page.locator('#hang-time text')).toHaveCount(1);
+  await expect(page.locator('#hang-time-input')).toHaveValue('');
 
   const fullWindow = await page.locator('#screen-editor rect').evaluateAll((els) => els
     .filter((el) => el.getAttribute('width') === '1280')
@@ -141,7 +135,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(lines.some((line) => line.y1 === '720' || line.y2 === '720')).toBe(false);
 
   // T-02a: one hidden file input, outside the editor, and the Customer's Clip.
-  expect(await page.locator('input').count()).toBe(1);
+  expect(await page.locator('input').count()).toBe(2);
   expect(await page.locator('form').count()).toBe(0);
   const clipFile = page.locator('#clip-file');
   await expect(clipFile).toHaveAttribute('type', 'file');
@@ -149,9 +143,9 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await clipFile.getAttribute('multiple')).toBeNull();
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
-  // T-03: four rail rows, back, forward, the play triangle, and Pause.
-  // T-08: the dimmed Export control is a button too. A click does not Export.
-  expect(await page.getByRole('button').count()).toBe(9);
+  // Three mark rows, back, forward, the play triangle, Pause, Export,
+  // and the Hang Time up and down controls.
+  expect(await page.getByRole('button').count()).toBe(10);
 
   await page.screenshot({
     path: 'proof/t03/editor-state-1.png',
@@ -180,7 +174,7 @@ assert colors == {(7, 21, 38)}
   await page.locator('#editor-wordmark').click();
   await page.locator('#thumbnail-tile').click();
   await page.locator('#hang-time-title').click();
-  await page.locator('#hang-time text').nth(1).click();
+  await page.locator('#hang-time-unit').click();
   expect(filePicker).toBe(false);
   expect(page.url()).toBe(urlBefore);
   expect(await page.locator('#screen-editor').innerHTML()).toBe(domBefore);

@@ -178,19 +178,19 @@ test("T08-A waiting chip, dimmed Export, marks unchanged", async ({ page }) => {
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   const marks = await page.evaluate(() => ({
     it: window.MarkingClip.marks["Impact Timing"].frame,
-    lm: window.MarkingClip.marks["Landing Moment"].frame,
+    hang: window.MarkingClip.hangTime.seconds,
     ibp: window.MarkingClip.marks["Initial Ball Position"],
     ll: window.MarkingClip.marks["Landing Location"],
     status: window.FlightModeller.current.status,
   }));
   expect(marks.it).toBe(IT);
-  expect(marks.lm).toBe(LM);
+  expect(marks.hang).toBe(3);
   expect(marks.status).toBe("tracking");
-  const again = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
-  expect(again["Impact Timing"].frame).toBe(marks.it);
-  expect(again["Landing Moment"].frame).toBe(marks.lm);
-  expect(again["Initial Ball Position"]).toEqual(marks.ibp);
-  expect(again["Landing Location"]).toEqual(marks.ll);
+  const again = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip)));
+  expect(again.marks["Impact Timing"].frame).toBe(marks.it);
+  expect(again.hangTime.seconds).toBe(marks.hang);
+  expect(again.marks["Initial Ball Position"]).toEqual(marks.ibp);
+  expect(again.marks["Landing Location"]).toEqual(marks.ll);
   expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(true);
   expect(downloads).toEqual([]);
 });
@@ -357,22 +357,21 @@ test("T08-retraice a moved Landing Location is drawn again", async ({ page }) =>
   });
   expect(after.generation).toBe(before + 1);
   expect(after.ll).toBe(true);
+  const landingFrame = await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame);
+  await page.evaluate((frame) => window.__testingShowFrame(frame), landingFrame);
+  await page.evaluate(() => window.__frameReady);
   const end = await lastPolyline(page);
   expect(Math.abs(end.x - after.app.x)).toBeLessThanOrEqual(0.01);
   expect(Math.abs(end.y - after.app.y)).toBeLessThanOrEqual(0.01);
   expect(downloads).toEqual([]);
 });
 
-test("T08-5a Landing Moment before Impact Timing clears the Traice", async ({ page }) => {
+test("T08 clearing Hang Time clears the Traice", async ({ page }) => {
   await marked(page);
   await whenReady(page);
-  const tickX = drive.frameToX(LM, FRAME_COUNT);
-  await page.mouse.click(tickX, 549);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  expect(move).toBeTruthy();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
-  await goToFrame(page, 20);
-  await page.locator("#mark-this-frame").click();
+  await page.locator("#hang-time-input").fill("");
+  await page.locator("#hang-time-input").blur();
+  await page.waitForFunction(() => window.__renderer().state === "none");
   const view = await page.evaluate(() => window.__renderer());
   expect(view.state).toBe("none");
   expect(view.pointCount).toBe(0);

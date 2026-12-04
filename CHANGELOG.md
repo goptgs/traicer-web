@@ -1,5 +1,15 @@
 # Changelog
 
+## Physics flight and Hang Time
+
+The Traice is now a real ball flight, not a smooth arc drawn on the picture. Gravity, air drag and spin lift act on a golf ball (mass 0.04593 kg, diameter 0.04267 m, air about 1.2 kg per cubic metre). The flight is stepped in small slices with RK4. A locked tripod camera, down the line behind the golfer, is a pinhole. Its height, pitch, field of view and the ball's distance at impact are fitted with the launch, so the flight lands in the picture.
+
+The Customer marks Initial Ball Position, Impact Timing and Landing Location, and types a Hang Time. There is no Landing Moment mark. Hang Time is empty until it is entered. It steps by 0.1 s, from 0.1 s to 10 s. Landing Location does not change it. Export stays unavailable until all four are set. Changing Hang Time fits the flight again, and that Traicer Exports as the next version for 1 Token. The other Token, copy, and unavailable-Export rules are unchanged.
+
+While Initial Ball Position or Landing Location is being placed, a magnified bubble follows the pointer. It is the Clip's own shape, sampled from the video frame, with a thin crosshair, and it hides when the pointer leaves the picture. The left and right arrow keys, and the ‹ › buttons, move exactly one frame when the Customer is not typing in a field.
+
+The ball is still tracked from the frame after impact until it is no longer found. Points that do not sit on a provisional curve are dropped before the fit. If the track is empty, the flight is still fitted from the two picture spots and the Hang Time.
+
 ## T-01a — Empty state (Screen A)
 
 ### What this added

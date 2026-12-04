@@ -7,3 +7,5 @@ playwright/.cache/
 media/clip.mp4
 media/*.mp4
 test-clips/
+local-media/
+proof-live/
