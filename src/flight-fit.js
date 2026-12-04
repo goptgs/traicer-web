@@ -770,7 +770,7 @@
     return scores[best];
   }
 
-  function gridSeeds() {
+  function gridSeeds(wide) {
     var speeds = [36, 50, 66];
     var elevs = [8, 13, 19];
     var spins = [3000, 6000];
@@ -787,8 +787,12 @@
         for (k = 0; k < spins.length; k += 1) {
           for (h = 0; h < heights.length; h += 1) {
             for (q = 0; q < pitches.length; q += 1) {
-              // A draw or fade and an aim left or right of the camera's
-              // line are seeded too, so a curving ball is not missed.
+              if (!wide) {
+                seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+                continue;
+              }
+              // With a track, a draw or fade and an aim left or right of the
+              // camera's line are seeded too, so a curving ball is not missed.
               for (var sd = -1200; sd <= 1200; sd += 1200) {
                 for (var az = -8; az <= 8; az += 8) {
                   seeds.push([speeds[i], elevs[j], spins[k], sd, az, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
@@ -811,7 +815,10 @@
   }
 
   function solve(spec) {
-    var seeds = gridSeeds();
+    // The marks fallback keeps the PR #23 search: one grid start, 55
+    // iterations. The wider search is for a fit led by the track.
+    var wide = spec.mode === "track";
+    var seeds = gridSeeds(wide);
     var rough = [];
     var index;
     for (index = 0; index < seeds.length; index += 1) {
@@ -820,7 +827,7 @@
     rough.sort(function (left, right) { return left.cost - right.cost; });
     var best = rough[0];
     var starts = [];
-    for (index = 0; index < Math.min(GRID_STARTS, rough.length); index += 1) starts.push(rough[index].p);
+    for (index = 0; index < Math.min(wide ? GRID_STARTS : 1, rough.length); index += 1) starts.push(rough[index].p);
     var nudged = best.p.slice();
     nudged[ELEV] = Math.max(BOUNDS[ELEV][0] + 0.5, best.p[ELEV] - 5);
     nudged[BACK] = Math.min(BOUNDS[BACK][1] - 100, best.p[BACK] + 2200);
@@ -829,7 +836,7 @@
     starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
     var refined = best;
     for (index = 0; index < starts.length; index += 1) {
-      var run = nelderMead(encode(starts[index]), spec, NM_ITER);
+      var run = nelderMead(encode(starts[index]), spec, wide ? NM_ITER : 55);
       if (rank(run) < rank(refined)) refined = run;
     }
     var fine = evaluate(refined.p, spec, 160);

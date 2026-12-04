@@ -70,6 +70,9 @@
     followRise: 12,
     followRisePeak: 18,
     bodyBalls: 2,
+    // A followed ball does not fade to under this share of its last rise
+    // in one frame; a noise speck near the prediction is far weaker.
+    followPeakShare: 0.15,
   });
 
   function deepFreeze(value) {
@@ -329,7 +332,7 @@
    * same rect for this frame and the two before it. Returns the ball's
    * centre in picture pixels, or null.
    */
-  function locate(current, older1, older2, rect, pred, sigma, blob, above, launchFrom, gate) {
+  function locate(current, older1, older2, rect, pred, sigma, blob, above, launchFrom, gate, lastPeak) {
     if (!current || !older1 || !older2) return null;
     var w = rect.w;
     var h = rect.h;
@@ -366,6 +369,7 @@
     var bestScore = 0;
     var bestCx = 0;
     var bestCy = 0;
+    var bestPeak = 0;
     for (index = 0; index < components.length; index += 1) {
       var cells = components[index];
       var peak = 0;
@@ -385,6 +389,7 @@
         weight += r;
       }
       if (peak < peakMin || weight <= 0) continue;
+      if (gate && lastPeak && peak < DEFAULTS.followPeakShare * lastPeak) continue;
       var cx = sx / weight;
       var cy = sy / weight;
       if (above !== null && cy > above) continue;
@@ -423,6 +428,7 @@
         best = cells;
         bestCx = cx;
         bestCy = cy;
+        bestPeak = peak;
       }
     }
     if (!best) return null;
@@ -448,7 +454,7 @@
       tw += ex;
     }
     if (tw <= 0) return null;
-    return { x: tx / tw, y: ty / tw };
+    return { x: tx / tw, y: ty / tw, peak: bestPeak };
   }
 
   function finish(startFrame, seed, points, lastFrame, stopReason) {
@@ -492,6 +498,7 @@
       var points = [];
       var lastFound = startFrame;
       var misses = 0;
+      var lastPeak = 0;
       var older2 = first;
       var older1 = first;
 
@@ -548,13 +555,14 @@
             whiteRect(image, rect),
             whiteRect(older1, rect),
             whiteRect(older2, rect),
-            rect, pred, sigma, blob, above, v ? null : seed, gate
+            rect, pred, sigma, blob, above, v ? null : seed, gate, lastPeak
           );
           older2 = older1;
           older1 = image;
           if (found) {
             points.push({ frame: frame, x: found.x, y: found.y });
             lastFound = frame;
+            lastPeak = found.peak;
             misses = 0;
           } else {
             misses += 1;
