@@ -62,6 +62,7 @@ async function main() {
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: "en-US", acceptDownloads: true, baseURL: "http://127.0.0.1:4173" });
     const page = await context.newPage();
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; }); // download path, as without a save dialog
     page.setDefaultTimeout(120000);
     page.on("pageerror", (e) => result.pageErrors.push(String(e)));
     await drive.openWithClip(page, clip);

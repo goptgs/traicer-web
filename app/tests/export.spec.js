@@ -1,4 +1,9 @@
 const { test, expect } = require("@playwright/test");
+// Chrome's save dialog cannot be answered in a headless run: these specs
+// take the download path, as browsers without showSaveFilePicker do.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+});
 const { execFileSync, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -340,4 +345,114 @@ test("T10-Clip unchanged", async ({ page }) => {
   expect(sha256(NAMED)).toBe(before);
   const outside = urls.filter((url) => !isLocalRequest(url));
   expect(outside).toEqual([]);
+});
+
+// PM, 4 Dec 2026: the save dialog opens in the click, before encoding;
+// closing it exports nothing; any failure says so and takes no Token.
+const FAILED = "Export didn't finish. No Token was taken. Try again.";
+
+async function stubPicker(page, cancel) {
+  await page.addInitScript((cancelIt) => {
+    window.__events = [];
+    window.__saved = null;
+    window.showSaveFilePicker = (options) => {
+      window.__events.push("picker:" + options.suggestedName);
+      if (cancelIt) return Promise.reject(new DOMException("The user aborted a request.", "AbortError"));
+      return Promise.resolve({
+        createWritable: () => Promise.resolve({
+          write: (blob) => blob.arrayBuffer().then((bytes) => { window.__saved = Array.from(new Uint8Array(bytes.slice(0, 12))).concat([bytes.byteLength]); }),
+          close: () => { window.__events.push("closed"); return Promise.resolve(); },
+        }),
+      });
+    };
+    const record = () => window.Exporter && window.Exporter.record;
+    const wait = setInterval(() => {
+      if (!record()) return;
+      clearInterval(wait);
+      const real = window.Exporter.record;
+      window.Exporter.record = (traicer, options) => {
+        window.__events.push("record");
+        return real(traicer, options);
+      };
+    }, 5);
+  }, cancel);
+}
+
+test("T10-S Chrome: the save dialog opens in the click, then the file is written there", async ({ page }) => {
+  await stubPicker(page, false);
+  const downloads = [];
+  page.on("download", (d) => downloads.push(d));
+  await markLandscape(page);
+  await ready(page);
+  await page.mouse.click(1206, 28);
+  await page.waitForFunction(() => window.__events.includes("closed"), null, { timeout: 60000 });
+  const events = await page.evaluate(() => window.__events);
+  expect(events[0]).toBe("picker:" + FILENAME);
+  expect(events.indexOf("record")).toBeGreaterThan(0);
+  const saved = await page.evaluate(() => window.__saved);
+  expect(String.fromCharCode(...saved.slice(4, 8))).toBe("ftyp");
+  expect(saved[12]).toBeGreaterThan(10000);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#export-error")).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+
+test("T10-S closing the save dialog exports nothing, takes no Token and shows no error", async ({ page }) => {
+  await stubPicker(page, true);
+  const downloads = [];
+  page.on("download", (d) => downloads.push(d));
+  await markLandscape(page);
+  await ready(page);
+  await page.mouse.click(1206, 28);
+  await page.waitForFunction(() => window.__events.length >= 1);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#export-error")).toHaveCount(0);
+  await expect(page.locator("#export-helper")).toHaveText(USES);
+  expect(downloads).toEqual([]);
+});
+
+test("T10-E an encoder failure says the Export didn't finish and takes no Token", async ({ page }) => {
+  await page.addInitScript(() => {
+    VideoEncoder.prototype.encode = function () { throw new DOMException("Encoder failure.", "EncodingError"); };
+  });
+  const downloads = [];
+  page.on("download", (d) => downloads.push(d));
+  await markLandscape(page);
+  await ready(page);
+  await page.mouse.click(1206, 28);
+  await expect(page.locator("#export-error")).toHaveText(FAILED, { timeout: 60000 });
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#export-helper")).toHaveText(USES);
+  expect(downloads).toEqual([]);
+});
+
+test("T10-E a Clip neither WebCodecs nor the video can decode: a plain line and no Token", async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = window.VideoDecoder;
+    window.VideoDecoder = class extends Real {
+      constructor(init) {
+        super(init);
+        this.__error = init.error;
+      }
+      decode() { setTimeout(() => this.__error(new DOMException("Decoding error.", "EncodingError")), 0); }
+    };
+    window.VideoDecoder.isConfigSupported = Real.isConfigSupported.bind(Real);
+    const wait = setInterval(() => {
+      if (!window.FrameReader) return;
+      clearInterval(wait);
+      const open = window.FrameReader.open;
+      window.FrameReader.open = (clip) => (window.__exporting ? Promise.reject(new Error("The Clip could not be read.")) : open(clip));
+    }, 5);
+  });
+  const downloads = [];
+  page.on("download", (d) => downloads.push(d));
+  await markLandscape(page);
+  await ready(page);
+  await page.evaluate(() => { window.__exporting = true; });
+  await page.mouse.click(1206, 28);
+  await expect(page.locator("#export-error")).toHaveText("This browser can't read this Clip's video to export it. No Token was taken.", { timeout: 60000 });
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  expect(downloads).toEqual([]);
 });

@@ -312,7 +312,7 @@ test('M13 a place-mark stays on every frame', async ({ page }) => {
   expect(after).toBe(before);
 });
 
-test('M19 replace, scrub, end, muted, and bounds', async ({ page }) => {
+test('M19 replace, scrub, end, sound, and bounds', async ({ page }) => {
   await openEditor(page);
   await page.mouse.click(IBP.x, IBP.y);
   await page.mouse.click(LL.x, LL.y);
@@ -330,7 +330,8 @@ test('M19 replace, scrub, end, muted, and bounds', async ({ page }) => {
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + FRAME_COUNT);
   await expect(page.locator('#play-state')).toHaveText('Pause');
   const muted = await page.locator('#clip-video').evaluate((video) => video.muted);
-  expect(muted).toBe(true);
+  expect(muted).toBe(false);
+  await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-label', 'Sound on');
   await expect(page.locator('#mark-this-frame')).toHaveCount(0);
   await goToFrame(page, 189);
   await page.mouse.click(153, 89);
@@ -615,4 +616,44 @@ test('M28 asking for the ball never interrupts Play; it waits until tracking has
   await page.mouse.click(IBP.x + 6, IBP.y - 12);
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 191');
   expect(await page.evaluate(() => window.MarkingClip.trackedBallPositions.length)).toBe(1);
+});
+
+test('M19a the Sound toggle mutes and unmutes the editor player only', async ({ page }) => {
+  await openEditor(page);
+  const toggle = page.locator('#sound-toggle');
+  await expect(toggle).toHaveText('Sound on');
+  await expect(toggle).toHaveAttribute('aria-label', 'Sound on');
+  expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(false);
+  await toggle.click();
+  await expect(toggle).toHaveText('Sound off');
+  await expect(toggle).toHaveAttribute('aria-label', 'Sound off');
+  expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(true);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-label', 'Sound on');
+  expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(false);
+  // The hidden intake and frame-reader videos stay muted.
+  const others = await page.evaluate(() => Array.from(document.querySelectorAll('video'))
+    .filter((video) => video.id !== 'clip-video').map((video) => video.muted));
+  expect(others.every(Boolean)).toBe(true);
+});
+
+test('M19b play with sound refused by the browser plays muted and shows Sound off', async ({ page }) => {
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.id === 'clip-video' && !this.muted) {
+        return Promise.reject(new DOMException('no sound without a gesture', 'NotAllowedError'));
+      }
+      return play.call(this);
+    };
+  });
+  await openEditor(page);
+  await goToFrame(page, 100);
+  await page.locator('#timeline-play').click();
+  await page.waitForFunction(() => Number(document.getElementById('frame-indicator').textContent.replace('Frame ', '')) > 110, null, { timeout: 15000 });
+  await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-label', 'Sound off');
+  expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(true);
+  await page.locator('#sound-toggle').click();
+  await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-label', 'Sound on');
+  expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(false);
 });

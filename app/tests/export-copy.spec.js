@@ -1,4 +1,9 @@
 const { test, expect } = require("@playwright/test");
+// Chrome's save dialog cannot be answered in a headless run: these specs
+// take the download path, as browsers without showSaveFilePicker do.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+});
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -215,6 +220,7 @@ test.describe("free at zero", () => {
       acceptDownloads: true,
     });
     page = await context.newPage();
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; }); // download path, as without a save dialog
     await page.addInitScript(() => {
       window.__startTokens = 1;
     });

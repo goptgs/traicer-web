@@ -265,6 +265,7 @@ async function main() {
       baseURL: "http://127.0.0.1:4173",
     });
     const page = await context1.newPage();
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; }); // download path, as without a save dialog
     page.setDefaultTimeout(120000);
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     page.on("download", () => { run1Downloads += 1; });
@@ -405,6 +406,7 @@ async function main() {
       baseURL: "http://127.0.0.1:4173",
     });
     const page2 = await context2.newPage();
+    await page2.addInitScript(() => { window.showSaveFilePicker = undefined; }); // download path, as without a save dialog
     page2.setDefaultTimeout(120000);
     page2.on("pageerror", (error) => pageErrors.push(String(error)));
     await page2.addInitScript(() => {
