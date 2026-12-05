@@ -243,7 +243,8 @@
    *                     estimates Hang Time; the Traice plays from impact.
    *                     Hang Time can be changed; "Fix the ball track"
    *                     lets the Customer click the ball, one frame per click.
-   *   4 Export          the #export control at the top right.
+   *   4 Export          the #export control at the top right; "Continue
+   *                     to Export" on Watch starts the same Export.
    * The step, which steps are checked, and the pending impact click are
    * kept on the Clip (clip.flow), not on the page.
    */
@@ -636,6 +637,9 @@
       if (window.Renderer.state() !== "ready") return;
       f.checked[2] = true;
       goStep(4);
+      // One click: the Export starts here, as from the button at the top
+      // right (the save dialog, then progress), inside this click.
+      startExport();
     }
   }
 
@@ -1497,7 +1501,14 @@
   function onExportClick(event) {
     event.preventDefault();
     event.stopPropagation();
-    if (exporting) return;
+    startExport();
+  }
+
+  // The one Export path, from the top-right button and from "Continue to
+  // Export" at the end of Watch. Must run inside the click, for the save
+  // dialog.
+  function startExport() {
+    if (!state || exporting) return;
     var decision = currentAvailability();
     if (!decision.available) {
       exportReason = decision.reason;

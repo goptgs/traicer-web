@@ -456,3 +456,38 @@ test("T10-E a Clip neither WebCodecs nor the video can decode: a plain line and 
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   expect(downloads).toEqual([]);
 });
+
+// PM, 4 Dec 2026: "Continue to Export" at the end of Watch starts the
+// Export in one click, by the same path as the button at the top right.
+test("T10-W Continue to Export opens the save dialog and Exports in one click", async ({ page }) => {
+  await stubPicker(page, false);
+  const downloads = [];
+  page.on("download", (d) => downloads.push(d));
+  await markLandscape(page);
+  await ready(page);
+  await expect(page.locator("#step-commit")).toHaveText("Continue to Export");
+  await page.locator("#step-commit").click();
+  await page.waitForFunction(() => window.__events.includes("closed"), null, { timeout: 60000 });
+  const events = await page.evaluate(() => window.__events);
+  expect(events[0]).toBe("picker:" + FILENAME);
+  expect(events.filter((e) => e.startsWith("picker:")).length).toBe(1);
+  expect(events).toContain("record");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#step-4")).toHaveAttribute("data-checked", "true");
+  await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
+  await expect(page.locator("#export-error")).toHaveCount(0);
+  expect(downloads).toEqual([]);
+});
+
+test("T10-W Continue to Export, then closing the save dialog: nothing Exported, no Token", async ({ page }) => {
+  await stubPicker(page, true);
+  await markLandscape(page);
+  await ready(page);
+  await page.locator("#step-commit").click();
+  await page.waitForFunction(() => window.__events.length >= 1);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#export-error")).toHaveCount(0);
+  await expect(page.locator("#export-helper")).toHaveText(USES);
+});
