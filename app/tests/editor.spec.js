@@ -12,7 +12,7 @@ const EDITOR_TEXT = [
   'TrAIcer',
   '10 Tokens',
   'Ready',
-  'Thumbnail',
+  'c1382.mp4',
   'Frame 1',
   'Export',
   '1',
@@ -23,7 +23,6 @@ const EDITOR_TEXT = [
   'Review & Adjust',
   '4',
   'Export',
-  'Drag to move',
 ];
 const STEP1 = 'Step to the first frame where the ball has been struck, then click the ball.';
 
@@ -61,7 +60,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   await page.goto('/');
   await expect(page.locator('#screen-a')).toBeVisible();
   await expect(page.locator('#screen-editor')).toHaveCount(0);
-  await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
+  await expect(page.locator('#message-main')).toHaveText('Upload your shot clips to start.');
 
   await openWithClip(page, 'test-clips/c1382.mp4');
   expect(filePicker).toBe(true);
@@ -73,7 +72,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
   const extra = EDITOR_TEXT.filter((value, index, all) => all.indexOf(value) !== index);
   expect(extra).toEqual(['Export']);
-  expect(EDITOR_TEXT.filter((value) => value === 'Thumbnail')).toHaveLength(1);
+  expect(EDITOR_TEXT.filter((value) => value === 'c1382.mp4')).toHaveLength(1);
   // T-08 draws the balance and the Export control. "10 Tokens" is not the
   // line "Token", and Export is the control, not a collected Token.
   for (const word of ['Preview', 'Token', 'Credit', 'Traice', 'Metadata', 'Style', 'UPLOAD']) {
@@ -102,7 +101,8 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
     ],
   });
 
-  await expect(page.locator('#thumbnail-label')).toHaveText('Thumbnail');
+  // The clip rail names the Clip by its file name (PM, 5 Dec 2026).
+  await expect(page.locator('#thumbnail-label')).toHaveText('c1382.mp4');
   expect(await page.locator('#screen-editor').getByText('Preview', { exact: true }).count()).toBe(0);
 
   await expect(page.locator('#marks-rail')).toHaveCount(0);
@@ -201,7 +201,7 @@ assert colors == {(7, 21, 38)}
   await page.reload();
   await expect(page.locator('#screen-a')).toBeVisible();
   await expect(page.locator('#screen-editor')).toHaveCount(0);
-  await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
+  await expect(page.locator('#message-main')).toHaveText('Upload your shot clips to start.');
 
   await page.getByRole('button', { name: 'UPLOAD' }).focus();
   const enterChooser = page.waitForEvent('filechooser');

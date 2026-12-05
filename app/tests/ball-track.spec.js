@@ -76,7 +76,7 @@ function editorWithoutTraice(page) {
     if (helper) helper.remove();
     // Flow v2: the Review & Adjust panel moves from progress to the Hang
     // Time field, and the handles appear, when the Flight Fit arrives.
-    root.querySelectorAll("#step-title, #step-instruction, #fit-progress, #hang-time-label, #hang-time-input, #hang-time-unit, #hang-time-up, #hang-time-down, #step-fix, #export-progress, #step-commit, #track-dots, #step-header, #step-note, #panel-graphic, #place-marks, #thumbnail-ready")
+    root.querySelectorAll("#step-title, #step-instruction, #fit-progress, #hang-time-label, #hang-time-input, #hang-time-unit, #hang-time-up, #hang-time-down, #step-fix, #export-progress, #step-commit, #track-dots, #step-header, #step-note, #place-marks, #thumbnail-ready")
       .forEach((node) => node.remove());
     root.querySelectorAll("[id^=fade-after]")
       .forEach((node) => node.remove());

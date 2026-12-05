@@ -1,5 +1,19 @@
 # Changelog
 
+## Flow v2: the drive lands on the ground; Review & Adjust replays (5 Dec 2026)
+
+**The ball is on the ground at Hang Time** (PM ruling, option A: the Flight Modeller is physics, not a look-fit). On Jim's Everglades Hole 10 Shot 1 (a driver from behind) the fit tilted the camera until the Landing Spot sat above its horizon, and finished the ball 2.4 m in the air at Hang Time (at 4.3 s it missed the Landing Spot by 103 px and the line was dragged onto it). The rule that the ball is on the ground at Hang Time is now in effect hard (500 per square metre against squared picture pixels, was 2), so the ball on the ground at Hang Time is pictured on the Landing Spot and the fitted camera tilt always puts the Landing Spot on the ground, below the horizon. The search walks twice as far (240 steps) to reach that flight. On H10S1 at 4.3 s and 5.5 s the ball is within 3 cm of the ground at Hang Time and the physics lands within 1 px (4K) of the mark, with nothing left for the blend to close. A new regression test holds H10S1 to: on the ground and below the horizon, endpoint within 2% at Hang Time, rise then fall, no kink near the landing, apex at least 10% of the picture above the landing.
+
+**Review & Adjust replays.** After any change (a mark released or nudged, Impact Timing stepped, Hang Time or Fade off after changed), once the presses stop the preview plays from Impact Timing through the landing, Fade off after and the fade, and pauses on the frame where the Traice has completely gone (or the Clip's last frame). The marks and their tabs are hidden while the preview plays and come back when it is paused.
+
+**Progress in the panel only.** The "Working out your Traice…" box over the picture is gone; the panel's progress bar is the one place it shows.
+
+**Panel.** The 'Drag to move' graphic is gone, with no slot left in its place: the right panel holds only the short instruction text for the step (PM, 5 Dec 2026: no graphics in the panel for now). The note now reads: "To change the impact frame, select the ball mark and step with < >. To make the flight longer or shorter in time, change Hang Time."
+
+**Clip rail.** The label under the Thumbnail is the Clip's file name, cut with an ellipsis to the tile's width (was "Thumbnail"). The Token balance stays in the header at the top right.
+
+**Upload screen.** "Upload your shot clips to start." and "Works best with clips trimmed to one shot."
+
 ## Flow v2: tabs, Review & Adjust (5 Dec 2026)
 
 The editor follows the Graphic Designer's editor v2b mockup (`editor_v2b.png`): the four tabs sit on the top edge of the picture, and the tabs, the picture and the tools row are one framed unit between the Thumbnail rail and the panel. The header has only the TrAIcer wordmark and the Token balance. Each tab shows done (tick), current (Ice) or not yet (dimmed), and a done tab can be opened again to redo its step. The Export tab stays dimmed (not yet) on Review & Adjust; when an Export starts it becomes the current tab and shows the progress.

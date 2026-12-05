@@ -1,8 +1,8 @@
 const { test, expect } = require('@playwright/test');
 const { readFileSync } = require('node:fs');
 
-const MAIN = 'Load up your shot clip(s) to start traicing';
-const SUB = "It's most optimal to just load videos of your trimmed shot(s)";
+const MAIN = 'Upload your shot clips to start.';
+const SUB = "Works best with clips trimmed to one shot.";
 
 test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s own file chooser, no Token', async ({ page }) => {
   const requests = [];
@@ -31,8 +31,7 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
     'UPLOAD',
   ]);
 
-  const sub = await page.locator('#message-sub').textContent();
-  expect(sub.charCodeAt(2)).toBe(0x27);
+  await expect(page.locator('#message-sub')).toHaveText(SUB, { useInnerText: false });
 
   const wordmark = await page.locator('#wordmark').evaluate((el) => ({
     text: el.textContent,

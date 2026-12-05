@@ -362,8 +362,8 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
   await expect(page.locator('#screen-editor')).toHaveCount(0);
   await expect(page.locator('css=svg text')).toHaveText([
     'TrAIcer',
-    'Load up your shot clip(s) to start traicing',
-    "It's most optimal to just load videos of your trimmed shot(s)",
+    'Upload your shot clips to start.',
+    "Works best with clips trimmed to one shot.",
     'UPLOAD',
   ]);
 
