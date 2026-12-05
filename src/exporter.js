@@ -15,8 +15,14 @@
  * delay, or a trim made in Photos) decides where it starts and ends, as in
  * the editor's player. When WebCodecs cannot decode the Clip (an
  * unsupported codec, a decode error, a frame that never comes back), the
- * Export starts again reading each frame from a <video> element with a
- * frame-accurate seek (FrameReader), so it still has every frame.
+ * Export starts again reading each frame from a <video> element, so it
+ * still has every frame.
+ *
+ * Nothing in the Export is paced by a timer or by animation frames: the
+ * codecs' own callbacks and dequeue events drive it, so it carries on at
+ * full speed when the tab or window is in the background (where the
+ * browser slows timers to once a second and stops drawing). The <video>
+ * fallback reads by seeks while the page is hidden.
  *
  * Rejections: "webcodecs-unsupported" when this browser has no WebCodecs,
  * "codec-unsupported" when neither way can read the Clip's video,
@@ -152,17 +158,42 @@
   }
 
   // What VideoDecoder.configure gets for the Clip's video track.
-  function decoderConfig(media) {
+  function decoderConfig(media, accel) {
     var video = media.video;
     var description = videoDescription(media, video);
     var codec = video.codec;
     if (/^(hvc1|hev1)\./.test(codec)) codec = hevcCodecString(codec.slice(0, 4), description) || codec;
-    return {
+    var config = {
       codec: codec,
       codedWidth: video.video ? video.video.width : video.track_width,
       codedHeight: video.video ? video.video.height : video.track_height,
       description: description,
     };
+    if (accel) config.hardwareAcceleration = accel;
+    return config;
+  }
+
+  // The decoder configs to ask for, in order: the hardware decoder first,
+  // then whatever the browser has; the codec string as built from hvcC,
+  // then as mp4box.js gives it, when they differ.
+  function decoderCandidates(media) {
+    var list = [];
+    ACCELERATION.forEach(function (accel) {
+      var config = decoderConfig(media, accel);
+      list.push(config);
+      if (media.video.codec !== config.codec) {
+        list.push(Object.assign({}, config, { codec: media.video.codec }));
+      }
+    });
+    return list;
+  }
+
+  function hexHead(bytes, count) {
+    if (!bytes) return "none";
+    var parts = [];
+    var index;
+    for (index = 0; index < Math.min(count, bytes.length); index += 1) parts.push((bytes[index] < 16 ? "0" : "") + bytes[index].toString(16));
+    return bytes.length + " bytes " + parts.join("");
   }
 
   // AAC AudioSpecificConfig, from esds.
@@ -184,26 +215,40 @@
     return dsi && dsi.data ? new Uint8Array(dsi.data) : null;
   }
 
-  var ENCODE_CODECS = ["avc1.640034", "avc1.640033", "avc1.64002A", "avc1.640028", "avc1.4D402A", "avc1.42E02A"];
+  // H.264 High first, at level 4.2 (the level for 1080p at 60 fps; 4.0
+  // is only enough for 1080p30), then higher levels, then Main and
+  // Baseline. Each is asked with the hardware encoder first.
+  var ENCODE_CODECS = ["avc1.64002A", "avc1.640033", "avc1.640034", "avc1.640028", "avc1.4D402A", "avc1.42E02A"];
+  var ACCELERATION = ["prefer-hardware", "no-preference"];
 
-  function encoderConfig(picture, fps) {
+  function encoderConfig(picture, fps, tried) {
     var bitrate = Math.round(Math.min(40e6, Math.max(4e6, 0.12 * picture.width * picture.height * fps)));
+    var options = [];
+    ENCODE_CODECS.forEach(function (codec) {
+      ACCELERATION.forEach(function (accel) { options.push({ codec: codec, accel: accel }); });
+    });
     var index = 0;
     function next() {
-      if (index >= ENCODE_CODECS.length) return Promise.reject("codec-unsupported");
+      if (index >= options.length) return Promise.reject("codec-unsupported");
       var config = {
-        codec: ENCODE_CODECS[index],
+        codec: options[index].codec,
         width: picture.width,
         height: picture.height,
         bitrate: bitrate,
         framerate: fps,
+        hardwareAcceleration: options[index].accel,
         latencyMode: "quality",
         avc: { format: "avc" },
       };
       index += 1;
       return root.VideoEncoder.isConfigSupported(config).then(function (result) {
-        return result.supported ? config : next();
-      }, next);
+        var ok = !!(result && result.supported);
+        if (tried) tried.push(config.codec + "/" + config.hardwareAcceleration + "=" + ok);
+        return ok ? config : next();
+      }, function (err) {
+        if (tried) tried.push(config.codec + "/" + config.hardwareAcceleration + "=error " + (err && err.message ? err.message : err));
+        return next();
+      });
     }
     return next();
   }
@@ -254,14 +299,67 @@
   function now() {
     return root.performance && root.performance.now ? root.performance.now() : Date.now();
   }
-  function logStats(stats) {
+  function statsLine(stats) {
     var parts = Object.keys(stats.ms).map(function (key) { return key + " " + Math.round(stats.ms[key]) + " ms"; });
-    console.info("Export stats: " + stats.path + (stats.fallbackReason ? " (after WebCodecs: " + stats.fallbackReason + ")" : "") +
-      ", " + stats.codec + " -> " + stats.encoder + ", " + stats.frames + " frames; " + parts.join(", "));
+    return "Export stats: " + stats.path + (stats.fallbackReason ? " (after WebCodecs: " + stats.fallbackReason + ")" : "") +
+      ", " + stats.codec + " -> " + stats.encoder + ", " + stats.frames + " frames" +
+      (stats.failed ? ", FAILED " + stats.failed : "") + "; " + parts.join(", ") +
+      "; decoder " + (stats.decoderUsed || "none") +
+      "; decoder tried [" + stats.decoderTried.join(", ") + "]" +
+      "; encoder tried [" + stats.encoderTried.join(", ") + "]" +
+      "; description " + (stats.description || "none") +
+      "; dequeue events " + stats.dequeueEvents +
+      "; hidden " + Math.round(stats.hiddenMs) + " ms" +
+      (stats.seekReads != null ? "; seek reads " + stats.seekReads + ", playback rate " + stats.playbackRate : "");
+  }
+  function logStats(stats) {
+    stats.line = statsLine(stats);
+    console.info(stats.line);
   }
 
-  function pause() {
-    return new Promise(function (resolve) { root.setTimeout(resolve, 2); });
+  // Wakes the Export's loops. The decoder and encoder fire it from their
+  // output callbacks and dequeue events; a message-channel tick (not a
+  // timer, which a hidden tab slows to once a second) stands in where a
+  // browser has no dequeue events. A slow timer only guards against a
+  // codec that goes quiet.
+  function makeSignal() {
+    var waiters = [];
+    var channel = typeof root.MessageChannel === "function" ? new root.MessageChannel() : null;
+    if (channel) channel.port1.onmessage = fire;
+    function fire() {
+      var list = waiters;
+      waiters = [];
+      list.forEach(function (fn) { fn(); });
+    }
+    return {
+      fire: fire,
+      // tick: also wake on the next turn of the event loop.
+      wait: function (tick) {
+        return new Promise(function (resolve) {
+          var guard = root.setTimeout(fire, 1000);
+          waiters.push(function () {
+            root.clearTimeout(guard);
+            resolve();
+          });
+          if (tick) {
+            if (channel) channel.port2.postMessage(0);
+            else root.setTimeout(fire, 0);
+          }
+        });
+      },
+      close: function () {
+        fire();
+        if (channel) {
+          channel.port1.onmessage = null;
+          channel.port1.close();
+          channel.port2.close();
+        }
+      },
+    };
+  }
+
+  function hasDequeue(kind) {
+    return !!(kind && kind.prototype && "ondequeue" in kind.prototype);
   }
 
   // Marks a failure of the WebCodecs decode, after which the Export starts
@@ -303,10 +401,33 @@
     // Where the time goes, in ms, for each stage; logged at the end and
     // kept on Exporter.lastStats.
     var started = now();
-    var stats = { path: null, fallbackReason: null, codec: null, encoder: null, frames: 0, ms: {} };
+    var stats = {
+      path: null, fallbackReason: null, codec: null, encoder: null, frames: 0, ms: {},
+      decoderTried: [], encoderTried: [], decoderUsed: null, description: null,
+      dequeueEvents: hasDequeue(root.VideoDecoder) && hasDequeue(root.VideoEncoder),
+      hiddenMs: 0,
+    };
     lastStats = stats;
     function lap(stage, since) {
       stats.ms[stage] = (stats.ms[stage] || 0) + (now() - since);
+    }
+    var signal = makeSignal();
+    var doc = root.document;
+    var hiddenSince = doc && doc.hidden ? now() : null;
+    function onVisibility() {
+      if (doc.hidden && hiddenSince === null) hiddenSince = now();
+      if (!doc.hidden && hiddenSince !== null) {
+        stats.hiddenMs += now() - hiddenSince;
+        hiddenSince = null;
+      }
+      signal.fire();
+    }
+    if (doc && doc.addEventListener) doc.addEventListener("visibilitychange", onVisibility);
+    function settle() {
+      if (doc && doc.removeEventListener) doc.removeEventListener("visibilitychange", onVisibility);
+      if (hiddenSince !== null) stats.hiddenMs += now() - hiddenSince;
+      hiddenSince = null;
+      signal.close();
     }
 
     report(0);
@@ -325,10 +446,11 @@
       lap("demux", t);
       if (!plan.frames.length) return Promise.reject("clip-unreadable");
       t = now();
-      return encoderConfig(picture, fps);
+      return encoderConfig(picture, fps, stats.encoderTried);
     }).then(function (encodeConfig) {
       lap("encoderConfig", t);
-      stats.encoder = encodeConfig.codec + " " + encodeConfig.width + "x" + encodeConfig.height;
+      stats.encoder = encodeConfig.codec + " " + encodeConfig.width + "x" + encodeConfig.height +
+        " " + encodeConfig.hardwareAcceleration + " " + encodeConfig.latencyMode + " " + Math.round(encodeConfig.bitrate / 1e5) / 10 + " Mbps";
       if (options.decoder === "element") return viaElement(encodeConfig);
       return viaWebCodecs(encodeConfig).then(null, function (reason) {
         if (!reason || !reason.decodeFailed || options.decoder === "webcodecs") {
@@ -342,12 +464,15 @@
       });
     }).then(function (blob) {
       stats.ms.total = now() - started;
+      stats.bytes = blob.size;
+      settle();
       logStats(stats);
       report(100);
       return blob;
     }, function (reason) {
       stats.ms.total = now() - started;
       stats.failed = String(reason && reason.message ? reason.message : reason);
+      settle();
       logStats(stats);
       return Promise.reject(reason && reason.message ? reason.message : (reason || "export-failed"));
     });
@@ -393,13 +518,16 @@
       var encoder = new root.VideoEncoder({
         output: function (chunk, meta) {
           try { muxer.addVideoChunk(chunk, meta); } catch (err) { fail(err); }
+          signal.fire();
         },
         error: fail,
       });
+      if (encoder.addEventListener) encoder.addEventListener("dequeue", signal.fire);
       function fail(err) {
         if (failure) return;
         failure = "export-failed";
         console.info("Export: encoding failed:", err && err.message ? err.message : err);
+        signal.fire();
       }
       encoder.configure(encodeConfig);
 
@@ -433,7 +561,17 @@
       }
 
       function busy() {
-        return encoder.encodeQueueSize >= 6;
+        return encoder.encodeQueueSize >= 8;
+      }
+
+      // Resolves once the encoder can take another frame.
+      function waitIdle() {
+        if (failure || !busy()) return Promise.resolve();
+        var waitStart = now();
+        return signal.wait(!stats.dequeueEvents).then(function () {
+          lap("waitEncoder", waitStart);
+          return waitIdle();
+        });
       }
 
       function finish() {
@@ -477,6 +615,7 @@
       return {
         add: add,
         busy: busy,
+        waitIdle: waitIdle,
         finish: finish,
         close: close,
         failed: function () { return failure; },
@@ -486,26 +625,68 @@
     // Every sample through VideoDecoder. Frames come back in whatever
     // order the decoder gives them; each is matched to its place in the
     // plan by timestamp and drawn in presentation order.
+    //
+    // Configs are asked for in order (hardware first) and every answer is
+    // kept in the stats. A decode failure on one supported config tries
+    // the next before the Export falls back to the <video> element.
     function viaWebCodecs(encodeConfig) {
       var video = media.video;
-      var decodeConfig = decoderConfig(media);
-      var output = null;
-      var decoder = null;
+      var candidates = decoderCandidates(media);
+      var supportedConfigs = [];
       stats.path = "webcodecs";
+      stats.description = hexHead(candidates[0].description, 24);
       var configStart = now();
-      return root.VideoDecoder.isConfigSupported(decodeConfig).then(function (result) {
+
+      function ask(index) {
+        if (index >= candidates.length) return Promise.resolve();
+        var config = candidates[index];
+        var label = config.codec + " " + config.codedWidth + "x" + config.codedHeight + "/" + config.hardwareAcceleration;
+        return root.VideoDecoder.isConfigSupported(config).then(function (result) {
+          var ok = !!(result && result.supported);
+          stats.decoderTried.push(label + "=" + ok);
+          // One config for each acceleration is enough.
+          if (ok && !supportedConfigs.some(function (c) { return c.hardwareAcceleration === config.hardwareAcceleration; })) {
+            supportedConfigs.push(config);
+          }
+        }, function (err) {
+          stats.decoderTried.push(label + "=error " + (err && err.message ? err.message : err));
+        }).then(function () { return ask(index + 1); });
+      }
+
+      var failures = [];
+      function attempt(index) {
+        if (index >= supportedConfigs.length) {
+          return Promise.reject(decodeFailure(failures.length ? failures.join("; then ") : "decoder does not support " + video.codec));
+        }
+        var config = supportedConfigs[index];
+        stats.decoderUsed = config.codec + "/" + config.hardwareAcceleration;
+        if (index > 0) {
+          lastPercent = -1;
+          report(0);
+        }
+        return runWith(config, encodeConfig).then(null, function (reason) {
+          if (!reason || !reason.decodeFailed) return Promise.reject(reason);
+          failures.push(config.hardwareAcceleration + ": " + reason.detail);
+          console.info("Export: WebCodecs " + config.codec + "/" + config.hardwareAcceleration + " failed (" + reason.detail + ").");
+          return attempt(index + 1);
+        });
+      }
+
+      return ask(0).then(function () {
         lap("decoderConfig", configStart);
-        if (!result || !result.supported) return Promise.reject(decodeFailure("decoder does not support " + video.codec));
-        output = makeOutput(encodeConfig);
-        return run();
-      }, function (err) {
-        return Promise.reject(decodeFailure("isConfigSupported: " + (err && err.message ? err.message : err)));
-      }).then(function (blob) {
+        return attempt(0);
+      });
+    }
+
+    function runWith(decodeConfig, encodeConfig) {
+      var output = makeOutput(encodeConfig);
+      var decoder = null;
+      return run().then(function (blob) {
         closeDecoder();
         return blob;
       }, function (reason) {
         closeDecoder();
-        if (output) output.close();
+        output.close();
         return Promise.reject(reason);
       });
 
@@ -529,7 +710,8 @@
         var heldCount = 0;
         var next = 0;
         var problem = null;
-        var lastOutput = Date.now();
+        // Visible time since the decoder last gave a frame back.
+        var lastOutput = now();
 
         function where(timestamp) {
           if (Object.prototype.hasOwnProperty.call(place, timestamp)) return place[timestamp];
@@ -566,10 +748,11 @@
 
         decoder = new root.VideoDecoder({
           output: function (frame) {
-            lastOutput = Date.now();
+            lastOutput = now();
             var index = problem ? -1 : where(frame.timestamp);
             if (index < next || Object.prototype.hasOwnProperty.call(held, index)) {
               frame.close();
+              signal.fire();
               return;
             }
             held[index] = frame;
@@ -578,11 +761,14 @@
             // The decoder skipped a frame: far more are waiting behind it
             // than any decoder reorders.
             if (!problem && heldCount > 32) problem = decodeFailure("frame " + (next + 1) + " never came back");
+            signal.fire();
           },
           error: function (err) {
             if (!problem) problem = decodeFailure("decode error: " + (err && err.message ? err.message : err));
+            signal.fire();
           },
         });
+        if (decoder.addEventListener) decoder.addEventListener("dequeue", signal.fire);
         try {
           decoder.configure(decodeConfig);
         } catch (err) {
@@ -591,13 +777,14 @@
 
         var samples = media.videoSamples;
         var index = 0;
+        var lastCheck = now();
         function feed() {
           if (problem) return Promise.reject(problem);
           if (output.failed()) return Promise.reject(output.failed());
           // Only the codecs' own queues pace the feed: a decoder may hold
           // several Frames for reordering before it gives any back, so
           // waiting on its output here would stall it.
-          while (index < samples.length && decoder.decodeQueueSize < 6 && !output.busy()) {
+          while (index < samples.length && decoder.decodeQueueSize < 8 && !output.busy()) {
             var sample = samples[index];
             try {
               decoder.decode(new root.EncodedVideoChunk({
@@ -610,14 +797,17 @@
               return Promise.reject(decodeFailure("decode: " + (err && err.message ? err.message : err)));
             }
             index += 1;
-            lastOutput = Math.max(lastOutput, Date.now() - 1);
           }
           if (index >= samples.length) return Promise.resolve();
-          // Fed, and nothing back for a long time: the decoder is stuck.
-          if (Date.now() - lastOutput > 10000) return Promise.reject(decodeFailure("no frame for 10 s"));
-          var waitStart = now();
+          // Fed, the encoder free, and nothing back for 20 s of visible
+          // time: the decoder is stuck. Hidden time does not count.
+          var at = now();
+          if ((doc && doc.hidden) || output.busy()) lastOutput += at - lastCheck;
+          lastCheck = at;
+          if (at - lastOutput > 20000) return Promise.reject(decodeFailure("no frame for 20 s"));
+          var waitStart = at;
           var waitingOn = output.busy() ? "waitEncoder" : "waitDecoder";
-          return pause().then(function () {
+          return signal.wait(!stats.dequeueEvents).then(function () {
             lap(waitingOn, waitStart);
             return feed();
           });
@@ -640,6 +830,9 @@
     // (requestVideoFrameCallback), matched to its place by its media time.
     // A frame the playback skips is read by an exact seek, and playback
     // goes on from the next one, slower. Every frame once, in order.
+    // While the page is hidden the browser pauses a muted video and stops
+    // presenting frames, so the frames are read by seeks until it is
+    // shown again.
     function viaElement(encodeConfig) {
       if (typeof root.document === "undefined") return Promise.reject("codec-unsupported");
       stats.path = "element";
@@ -715,11 +908,12 @@
         });
       }
 
-      // Exact seek to one frame, then draw it.
+      // Exact seek to one frame, then draw it. Hidden, no frame is
+      // presented, so only the seek is waited for.
       function seekRead(index) {
         stats.seekReads += 1;
         var readStart = now();
-        var shown = presented(250);
+        var shown = doc.hidden ? Promise.resolve(null) : presented(250);
         video.currentTime = middle(index);
         return once(video, "seeked", 15000).then(function () {
           return shown;
@@ -749,8 +943,17 @@
             stopped = true;
             video.pause();
             video.removeEventListener("ended", onEnded);
+            doc.removeEventListener("visibilitychange", onHidden);
             resolve(result);
           }
+          function onHidden() {
+            if (doc.hidden) stop("hidden");
+          }
+          if (doc.hidden) {
+            stop("hidden");
+            return;
+          }
+          doc.addEventListener("visibilitychange", onHidden);
           function onEnded() {
             // The last frames can end playback before their callback.
             root.setTimeout(function () { stop("ended"); }, 50);
@@ -792,8 +995,7 @@
       }
 
       function waitEncoder() {
-        if (!output.busy()) return Promise.resolve();
-        return pause().then(waitEncoder);
+        return output.waitIdle();
       }
 
       function loop() {
@@ -807,6 +1009,7 @@
           stats.runs = (stats.runs || 0) + 1;
           // Skipped frames: play slower from here on.
           if (why === "skipped") rate = Math.max(0.25, rate / 2);
+          if (why === "hidden") stats.hiddenSeekRuns = (stats.hiddenSeekRuns || 0) + 1;
           if (why === "blocked") rate = 0;
           return waitEncoder();
         }).then(function () {
