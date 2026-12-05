@@ -126,6 +126,33 @@
   // hang times (about 3 to 7 s; only some drives hang longer).
   var HANG_TIE_PX = 1.5;
   var HANG_PRIOR_SECONDS = 4.5;
+  // Sanity check on every flight before it is shown (PM, 4 Dec 2026, after
+  // Jim's Everglades tee shot showed 0.2 s and a flat line to the landing).
+  // A fit led by a bad or short track can follow the track and leave the
+  // blend to close hundreds of pixels to the Landing Location, or put the
+  // landing a fraction of a second after impact. A flight is sane when:
+  //  - its Hang Time is between HANG_MIN_FAR_SECONDS (a Landing Location
+  //    well down range, at least FAR_LANDING_RISE of the picture height
+  //    above the Initial Ball Position: tee shots and full irons hang 3
+  //    to 7 s) or HANG_MIN_NEAR_SECONDS (a nearer landing, a pitch or a
+  //    chip) and HANG_MAX_SECONDS (longer than the longest drives), checked
+  //    on the estimate only; a Hang Time the Customer typed is theirs;
+  //  - the drawn flight rises above both the Initial Ball Position and the
+  //    Landing Location (APEX_MARGIN of the picture height);
+  //  - the physics flight itself comes down within GAP_LIMIT of the
+  //    picture height of the Landing Location, so the blend is a small
+  //    correction, never a line across the picture;
+  //  - a fit that uses tracked or clicked positions stays within
+  //    TRACK_SANE_RMS of the picture height of them.
+  // A fit that fails is replaced by the landing-only physics fit (Initial
+  // Ball Position, Impact Timing and Landing Location, no track).
+  var HANG_MIN_FAR_SECONDS = 2;
+  var HANG_MIN_NEAR_SECONDS = 1;
+  var HANG_MAX_SECONDS = 8;
+  var FAR_LANDING_RISE = 0.08;
+  var APEX_MARGIN = 0.01;
+  var GAP_LIMIT = 0.05;
+  var TRACK_SANE_RMS = 24 / 1080;
   // Nelder–Mead runs from this many of the best grid seeds.
   var GRID_STARTS = 6;
   var NM_ITER = 120;
@@ -921,7 +948,7 @@
     return rows;
   }
 
-  function fit(options) {
+  function fitOnce(options, ignoreTrack) {
     var ibp = options.ibp;
     var ll = options.ll;
     var itFrame = options.itFrame;
@@ -934,7 +961,7 @@
     var ibpPx = { x: ibp.x * width, y: ibp.y * height };
     var llPx = { x: ll.x * width, y: ll.y * height };
     var raw = collectSamples(trackList(options.track), itFrame, endFrame, frameRate, width, height);
-    var gated = keepCorrected(dropOutliers(raw));
+    var gated = ignoreTrack ? { kept: [], dropped: raw } : keepCorrected(dropOutliers(raw));
     var mode = gated.kept.length >= MIN_TRACK ? "track" : "marks";
     var spec = {
       picture: { width: width, height: height },
@@ -1056,6 +1083,43 @@
     });
   }
 
+  // The Hang Times the estimate may give for these marks.
+  function hangRange(ibp, ll) {
+    var far = ibp.y - ll.y >= FAR_LANDING_RISE;
+    return { lo: far ? HANG_MIN_FAR_SECONDS : HANG_MIN_NEAR_SECONDS, hi: HANG_MAX_SECONDS, far: far };
+  }
+
+  // What is wrong with a fitted flight, if anything (see the constants).
+  function problemsOf(result) {
+    var params = result.params;
+    var height = result.pictureSize.height;
+    var points = result.points;
+    var first = points[0];
+    var last = points[points.length - 1];
+    var top = Infinity;
+    var index;
+    for (index = 1; index < points.length - 1; index += 1) top = Math.min(top, points[index].y);
+    var problems = [];
+    if (!(top < Math.min(first.y, last.y) - APEX_MARGIN)) problems.push("no-apex");
+    if (params.blendGapPx > GAP_LIMIT * height) problems.push("lands-off");
+    if (params.trackPointsUsed > 0 && params.rmsPx > TRACK_SANE_RMS * height) problems.push("off-track");
+    return problems;
+  }
+
+  // The flight for these marks, track and Hang Time. The track leads when
+  // it gives a sane flight; otherwise the landing-only fit is used.
+  function fit(options) {
+    var result = fitOnce(options, false);
+    var problems = problemsOf(result);
+    if (!problems.length || result.params.trackedCount === 0) return result;
+    var fallback = fitOnce(options, true);
+    var copy = JSON.parse(JSON.stringify(fallback));
+    copy.params.units = UNITS;
+    copy.params.trackRejected = problems;
+    copy.params.trackedCount = result.params.trackedCount;
+    return deepFreeze(copy);
+  }
+
   /*
    * Hang Time estimate (PM, 4 Dec 2026, 8:24 AM ET). The same fit is run
    * at a coarse set of Hang Times, 0.5 s to 10 s, then in 0.1 s steps
@@ -1078,6 +1142,11 @@
       var tick = options.frameRate.denominator / options.frameRate.numerator;
       floor = Math.max(1, Math.floor((lastFrame - options.itFrame) * tick * 10) + 1);
     }
+    // A plausible Hang Time for these marks; the track's last frame may
+    // not push the estimate past it (a track stuck on a bright spot).
+    var range = hangRange(options.ibp, options.ll);
+    floor = Math.min(floor, range.hi * 10);
+    floor = Math.max(floor, range.lo * 10);
     function at(tenths) {
       if (cache[tenths]) return cache[tenths];
       var copy = {};
@@ -1085,7 +1154,7 @@
       copy.hang = tenths / 10;
       var result = fit(copy);
       var score = result.params.blendGapPx + result.params.rmsPx;
-      cache[tenths] = { tenths: tenths, score: score, flightFit: result };
+      cache[tenths] = { tenths: tenths, score: score, flightFit: result, sane: !problemsOf(result).length };
       return cache[tenths];
     }
     // The ball lands before the Clip ends: a longer Hang Time would put
@@ -1093,15 +1162,26 @@
     var ceiling = 100;
     if (options.frameCount) {
       var spare = (options.frameCount - options.itFrame) * options.frameRate.denominator / options.frameRate.numerator;
-      ceiling = Math.max(floor, Math.min(100, Math.floor(spare * 10)));
+      ceiling = Math.min(100, Math.floor(spare * 10));
     }
+    ceiling = Math.min(ceiling, range.hi * 10);
+    // A Clip that ends before the shortest plausible Hang Time: the
+    // landing has to be in the Clip, so the end of the Clip wins.
+    if (ceiling < floor) floor = Math.max(1, ceiling);
     // Many Hang Times can fit a short track about equally well (a nearer,
     // slower ball or a farther, faster one), and the scores wobble by about
     // a pixel from one solve to the next. So among the Hang Times scoring
     // within HANG_TIE_PX of the best, with the line still on the tracked
     // ball, the one nearest HANG_PRIOR_SECONDS (iron and hybrid shots) is
     // taken. A clearly better score always wins.
+    // Sane flights that follow the track come first; the landing-only
+    // flights that replaced a rejected track fit come after them (their
+    // scores, with no track to miss, would otherwise always win).
     function pick(rows) {
+      var sane = rows.filter(function (row) { return row.sane; });
+      if (sane.length) rows = sane;
+      var led = rows.filter(function (row) { return !row.flightFit.params.trackRejected; });
+      if (led.length) rows = led;
       var top = null;
       rows.forEach(function (row) {
         if (!top || row.score < top.score) top = row;
@@ -1119,7 +1199,7 @@
     }
     var coarse = [];
     var tenths;
-    for (tenths = 5; tenths <= ceiling; tenths += 5) {
+    for (tenths = Math.ceil(floor / 5) * 5; tenths <= ceiling; tenths += 5) {
       var row = at(Math.min(ceiling, Math.max(floor, tenths)));
       if (coarse.indexOf(row) < 0) coarse.push(row);
     }
@@ -1129,6 +1209,15 @@
     var near = [];
     for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) near.push(at(tenths));
     best = pick(near);
+    // Nothing sane anywhere: the landing-only flight at the prior.
+    if (!best.sane) {
+      var prior = Math.min(ceiling, Math.max(floor, Math.round(HANG_PRIOR_SECONDS * 10)));
+      var copyPrior = {};
+      Object.keys(options).forEach(function (key) { copyPrior[key] = options[key]; });
+      copyPrior.hang = prior / 10;
+      copyPrior.track = null;
+      return { seconds: prior / 10, tenths: prior, flightFit: fitOnce(copyPrior, true) };
+    }
     return { seconds: best.tenths / 10, tenths: best.tenths, flightFit: best.flightFit };
   }
 
@@ -1194,6 +1283,10 @@
     GRAVITY: GRAVITY,
     fit: fit,
     estimateHang: estimateHang,
+    problemsOf: problemsOf,
+    // The track-led fit without the sanity check, for the blend tests.
+    fitTrackLed: function (options) { return fitOnce(options, false); },
+    hangRange: hangRange,
     simulate: simulate,
     UNITS: UNITS,
     LENS_VERTICAL_FOV: LENS_VERTICAL_FOV,

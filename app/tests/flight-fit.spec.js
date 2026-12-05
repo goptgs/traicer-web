@@ -111,10 +111,13 @@ test("an empty track asks for the ball; three clicks fit by the marks fallback w
   expect(after).toEqual(before);
   expect(settled.record["Tracked Ball Positions"].map((item) => item.frame)).toEqual([32, 33, 34]);
   // Three positions are fewer than the four a track-led fit needs (MIN_TRACK).
-  // The three are still passed to the solve; the blend to the Landing
-  // Location starts at Impact Timing, not after the last position.
+  // The three are passed to the solve. These clicks move far slower than a
+  // 3 s flight to this Landing Location can (about 100 px off it), so the
+  // sanity check (PM, 4 Dec 2026) sets them aside and the flight is fitted
+  // from the marks and Hang Time alone.
   expect(settled.flightFit.params.mode).toBe("marks");
-  expect(settled.flightFit.params.trackPointsUsed).toBe(3);
+  expect(settled.flightFit.params.trackRejected).toEqual(["off-track"]);
+  expect(settled.flightFit.params.trackPointsUsed).toBe(0);
   expect(settled.flightFit.params.perspectiveShrink).toBe(true);
   expect(settled.flightFit.params.landingAngle).toBeGreaterThan(0);
   const points = settled.flightFit.points;
