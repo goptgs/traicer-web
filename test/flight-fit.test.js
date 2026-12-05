@@ -529,3 +529,52 @@ describe("Everglades H10S1: a drive from behind lands on the Landing Spot at Han
     });
   }
 });
+
+describe("Everglades H1S2: a drive straight away from the camera is traced as an arc, not a stick", () => {
+  // PM, 5 Dec 2026: the tracker followed grass and a shoe down the picture
+  // and the fit threw all 14 positions out. These are the positions the
+  // tracker finds on Jim's Clip now, saved as a fixture (not the Clip).
+  const H1S2 = require(path.join(__dirname, "fixtures", "h1s2-track-it137.json"));
+  const base = {
+    ibp: H1S2.ibp, ll: H1S2.ll, itFrame: H1S2.itFrame, frameRate: H1S2.frameRate,
+    frameCount: H1S2.frameCount, pictureSize: H1S2.pictureSize,
+  };
+  const H = H1S2.pictureSize.height;
+  const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points: H1S2.points } }, base));
+  const fit = estimate.flightFit;
+
+  test("most tracked positions rise from the ball, none below it", () => {
+    const points = H1S2.points;
+    assert.ok(points.length >= 10, "positions " + points.length);
+    assert.ok(points.every((p) => p.y < base.ibp.y), "a position at or below the ball mark");
+    let rising = 0;
+    for (let i = 1; i < points.length; i += 1) if (points[i].y < points[i - 1].y) rising += 1;
+    assert.ok(rising >= 0.8 * (points.length - 1), "rising steps " + rising + " of " + (points.length - 1));
+    assert.ok(points[0].y < base.ibp.y - 0.04, "the first position is up the picture from the mark");
+  });
+
+  test("the track leads the fit: used, not thrown out", () => {
+    assert.equal(fit.params.trackRejected, undefined);
+    assert.equal(fit.params.mode, "track");
+    assert.ok(fit.params.trackPointsUsed >= 10, "used " + fit.params.trackPointsUsed);
+    assert.deepEqual(FlightFitModel.problemsOf(fit), []);
+    assert.ok(estimate.seconds >= 2 && estimate.seconds <= 8, "hang " + estimate.seconds);
+  });
+
+  test("the arc visibly rises then falls and lands on the mark", () => {
+    const ys = fit.points.map((p) => p.y);
+    const apexY = Math.min(...ys);
+    const apex = ys.indexOf(apexY);
+    assert.ok(apex > 10 && apex < ys.length - 10, "apex at " + apex + " of " + ys.length);
+    assert.ok(apexY < base.ibp.y - 0.2, "rise " + (base.ibp.y - apexY));
+    assert.ok(apexY < base.ll.y - 0.1, "above the landing by " + (base.ll.y - apexY));
+    for (let i = 1; i <= apex; i += 1) assert.ok(ys[i] <= ys[i - 1] + 1e-9, "up to the apex, frame " + i);
+    for (let i = apex + 1; i < ys.length; i += 1) assert.ok(ys[i] >= ys[i - 1] - 1e-9, "down after the apex, frame " + i);
+    const last = fit.points[fit.points.length - 1];
+    assert.equal(last.x, base.ll.x);
+    assert.equal(last.y, base.ll.y);
+    assert.ok(fit.params.blendGapPx < 10, "landing gap " + fit.params.blendGapPx + " of " + H);
+    const xs = fit.points.map((p) => p.x);
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 0.01, "not a vertical stick");
+  });
+});

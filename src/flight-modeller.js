@@ -487,6 +487,22 @@
     });
   }
 
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET): only the selected Clip is
+  // decoded. Leaving a Clip while its ball is being tracked stops the
+  // tracking (the frame reader closes); the work is done again on return.
+  function abandon() {
+    if (current.status !== "tracking") return;
+    generation += 1;
+    publish({
+      generation: generation,
+      record: null,
+      status: "idle",
+      track: null,
+      flightFit: null,
+      progress: 0,
+    });
+  }
+
   function configure(options) {
     if (options && typeof options.openReader === "function") {
       openReader = options.openReader;
@@ -505,6 +521,7 @@
     onFlightFit: onFlightFit,
     onProgress: onProgress,
     whenSettled: whenSettled,
+    abandon: abandon,
     configure: configure,
   };
 }));

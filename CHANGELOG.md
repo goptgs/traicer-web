@@ -1,5 +1,29 @@
 # Changelog
 
+## Story 4: the ball track on a drive straight away from the camera (5 Dec 2026)
+
+Jim's Everglades Hole 1 Shot 2 traced as a vertical stick on every re-trace. The ball climbs 0.08 of the picture height in the first frame; the launch window reached only 0.07, so the tracker took a blob beside the Ball at Impact mark, then followed grass and a white shoe down the picture (14 positions, y 0.66 to 0.99). The Flight Fit threw them all out and drew the landing-only flight. Three changes: (1) the launch window grows faster (0.12 of the height by the first frame), and a launch blob counts only if it has risen from the mark, so nothing beside it or below it is taken; (2) once the ball is rising, a candidate more than half a ball radius below its last position is refused, so the track cannot walk down before the apex; (3) the editor no longer keeps a track on the Clip when the Flight Fit threw it out as junk (no apex, or far off its own flight), so a redo tracks again; a sane track that only misses the Landing Location is still kept, so moving that mark refits at once. New tests: an H1S2 fit fixture (positions, not the Clip) and two tracker tests; two older synthetic tracker tests now launch the ball upward.
+
+## Story 4: rail names wrap, then keep the end (5 Dec 2026)
+
+The middle cut (for example "2026.…ot 1.mp4") was rejected: a golfer has to see "Hole 2 Shot 1". A name that fits on one line in the 96 px tile is shown as it is. Otherwise it wraps onto up to 2 lines, breaking at spaces (and inside a word only if that word is wider than the line). If it still does not fit, the file extension is dropped and it is wrapped again. If it still does not fit, the start is cut with a leading "…", keeping as much of the end as fills 2 lines (for example "…Amelia Hole 2 Shot 1"). The full name is the tooltip. The tile is 14 px taller (98 px, was 84) so the second line has the same gap under it as before. The Ready badge and the remove (x) stay on the thumbnail.
+
+## Story 4: several Clips (5 Dec 2026)
+
+Built to the PM rulings of 5 Dec 2026, 3:45 PM ET (FLOWS.md, Story 4).
+
+**Bring in several Clips at once.** UPLOAD now takes several Clips in one go, and an Add tile at the foot of the Thumbnail rail adds more later. Each Clip is checked, its Metadata read and its Thumbnail made, one after another. The first Clip that passes opens the editor and is selected, so there is never a "no Clip selected" state. Adding Clips while working never changes the Clip in front.
+
+**Each Clip keeps its own work.** Marks, Hang Time, Fade off after, Traicer and Marking Time belong to each Clip for the session. Click a tile to switch: there is no question, and the Clip comes back exactly where it was left (its step, frame, marks and Traice; the Traice is not made again). Only the Clip in front is decoded. Leaving a Clip pauses it, stops any ball tracking on it and lets its video go; ball tracking that was cut short is done again when the Clip comes back.
+
+**Rail tiles.** Each tile shows the file name and the Clip's state: nothing extra (not started), the pip (in progress), Ready, or Exported. A remove (x) shows on the tile under the pointer; it asks first only if that Clip has marks. Removing the Clip in front brings the next one forward; removing the last one goes back to the upload screen. The rail scrolls when it is full.
+
+**A Clip that cannot be brought in** stays in the rail with "Could not be brought in" and its remove (x), and the panel says "This Clip could not be brought in. Your other Clips are unaffected." The other Clips carry on.
+
+**Export all Ready.** With two or more Clips, an "Export all Ready (N)" button sits beside Export, with "Uses N Tokens" under it before it is pressed. It exports each Ready Clip in turn as its own MP4 named after its Clip, with progress for each in the panel and on its tile. One Token per Exported Video, never per batch: a failed Export collects no Token and the rest carry on. With fewer Tokens than Ready Clips the button reads "Not enough Tokens", the line under it gives the count, and nothing is exported. The per-Clip Export is unchanged.
+
+**Leaving the page** with marks that have not been Exported asks the browser's own "Leave site?" question. Keeping work across a reload is a later item.
+
 ## Flow v2: the drive lands on the ground; Review & Adjust replays (5 Dec 2026)
 
 **The ball is on the ground at Hang Time** (PM ruling, option A: the Flight Modeller is physics, not a look-fit). On Jim's Everglades Hole 10 Shot 1 (a driver from behind) the fit tilted the camera until the Landing Spot sat above its horizon, and finished the ball 2.4 m in the air at Hang Time (at 4.3 s it missed the Landing Spot by 103 px and the line was dragged onto it). The rule that the ball is on the ground at Hang Time is now in effect hard (500 per square metre against squared picture pixels, was 2), so the ball on the ground at Hang Time is pictured on the Landing Spot and the fitted camera tilt always puts the Landing Spot on the ground, below the horizon. The search walks twice as far (240 steps) to reach that flight. On H10S1 at 4.3 s and 5.5 s the ball is within 3 cm of the ground at Hang Time and the physics lands within 1 px (4K) of the mark, with nothing left for the blend to close. A new regression test holds H10S1 to: on the ground and below the horizon, endpoint within 2% at Hang Time, rise then fall, no kink near the landing, apex at least 10% of the picture above the landing.

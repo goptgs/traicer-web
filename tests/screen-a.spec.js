@@ -200,7 +200,8 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'UPLOAD' }).click();
   const chooser = await chooserPromise;
-  expect(chooser.isMultiple()).toBe(false);
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles([]);
   await page.waitForTimeout(200);
 

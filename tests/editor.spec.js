@@ -143,7 +143,8 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   const clipFile = page.locator('#clip-file');
   await expect(clipFile).toHaveAttribute('type', 'file');
   await expect(clipFile).toHaveAttribute('hidden', '');
-  expect(await clipFile.getAttribute('multiple')).toBeNull();
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(await clipFile.getAttribute('multiple')).not.toBeNull();
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
   // Frame back, play/pause, frame forward and Export; four tabs. No Sound
@@ -207,7 +208,8 @@ assert colors == {(7, 21, 38)}
   const enterChooser = page.waitForEvent('filechooser');
   await page.keyboard.press('Enter');
   const entered = await enterChooser;
-  expect(entered.isMultiple()).toBe(false);
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(entered.isMultiple()).toBe(true);
   await entered.setFiles('test-clips/c1382.mp4');
   await expect(page.locator('#screen-editor')).toBeVisible();
   expect(filePicker).toBe(true);
@@ -219,7 +221,8 @@ assert colors == {(7, 21, 38)}
   const spaceChooser = page.waitForEvent('filechooser');
   await page.keyboard.press(' ');
   const spaced = await spaceChooser;
-  expect(spaced.isMultiple()).toBe(false);
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(spaced.isMultiple()).toBe(true);
   await spaced.setFiles('test-clips/c1382.mp4');
   await expect(page.locator('#screen-editor')).toBeVisible();
   expect(filePicker).toBe(true);
