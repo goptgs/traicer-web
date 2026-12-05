@@ -164,7 +164,8 @@ test("a ball that leaves the right edge stops as left-picture", async () => {
     const cx = centreX(f);
     if (cx !== null) {
       const dx = (x + 0.5) - cx;
-      const dy = (y + 0.5) - 400;
+      // A launched ball climbs as well as crosses (PM, 5 Dec 2026).
+      const dy = (y + 0.5) - (400 - 14 * (f - 1));
       if (dx * dx + dy * dy <= 4.6 * 4.6) {
         r = 235;
         g = 235;
@@ -218,4 +219,58 @@ test("a white club head beside the ball at launch is not followed", async () => 
     const truth = ballAt(point.frame);
     assert.ok(Math.hypot(point.x - truth.x, point.y - truth.y) <= 3, "frame " + point.frame + " at " + point.x.toFixed(1) + "," + point.y.toFixed(1));
   });
+});
+
+// Jim's Everglades H1S2 (PM, 5 Dec 2026): the ball is hit straight away from
+// the camera and climbs 0.08 of the picture height in the first frame. The
+// Ball at Impact mark is on the ball in the air. The old launch window
+// stopped short of the ball, took a glint beside the mark, and the follow
+// phase then walked down onto a white shoe: 14 positions going down the
+// picture, which the Flight Fit threw out.
+test("a ball that climbs fast from the mark is tracked up, not onto a shoe below it", async () => {
+  const width = 1280;
+  const height = 720;
+  const start = 10;
+  const rises = [0, 58, 100, 132, 158, 178, 194, 207, 218, 227, 235, 242, 248, 253, 257, 261];
+  const ballAt = (f) => ({ x: 640 + 4 * (f - start), y: 476 - rises[Math.min(f - start, rises.length - 1)] });
+  const read = (frame) => Promise.resolve(frameImage(frame, width, height, (f, x, y) => {
+    const n = noiseAt(f, x, y);
+    let v = y < 230 ? [90 + n, 150 + n, 230 + n] : [45 + n, 95 + n, 40 + n];
+    // A white shoe left of and below the mark, sliding down the picture.
+    const shoeY = 492 + 9 * Math.max(0, f - start);
+    if (f >= start && Math.abs(x + 0.5 - 604) <= 8 && Math.abs(y + 0.5 - shoeY) <= 3.5) v = [236, 232, 226];
+    // A glint on the grass beside the mark in the first frame after.
+    if (f === start + 1 && Math.hypot(x + 0.5 - 684, y + 0.5 - 474) <= 4.4) v = [238, 238, 238];
+    const ball = f >= start ? ballAt(f) : { x: 640, y: 476 };
+    if (Math.hypot(x + 0.5 - ball.x, y + 0.5 - ball.y) <= 4.6) v = [240, 240, 240];
+    return v.map(clampByte);
+  }));
+  const track = await BallTracker.track({ seed: { x: 640, y: 476 }, startFrame: start, endFrame: 24, pictureSize: { width, height }, read });
+  assert.ok(track.points.length >= 12, "points " + track.points.length);
+  assert.equal(track.points[0].frame, start + 1);
+  track.points.forEach((point) => {
+    const truth = ballAt(point.frame);
+    assert.ok(point.y < 476, "frame " + point.frame + " is not above the mark: " + point.y.toFixed(1));
+    assert.ok(Math.hypot(point.x - truth.x, point.y - truth.y) <= 3, "frame " + point.frame + " at " + point.x.toFixed(1) + "," + point.y.toFixed(1));
+  });
+  // Never down the picture while it climbs.
+  for (let index = 1; index < track.points.length; index += 1) {
+    assert.ok(track.points[index].y <= track.points[index - 1].y + 1, "frame " + track.points[index].frame + " moved down");
+  }
+});
+
+test("a launch blob beside the mark, or below it, is not the ball", async () => {
+  const width = 640;
+  const height = 480;
+  const read = (frame) => Promise.resolve(frameImage(frame, width, height, (f, x, y) => {
+    const n = noiseAt(f, x, y);
+    let v = [45 + n, 95 + n, 40 + n];
+    if (f === 5 && Math.hypot(x + 0.5 - 340, y + 0.5 - 300) <= 4.6) v = [240, 240, 240];
+    if (f === 6 && Math.hypot(x + 0.5 - 300, y + 0.5 - 330) <= 4.6) v = [240, 240, 240];
+    if (f <= 4 && Math.hypot(x + 0.5 - 300, y + 0.5 - 300) <= 4.6) v = [240, 240, 240];
+    return v.map(clampByte);
+  }));
+  const track = await BallTracker.track({ seed: { x: 300, y: 300 }, startFrame: 4, endFrame: 12, pictureSize: { width, height }, read });
+  assert.deepEqual(track.points, []);
+  assert.equal(track.stopReason, "not-visible");
 });

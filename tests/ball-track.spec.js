@@ -165,3 +165,38 @@ test("a new Ball at Impact while tracking: the next Landing Spot click tracks fr
   expect(settled.track.stopReason).toBe("not-visible");
   await expect(page.locator("#step-instruction")).toHaveText("Drag a mark to move it. The Traice redraws when you let go.");
 });
+
+// PM, 5 Dec 2026 (Jim's Everglades H1S2): a track the Flight Fit threw
+// out was still stored on the Clip, so every redo handed the junk back and
+// never tracked again.
+test("a track the Flight Fit throws out is not kept on the Clip, so a redo tracks again", async ({ page }) => {
+  await openWithClip(page, CLIP);
+  await drive.placeMarks(page, {
+    ibp: IBP,
+    // Nowhere near where the tracked ball comes down: the fit falls back
+    // to the landing-only flight.
+    ll: drive.appPoint(150, 690, PICTURE),
+    it: 31,
+    hang: 3,
+    frameCount: 240,
+    waitForTrack: false,
+  });
+  const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify({
+    status: current.status,
+    tracked: current.track.points.length,
+    rejected: current.flightFit.params.trackRejected || null,
+    used: current.flightFit.params.trackPointsUsed,
+  }))));
+  expect(settled.status).toBe("fitted");
+  expect(settled.tracked).toBeGreaterThan(50);
+  expect(settled.rejected).not.toBeNull();
+  expect(settled.used).toBe(0);
+  expect(await page.evaluate(() => window.MarkingAssistant.trackedBallPositions(window.MarkingClip).length)).toBe(0);
+  // What the next hand-off carries: no positions, so the Flight Modeller
+  // tracks the Clip again.
+  const again = await page.evaluate(() => {
+    const record = window.MarkingHandOff.handOffRecord(window.MarkingClip, window.FlightModeller.received[0].Clip);
+    return record ? (record["Tracked Ball Positions"] || []).length : -1;
+  });
+  expect(again).toBe(0);
+});
