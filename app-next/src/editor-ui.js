@@ -779,21 +779,153 @@
     }
   }
 
-  // The clip rail names the Clip by its file name, cut with an ellipsis to
-  // the tile's width (PM, 5 Dec 2026).
+  // The clip rail names the Clip by its file name (PM, 5 Dec 2026,
+  // 5:03 PM ET). A name that fits on one line in the 96 px tile is shown
+  // as it is. Otherwise it wraps onto up to 2 lines, breaking at spaces
+  // (and inside a word only if that word is wider than the line). If it
+  // still does not fit, the file extension is dropped and it is wrapped
+  // again. If it still does not fit, the start is cut with a leading "…",
+  // keeping as much of the end as fills 2 lines. The full name is the
+  // tooltip. Never cut in the middle.
   var RAIL_LABEL_WIDTH = 96;
+  var RAIL_LINE = 14;
+  function measureRailText(node, text) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.appendChild(document.createTextNode(text));
+    if (typeof node.getComputedTextLength !== "function") return text.length * 7;
+    return node.getComputedTextLength();
+  }
+  function fitsRailLine(node, text) {
+    return measureRailText(node, text) <= RAIL_LABEL_WIDTH;
+  }
+  function longestRailPrefix(node, text) {
+    if (!text) return 0;
+    if (fitsRailLine(node, text)) return text.length;
+    var lo = 1;
+    var hi = text.length;
+    var best = 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (fitsRailLine(node, text.slice(0, mid))) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+  // Wrap onto at most maxLines. Returns the lines, or null if the text
+  // needs more than maxLines.
+  function wrapRailLines(node, text, maxLines) {
+    var words = text.split(/\s+/).filter(function (word) { return word.length; });
+    var lines = [];
+    var current = "";
+    var i;
+    for (i = 0; i < words.length; i += 1) {
+      var word = words[i];
+      var candidate = current ? current + " " + word : word;
+      if (fitsRailLine(node, candidate)) {
+        current = candidate;
+        continue;
+      }
+      if (current) {
+        lines.push(current);
+        current = "";
+        if (lines.length >= maxLines) return null;
+      }
+      if (fitsRailLine(node, word)) {
+        current = word;
+        continue;
+      }
+      var rest = word;
+      while (rest) {
+        if (lines.length >= maxLines) return null;
+        var n = longestRailPrefix(node, rest);
+        if (n <= 0) return null;
+        if (n < rest.length && lines.length === maxLines - 1) return null;
+        if (n === rest.length) {
+          current = rest;
+          rest = "";
+        } else {
+          lines.push(rest.slice(0, n));
+          rest = rest.slice(n);
+          current = "";
+        }
+      }
+    }
+    if (current) {
+      if (lines.length >= maxLines) return null;
+      lines.push(current);
+    }
+    return lines.length && lines.length <= maxLines ? lines : null;
+  }
+  function withoutExtension(name) {
+    var at = name.lastIndexOf(".");
+    if (at <= 0) return name;
+    return name.slice(0, at);
+  }
+  function setRailLines(node, lines) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    lines.forEach(function (line, index) {
+      var span = el("tspan", { x: "26", dy: index === 0 ? "0" : String(RAIL_LINE) });
+      span.textContent = line;
+      node.appendChild(span);
+    });
+  }
+  function startCutRailLines(node, text) {
+    var lo = 0;
+    var hi = text.length;
+    var bestSuffix = "";
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      var suffix = text.slice(text.length - mid).replace(/^\s+/, "");
+      var lines = wrapRailLines(node, "\u2026" + suffix, 2);
+      if (lines) {
+        bestSuffix = suffix;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    // If the cut landed inside a word, drop that incomplete word so the
+    // first word after "…" is whole (…Amelia Hole 2 Shot 1, not ….09.26).
+    if (bestSuffix && bestSuffix.length < text.length) {
+      var cutAt = text.length - bestSuffix.length;
+      if (cutAt > 0 && !/\s/.test(text.charAt(cutAt - 1))) {
+        var space = bestSuffix.search(/\s/);
+        if (space >= 0) bestSuffix = bestSuffix.slice(space).replace(/^\s+/, "");
+      }
+    }
+    return wrapRailLines(node, "\u2026" + bestSuffix, 2) || ["\u2026"];
+  }
+
   function paintRailLabel(name, target) {
     var node = target || $("thumbnail-label");
     if (!node || typeof name !== "string" || !name) return;
-    node.textContent = name;
-    if (typeof node.getComputedTextLength !== "function") return;
-    if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
-    var keep = name.length;
-    while (keep > 1) {
-      keep -= 1;
-      node.textContent = name.slice(0, keep).replace(/\s+$/, "") + "\u2026";
-      if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
+    node.setAttribute("title", name);
+    if (typeof node.getComputedTextLength !== "function") {
+      node.textContent = name;
+      return;
     }
+    if (fitsRailLine(node, name)) {
+      setRailLines(node, [name]);
+      return;
+    }
+    var lines = wrapRailLines(node, name, 2);
+    if (lines) {
+      setRailLines(node, lines);
+      return;
+    }
+    var stem = withoutExtension(name);
+    if (stem !== name) {
+      lines = wrapRailLines(node, stem, 2);
+      if (lines) {
+        setRailLines(node, lines);
+        return;
+      }
+    }
+    setRailLines(node, startCutRailLines(node, stem));
   }
 
   function paintHang() {
@@ -2129,7 +2261,10 @@
    * video go. Switching needs no confirmation and resumes where that Clip
    * was.
    */
-  var TILE_PITCH = 84;
+  // 84 px held a one-line name; 14 px more gives the second
+  // line the same gap under it. The Ready badge and the remove
+  // (x) stay on the thumbnail.
+  var TILE_PITCH = 84 + RAIL_LINE;
   var RAIL_TOP = 54;
   var RAIL_BOTTOM = 646;
   var CLIP_FAILED = "This Clip could not be brought in. Your other Clips are unaffected.";
