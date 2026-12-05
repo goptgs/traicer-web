@@ -661,6 +661,24 @@
     });
   }
 
+  // The tracked positions worth keeping on the Clip after a fit: the ones
+  // the Flight Fit used, without the outliers it dropped. A track the fit
+  // threw out as no flight at all (no apex, or far off its own flight) is
+  // junk and is not kept. A sane track that only misses the Landing
+  // Location ("lands-off" alone) is kept: the tracker would find the same
+  // positions again, and moving the mark refits at once.
+  function usedTrack(flightFit, list) {
+    var params = flightFit && flightFit.params;
+    if (!params || !list) return [];
+    var rejected = params.trackRejected;
+    if (rejected) {
+      return rejected.every(function (problem) { return problem === "lands-off"; }) ? list.slice() : [];
+    }
+    if (!(params.trackPointsUsed > 0)) return [];
+    var dropped = params.outlierFrames || [];
+    return list.filter(function (item) { return dropped.indexOf(item.frame) < 0; });
+  }
+
   function send(autoplay) {
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) return;
@@ -688,8 +706,12 @@
     if (current.status === "fitted") {
       var record = current.record;
       state.fitFailed = false;
-      if (positions().length < MIN_POSITIONS && record["Tracked Ball Positions"]) {
-        storeTrack(record["Tracked Ball Positions"]);
+      // A track the Flight Fit threw out as junk is not kept on the Clip
+      // (PM, 5 Dec 2026), so a redo tracks the Clip again instead of
+      // handing the junk back.
+      var usable = usedTrack(current.flightFit, record["Tracked Ball Positions"]);
+      if (positions().length < MIN_POSITIONS && usable.length >= MIN_POSITIONS) {
+        storeTrack(usable);
       }
       if (!state.clip.hangTime && record["Hang Time"]) {
         window.MarkingAssistant.setHangTime(state.clip, record["Hang Time"].seconds);

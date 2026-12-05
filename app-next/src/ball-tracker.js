@@ -46,8 +46,11 @@
     minContrast: 18,
     // Launch window, as fractions of picture height, before two points
     // are found. k is the number of frames since Impact Timing.
-    launchUpBase: 0.02,
-    launchUpPerFrame: 0.05,
+    // A hard-hit ball climbs up to 0.08 of the picture height in the first
+    // frame after Impact Timing (Jim's Everglades H1S2); the window reaches
+    // 0.12 by then.
+    launchUpBase: 0.03,
+    launchUpPerFrame: 0.09,
     launchSideBase: 0.02,
     launchSidePerFrame: 0.02,
     launchDown: 0.01,
@@ -55,7 +58,9 @@
     launchAreaShare: 0.2,
     launchMaxAreaShare: 2.5,
     launchRiseBalls: 1,
-    launchClearBalls: 2,
+    // Once the ball is rising in the picture, a candidate may sit no more
+    // than this many ball radii (a frame) below the last position.
+    riseSlackBalls: 0.5,
     searchRadiusBalls: 4,
     velocityScale: 1.5,
     missGrowth: 0.5,
@@ -409,10 +414,12 @@
         if (peak < DEFAULTS.launchPeakShare * blob.cb) continue;
         if (cells.length < DEFAULTS.launchAreaShare * Math.PI * blob.rb * blob.rb) continue;
         if (cells.length > DEFAULTS.launchMaxAreaShare * Math.PI * blob.rb * blob.rb) continue;
-        // A launched ball has risen from where it lay, or left it well
-        // behind; club-head bits still beside the ball's spot are not it.
+        // A launched ball has risen from where it lay (PM, 5 Dec 2026): a
+        // blob beside it, behind it or below it is club head, shoe or
+        // grass, never the ball. Without this the follow phase locked on a
+        // foot and walked down the picture.
         var risen = cy <= launchFrom.y - DEFAULTS.launchRiseBalls * blob.rb;
-        if (!risen && fromSeed < DEFAULTS.launchClearBalls * blob.rb) continue;
+        if (!risen) continue;
         score = fromSeed;
       } else {
         // The ball cannot jump far from where its own motion puts it; a
@@ -548,6 +555,11 @@
           rect = clampRect(pred.x - radius, pred.y - radius, radius * 2, radius * 2, picture);
           sigma = radius / 2;
           gate = DEFAULTS.gateBalls * blob.rb * (1 + DEFAULTS.missGrowth * misses) + DEFAULTS.gateSpeedShare * speed * gap;
+          // Up to its apex the ball does not move down the picture: the
+          // velocity of a flying ball cannot turn from rising to falling
+          // in a frame. A candidate below the last position is grass, a
+          // foot or the golfer, not the ball.
+          if (v.y < 0) above = last.y + DEFAULTS.riseSlackBalls * blob.rb * gap;
         }
         if (!rect) return finish(startFrame, seed, points, lastFound, "left-picture");
         return Promise.resolve(read(frame)).then(function (image) {
