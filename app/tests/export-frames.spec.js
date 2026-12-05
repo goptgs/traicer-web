@@ -192,3 +192,73 @@ test("T10-F a browser without WebCodecs gets a plain line, no file and no Token"
   const reason = await page.evaluate(() => window.Exporter.record({ clip: {} }).then(() => "made", (r) => r));
   expect(reason).toBe("webcodecs-unsupported");
 });
+
+// PM, 4 Dec 2026: Jim switched to another app during an Export. A hidden
+// page gets timers at most once a second, no animation frames, no
+// presented video frames, and its muted video is paused. The Export must
+// still finish at full speed, every frame once.
+function background() {
+  let hidden = false;
+  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
+  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+  const realTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...rest) => realTimeout(fn, hidden ? Math.max(1000, ms || 0) : ms, ...rest);
+  const realRaf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (fn) => (hidden ? 0 : realRaf(fn));
+  const realRvfc = HTMLVideoElement.prototype.requestVideoFrameCallback;
+  HTMLVideoElement.prototype.requestVideoFrameCallback = function (fn) {
+    return realRvfc.call(this, (...args) => { if (!hidden) fn(...args); });
+  };
+  const realPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (hidden && this.muted) return Promise.resolve();
+    return realPlay.call(this);
+  };
+  window.__goHidden = () => {
+    hidden = true;
+    document.querySelectorAll("video").forEach((v) => { if (v.muted) v.pause(); });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  // The Exporter's own <video> is not in the document: pause it too.
+  const realCreate = Document.prototype.createElement;
+  const made = [];
+  Document.prototype.createElement = function (name, ...rest) {
+    const node = realCreate.call(this, name, ...rest);
+    if (String(name).toLowerCase() === "video") made.push(node);
+    return node;
+  };
+  const go = window.__goHidden;
+  window.__goHidden = () => { made.forEach((v) => { if (v.muted) v.pause(); }); go(); };
+}
+
+test("T10-H a hidden page: the WebCodecs Export finishes at full speed, every frame once", async ({ page }) => {
+  await page.addInitScript(background);
+  await page.addInitScript(() => { window.addEventListener("DOMContentLoaded", () => window.__goHidden()); });
+  const clip = CLIPS.find((c) => c.name === "frames-5994-sound.mp4");
+  const file = build(clip);
+  const { out, seconds } = await exportClip(page, clip, file);
+  verify(clip, file, out);
+  const stats = await page.evaluate(() => window.Exporter.stats());
+  expect(stats.path).toBe("webcodecs");
+  expect(stats.hiddenMs).toBeGreaterThan(0);
+  // Visible, this takes about a second on the box; paced by timers it
+  // would take 20 s or more at one wake-up a second.
+  expect(seconds).toBeLessThan(10);
+  console.log(`hidden webcodecs: ${clip.frames} frames in ${seconds.toFixed(2)} s`);
+});
+
+test("T10-H the video playback path going hidden mid-Export reads the rest by seeks, every frame once", async ({ page }) => {
+  await page.addInitScript(background);
+  const clip = CLIPS.find((c) => c.name === "frames-5994-sound.mp4");
+  const file = build(clip);
+  const hide = page.waitForFunction(() => window.Exporter && window.Exporter.stats() && window.Exporter.stats().seekReads >= 1, null, { polling: 20 })
+    .then(() => page.evaluate(() => window.__goHidden()));
+  const [{ out, seconds }] = await Promise.all([exportClip(page, clip, file, "element"), hide]);
+  verify(clip, file, out);
+  const stats = await page.evaluate(() => window.Exporter.stats());
+  expect(stats.path).toBe("element");
+  expect(stats.hiddenMs).toBeGreaterThan(0);
+  expect(stats.seekReads).toBeGreaterThan(1);
+  expect(seconds).toBeLessThan(60);
+  console.log(`hidden element: ${clip.frames} frames in ${seconds.toFixed(2)} s, ${stats.seekReads} seeks`);
+});
