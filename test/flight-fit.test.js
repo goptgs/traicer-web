@@ -448,3 +448,84 @@ describe("every Traice is a believable flight (Everglades driver, 4K)", () => {
     assert.equal(last.y, base.ll.y);
   });
 });
+
+describe("Everglades H10S1: a drive from behind lands on the Landing Spot at Hang Time", () => {
+  // PM, 5 Dec 2026 (option A): Jim's marks on Everglades Hole 10 Shot 1
+  // (DJI Osmo Action 5 Pro, 4K, 59.94 fps) and the positions BallTracker
+  // found. The Flight Modeller was landing this drive 2.4 m in the air with
+  // the Landing Spot above the fitted horizon.
+  const W = 3840;
+  const H = 2160;
+  const base = {
+    ibp: { x: 0.502604, y: 0.569444 }, ll: { x: 0.528646, y: 0.456019 }, itFrame: 112,
+    frameRate: { numerator: 60000, denominator: 1001 }, frameCount: 656,
+    pictureSize: { width: W, height: H },
+  };
+  const track = [
+    { frame: 113, x: 0.505013, y: 0.527130 },
+    { frame: 114, x: 0.504087, y: 0.497978 },
+    { frame: 115, x: 0.503468, y: 0.475509 },
+    { frame: 116, x: 0.503227, y: 0.458702 },
+    { frame: 117, x: 0.503055, y: 0.445196 },
+    { frame: 118, x: 0.502734, y: 0.434719 },
+    { frame: 119, x: 0.502927, y: 0.424631 },
+    { frame: 120, x: 0.502870, y: 0.416842 },
+    { frame: 121, x: 0.503102, y: 0.410088 },
+    { frame: 122, x: 0.503082, y: 0.404335 },
+    { frame: 123, x: 0.503272, y: 0.399108 },
+    { frame: 124, x: 0.503406, y: 0.394767 },
+    { frame: 125, x: 0.503624, y: 0.390795 },
+    { frame: 126, x: 0.503684, y: 0.387031 },
+    { frame: 129, x: 0.504139, y: 0.377927 },
+    { frame: 131, x: 0.504768, y: 0.373120 },
+  ];
+  for (const hang of [4.3, 5.5]) {
+    test("Hang Time " + hang + " s: on the ground on the mark, rises then falls, no kink, apex at least 10% of the picture above the landing", () => {
+      const fit = FlightFitModel.fit(Object.assign({ hang, track: { points: track } }, base));
+      const params = fit.params;
+      assert.equal(params.mode, "track");
+      assert.deepEqual(FlightFitModel.problemsOf(fit), []);
+      // The ball itself is on the ground at Hang Time, and the Landing Spot
+      // is on the ground: below the fitted horizon.
+      assert.ok(Math.abs(params.groundGapAtHang) < 0.1, "ground gap " + params.groundGapAtHang + " m");
+      const tanHalf = Math.tan((FlightFitModel.LENS_VERTICAL_FOV / 2) * Math.PI / 180);
+      const horizonY = 0.5 + Math.tan(params.camera.pitch * Math.PI / 180) / (2 * tanHalf);
+      assert.ok(base.ll.y > horizonY, "horizon " + horizonY + ", Landing Spot " + base.ll.y);
+      // Endpoint: within 2% of the mark at Hang Time, by the physics itself
+      // (no smoothing drag), and the drawn line ends on it.
+      const end = FlightFitModel.landingFrame(base.itFrame, hang, base.frameRate, base.frameCount);
+      const last = fit.points[fit.points.length - 1];
+      assert.equal(last.frame, end);
+      assert.ok(Math.hypot((last.x - base.ll.x) * W, (last.y - base.ll.y) * H) <= 0.02 * H);
+      assert.ok(params.landingErrorPx <= 0.02 * H, "physics lands " + params.landingErrorPx + " px off");
+      assert.ok(params.blendGapPx <= 0.02 * H, "blend " + params.blendGapPx + " px");
+      // Rise then fall: y only goes up the picture to the apex, then only down.
+      const ys = fit.points.map((p) => p.y);
+      const top = ys.indexOf(Math.min(...ys));
+      for (let i = 1; i <= top; i += 1) assert.ok(ys[i] <= ys[i - 1] + 1e-9, "dips on the way up at " + fit.points[i].frame);
+      for (let i = top + 1; i < ys.length; i += 1) assert.ok(ys[i] >= ys[i - 1] - 1e-9, "climbs on the way down at " + fit.points[i].frame);
+      assert.ok(top > 0 && top < ys.length - 1);
+      // Apex: at least 10% of the picture height above the landing. The
+      // physics puts this drive, seen through a wide lens with the landing
+      // near the horizon, 11-14% above it; 10% catches a flight that
+      // flattens or never really rises, without asking for a look-fit.
+      assert.ok(base.ll.y - ys[top] >= 0.10, "apex " + (base.ll.y - ys[top]));
+      // No kink: in the last 10% of the flight no step is more than twice
+      // the median step of the 10% before, and the direction never reverses.
+      const steps = [];
+      for (let i = 1; i < fit.points.length; i += 1) {
+        const a = fit.points[i - 1];
+        const b = fit.points[i];
+        steps.push({ len: Math.hypot((b.x - a.x) * W, (b.y - a.y) * H), dx: b.x - a.x, dy: b.y - a.y });
+      }
+      const tenth = Math.max(3, Math.round(steps.length * 0.1));
+      const tail = steps.slice(-tenth);
+      const before = steps.slice(-2 * tenth, -tenth).map((s) => s.len).sort((p, q) => p - q);
+      const median = before[Math.floor(before.length / 2)];
+      for (const s of tail) assert.ok(s.len <= 2 * median + 0.5, "step " + s.len + " against median " + median);
+      for (let i = 1; i < tail.length; i += 1) {
+        assert.ok(tail[i].dx * tail[i - 1].dx + tail[i].dy * tail[i - 1].dy > 0, "direction reverses near the landing");
+      }
+    });
+  }
+});

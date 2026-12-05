@@ -110,7 +110,15 @@
   var LENS_VERTICAL_FOV = 43;
   var BALL_START_HEIGHT = RADIUS;
   var MIN_TRACK = 4;
-  var GROUND_WEIGHT = 2;
+  // Track mode: the ball is on the ground at Hang Time (PM, 5 Dec 2026,
+  // option A). GROUND_WEIGHT is per square metre against squared picture
+  // pixels, so 0.1 m too high or too low costs as much as about 2 px of
+  // track error: in effect a hard rule. With the landing term below, the
+  // ball on the ground at Hang Time is pictured on the Landing Location, so
+  // the fitted camera tilt always puts the Landing Location on the ground,
+  // below the horizon. It was 2, which let Everglades H10S1 tilt the camera
+  // until the Landing Location sat above the horizon and finish 2.4 m up.
+  var GROUND_WEIGHT = 500;
   // Track mode: the flight should also come down on the Landing Location
   // (PM, 4 Dec 2026: within about 10 px), so the blend has next to
   // nothing left to close. That fit is kept only while it still follows
@@ -155,7 +163,9 @@
   var TRACK_SANE_RMS = 24 / 1080;
   // Nelder–Mead runs from this many of the best grid seeds.
   var GRID_STARTS = 6;
-  var NM_ITER = 120;
+  // 240 (was 120): with the ground rule in effect hard, the search needs
+  // the longer walk to reach the flight that is on the track and lands.
+  var NM_ITER = 240;
   var FALLBACK_DEPTH = 20;
 
   var BOUNDS = [
