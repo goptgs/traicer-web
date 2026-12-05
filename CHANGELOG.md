@@ -1,8 +1,8 @@
 # Changelog
 
-## Story 4: rail names cut in the middle (5 Dec 2026)
+## Story 4: rail names wrap, then keep the end (5 Dec 2026)
 
-Long file names in the Thumbnail rail are now cut in the middle, as start…end, always keeping the full extension, fitted to the same 96 px tile width. Names that share a long beginning (for example two Amelia Hole 2 Shots) can be told apart. The full name is the tooltip. A short name is left as it is.
+The middle cut (for example "2026.…ot 1.mp4") was rejected: a golfer has to see "Hole 2 Shot 1". A name that fits on one line in the 96 px tile is shown as it is. Otherwise it wraps onto up to 2 lines, breaking at spaces (and inside a word only if that word is wider than the line). If it still does not fit, the file extension is dropped and it is wrapped again. If it still does not fit, the start is cut with a leading "…", keeping as much of the end as fills 2 lines (for example "…Amelia Hole 2 Shot 1"). The full name is the tooltip. The tile is 14 px taller (98 px, was 84) so the second line has the same gap under it as before. The Ready badge and the remove (x) stay on the thumbnail.
 
 ## Story 4: several Clips (5 Dec 2026)
 

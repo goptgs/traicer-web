@@ -84,6 +84,22 @@ function tileState(page, name) {
   return tile(page, name).locator(".tile-ready");
 }
 
+
+function railLabel(locator) {
+  return locator.evaluate((node) => {
+    const tspans = [...node.querySelectorAll("tspan")];
+    const lines = tspans.length ? tspans.map((t) => t.textContent) : [node.textContent];
+    const widths = (tspans.length ? tspans : [node]).map((t) => t.getComputedTextLength());
+    return {
+      lines,
+      text: lines.join(" "),
+      title: node.getAttribute("title"),
+      widths,
+    };
+  });
+}
+
+
 async function select(page, name) {
   await tile(page, name).click();
   await expect(page.locator("#thumbnail-label")).toHaveText(await page.evaluate((n) => {
@@ -141,13 +157,16 @@ test("S4-H1, S4-H2, ruling 2: several Clips at once, one Thumbnail each, the fir
   expect(hrefs).toHaveLength(3);
   hrefs.forEach((href) => expect(href).toMatch(/^blob:/));
   expect(new Set(hrefs).size).toBe(3);
-  // Each tile is named by its file name (cut in the middle to the tile).
+  // Each tile is named by its file name (wrapped to 2 lines if needed).
   // The full name is the tooltip and the aria-label.
   const labels = page.locator(".rail-tile .tile-label");
   await expect(labels).toHaveCount(3);
-  expect(await labels.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("title")))).toEqual(NAMES);
-  expect(await labels.evaluateAll((nodes) => nodes.every((n) => n.textContent.endsWith(".mp4")))).toBe(true);
-  expect(await labels.evaluateAll((nodes) => nodes.every((n) => n.getComputedTextLength() <= 96))).toBe(true);
+  const shown = await Promise.all([0, 1, 2].map((i) => railLabel(labels.nth(i))));
+  expect(shown.map((row) => row.title)).toEqual(NAMES);
+  for (const row of shown) {
+    expect(row.lines.length).toBeLessThanOrEqual(2);
+    expect(row.widths.every((w) => w <= 96)).toBe(true);
+  }
   expect(await page.locator(".rail-tile").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label")))).toEqual(NAMES);
   // S4-H2: only the selected Clip is in front, and only it has a video.
   let d = await decoding(page);
@@ -368,7 +387,7 @@ test("U7, ruling 5: a Clip that fails the check stays in the rail with a reason 
   await expect(failed.locator(".tile-ready")).toHaveAttribute("data-state", "failed");
   await expect(failed.locator(".tile-failed")).toHaveText("Could not bebrought in");
   await expect(failed.locator(".tile-label")).toHaveAttribute("title", BROKEN);
-  expect((await failed.locator(".tile-label").textContent()).endsWith(".mp4")).toBe(true);
+  expect((await railLabel(failed.locator(".tile-label"))).text).toContain("Hole 4");
   await expect(page.locator("#clip-failed")).toHaveText(OPEN9);
   // A failed Clip cannot be selected.
   await failed.click({ position: { x: 60, y: 30 } });
@@ -452,26 +471,42 @@ test("Ruling 7: leaving with marks not yet Exported asks the browser's own quest
   await asked.accept();
 });
 
-test("Rail labels that share a long start are cut in the middle, as start…end, and keep the extension", async ({ page }) => {
-  const names = [
-    "2026.09.26 Amelia Hole 2 Shot 1.mp4",
-    "2026.09.26 Amelia Hole 2 Shot 2.mp4",
-  ];
+test("Rail labels wrap so a shared date still shows Hole and Shot, a short name is unchanged, and a very long name is cut from the start", async ({ page }) => {
+  const shot1 = "2026.09.26 Amelia Hole 2 Shot 1.mp4";
+  const shot2 = "2026.09.26 Amelia Hole 2 Shot 2.mp4";
+  const shortName = "c1382.mp4";
+  const longName = "2026.09.26 Saturday Morning Club Championship Qualifying Round Extra Long Tee Hole 18 Shot 3 CLIP.mp4";
   const buffer = fs.readFileSync(BASE);
+  const names = [shot1, shot2, shortName, longName];
   await openWithClips(page, names.map((name) => ({ name, mimeType: "video/mp4", buffer })));
   const labels = page.locator(".rail-tile .tile-label");
-  await expect(labels).toHaveCount(2);
-  const shown = await labels.evaluateAll((nodes) => nodes.map((n) => ({
-    text: n.textContent,
-    title: n.getAttribute("title"),
-    width: n.getComputedTextLength(),
-  })));
-  expect(shown.map((row) => row.title)).toEqual(names);
+  await expect(labels).toHaveCount(4);
+  const shown = await Promise.all([0, 1, 2, 3].map((i) => railLabel(labels.nth(i))));
+
+  expect(shown[0].title).toBe(shot1);
+  expect(shown[1].title).toBe(shot2);
+  expect(shown[0].text).toContain("Hole 2 Shot 1");
+  expect(shown[1].text).toContain("Hole 2 Shot 2");
   expect(shown[0].text).not.toBe(shown[1].text);
-  for (const row of shown) {
-    expect(row.text).toContain("\u2026");
-    expect(row.text.endsWith(".mp4")).toBe(true);
-    expect(row.text).not.toBe(row.title);
-    expect(row.width).toBeLessThanOrEqual(96);
+  for (const row of shown.slice(0, 2)) {
+    // A leading "…" is the start-cut; never a middle cut.
+    const ellipsis = row.text.indexOf("\u2026");
+    expect(ellipsis === -1 || ellipsis === 0).toBe(true);
+    expect(row.text.indexOf("\u2026", 1)).toBe(-1);
+    expect(row.lines.length).toBeLessThanOrEqual(2);
+    expect(row.widths.every((w) => w <= 96)).toBe(true);
   }
+
+  expect(shown[2].title).toBe(shortName);
+  expect(shown[2].lines).toEqual([shortName]);
+  expect(shown[2].text).toBe(shortName);
+  expect(shown[2].widths[0]).toBeLessThanOrEqual(96);
+
+  expect(shown[3].title).toBe(longName);
+  expect(shown[3].text.startsWith("\u2026")).toBe(true);
+  expect(shown[3].text.indexOf("\u2026")).toBe(0);
+  expect(shown[3].text.indexOf("\u2026", 1)).toBe(-1);
+  expect(shown[3].text).toContain("Hole 18 Shot 3");
+  expect(shown[3].lines.length).toBeLessThanOrEqual(2);
+  expect(shown[3].widths.every((w) => w <= 96)).toBe(true);
 });
