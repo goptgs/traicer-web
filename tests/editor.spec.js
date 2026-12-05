@@ -15,6 +15,7 @@ const EDITOR_TEXT = [
   '‹',
   '›',
   'Pause',
+  'Sound on',
   'Frame 1',
   '1',
   'Ball at impact',
@@ -145,9 +146,9 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await clipFile.getAttribute('multiple')).toBeNull();
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
-  // Four steps, back, forward, the play triangle, Pause, Export, and the
-  // step's primary button. Hang Time and Fix the ball track are on Watch.
-  expect(await page.getByRole('button').count()).toBe(10);
+  // Four steps, back, forward, the play triangle, Pause, Sound on, Export,
+  // and the step's primary button. Hang Time and Fix the ball track are on Watch.
+  expect(await page.getByRole('button').count()).toBe(11);
 
   await page.screenshot({
     path: 'proof/t03/editor-state-1.png',

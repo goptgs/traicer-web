@@ -13,6 +13,7 @@ const EDITOR_TEXT = [
   "‹",
   "›",
   "Pause",
+  "Sound on",
   "Frame 1",
   "1",
   "Ball at impact",
