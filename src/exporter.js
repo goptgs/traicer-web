@@ -217,15 +217,16 @@
 
   // H.264 High first, at level 4.2 (the level for 1080p at 60 fps; 4.0
   // is only enough for 1080p30), then higher levels, then Main and
-  // Baseline. Each is asked with the hardware encoder first.
+  // Baseline.
   var ENCODE_CODECS = ["avc1.64002A", "avc1.640033", "avc1.640034", "avc1.640028", "avc1.4D402A", "avc1.42E02A"];
   var ACCELERATION = ["prefer-hardware", "no-preference"];
 
   function encoderConfig(picture, fps, tried) {
     var bitrate = Math.round(Math.min(40e6, Math.max(4e6, 0.12 * picture.width * picture.height * fps)));
+    // Every codec on the hardware encoder before any in software.
     var options = [];
-    ENCODE_CODECS.forEach(function (codec) {
-      ACCELERATION.forEach(function (accel) { options.push({ codec: codec, accel: accel }); });
+    ACCELERATION.forEach(function (accel) {
+      ENCODE_CODECS.forEach(function (codec) { options.push({ codec: codec, accel: accel }); });
     });
     var index = 0;
     function next() {
@@ -508,9 +509,17 @@
         audio = null;
       }
       var muxer = new root.Mp4Muxer.Muxer(muxOptions);
-      var canvas = root.document.createElement("canvas");
-      canvas.width = picture.width;
-      canvas.height = picture.height;
+      // The frame is drawn at output size straight from the decoded
+      // VideoFrame (or the <video>) and handed to the encoder as a new
+      // VideoFrame of the canvas: no pixel read-back (getImageData).
+      var canvas;
+      if (typeof root.OffscreenCanvas === "function") {
+        canvas = new root.OffscreenCanvas(picture.width, picture.height);
+      } else {
+        canvas = root.document.createElement("canvas");
+        canvas.width = picture.width;
+        canvas.height = picture.height;
+      }
       var ctx = canvas.getContext("2d", { alpha: false });
       var gop = Math.max(1, Math.round(fps * 2));
       var failure = null;

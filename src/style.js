@@ -228,10 +228,14 @@
   // One scratch canvas for the glow, so the blur runs once per paint and
   // not once per segment (a per-segment blur is too slow for Export).
   var scratch = null;
+  var offscreenScratch = null;
 
   function glowLayer(ctx, points, scale) {
     var doc = ctx.canvas && ctx.canvas.ownerDocument;
-    if (!doc) return null;
+    // An OffscreenCanvas (the Export) has no owner page: its glow layer is
+    // an OffscreenCanvas too.
+    var offscreen = !doc && typeof OffscreenCanvas === "function";
+    if (!doc && !offscreen) return null;
     var pad = widthAt(1, scale) * DEFAULT.glow.widthFactor + DEFAULT.glow.blur * scale * 3 + 2;
     var minX = Infinity;
     var minY = Infinity;
@@ -248,16 +252,21 @@
     var right = Math.min(ctx.canvas.width, Math.ceil(maxX + pad));
     var bottom = Math.min(ctx.canvas.height, Math.ceil(maxY + pad));
     if (right <= left || bottom <= top) return null;
-    if (!scratch || scratch.ownerDocument !== doc) scratch = doc.createElement("canvas");
-    scratch.width = right - left;
-    scratch.height = bottom - top;
-    var off = scratch.getContext("2d");
-    off.clearRect(0, 0, scratch.width, scratch.height);
+    if (offscreen) {
+      if (!offscreenScratch) offscreenScratch = new OffscreenCanvas(1, 1);
+    } else if (!scratch || scratch.ownerDocument !== doc) {
+      scratch = doc.createElement("canvas");
+    }
+    var layerCanvas = offscreen ? offscreenScratch : scratch;
+    layerCanvas.width = right - left;
+    layerCanvas.height = bottom - top;
+    var off = layerCanvas.getContext("2d");
+    off.clearRect(0, 0, layerCanvas.width, layerCanvas.height);
     off.translate(0.5 - left, 0.5 - top);
     off.lineCap = DEFAULT.lineCap;
     off.lineJoin = DEFAULT.lineJoin;
     strokeSegments(off, points, scale, DEFAULT.glow.widthFactor);
-    return { canvas: scratch, left: left, top: top };
+    return { canvas: layerCanvas, left: left, top: top };
   }
 
   function strokeCanvas(ctx, pointsPx, scale) {

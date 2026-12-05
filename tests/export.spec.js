@@ -470,6 +470,10 @@ test("T10-W Continue to Export opens the save dialog and Exports in one click", 
   await ready(page);
   await expect(page.locator("#step-commit")).toHaveText("Continue to Export");
   await page.locator("#step-commit").click();
+  // Step 4 opens with the Export already running: no stale instruction
+  // to press a button (PM, 4 Dec 2026).
+  await expect(page.locator("#step-title")).toContainText("Export");
+  await expect(page.locator("#step-instruction")).toHaveText("");
   await page.waitForFunction(() => window.__events.includes("closed"), null, { timeout: 60000 });
   const events = await page.evaluate(() => window.__events);
   expect(events[0]).toBe("picker:" + FILENAME);

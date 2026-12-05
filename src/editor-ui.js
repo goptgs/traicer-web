@@ -243,8 +243,9 @@
    *                     estimates Hang Time; the Traice plays from impact.
    *                     Hang Time can be changed; "Fix the ball track"
    *                     lets the Customer click the ball, one frame per click.
-   *   4 Export          the #export control at the top right; "Continue
-   *                     to Export" on Watch starts the same Export.
+   *   4 Export          "Continue to Export" on Watch starts the Export,
+   *                     the same as the #export control at the top right;
+   *                     the step shows its progress, with no instruction.
    * The step, which steps are checked, and the pending impact click are
    * kept on the Clip (clip.flow), not on the page.
    */
@@ -255,7 +256,9 @@
     landing: "Click where the ball landed.",
     watch: "Watch your Traice.",
     clickBall: "Click the ball",
-    exportStep: "Export your Traicer with the button at the top right.",
+    // The Export is already running when step 4 opens (PM, 4 Dec 2026):
+    // no instruction; the "Exporting… N%" bar says what is happening.
+    exportStep: "",
     setImpact: "Set ball at impact",
     create: "Create Traice",
     toExport: "Continue to Export",

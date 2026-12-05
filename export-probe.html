@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TrAIcer Export probe</title>
+  <!--
+    Runs the real Exporter end to end on one Clip, with a default Traice
+    (no marking), keeps the file in memory (no save dialog) and writes the
+    "Export stats:" line into the stats block below. Not linked from the app.
+
+    ?clip=URL       the Clip: a path on this server (/probe-clip.mp4), an
+                    http(s) URL that allows this page, or file:///... when
+                    this page is itself opened as file:// in a Chrome started
+                    with allow-file-access-from-files.
+    &decoder=element|webcodecs   force one way of reading frames (optional)
+    &hold=1         with tools/export-probe-server.js: the page's load event
+                    waits until the Export is done, so chrome dump-dom
+                    prints the finished stats. See the README.
+  -->
+  <style>
+    body { font: 13px/1.4 Menlo, monospace; background: #071526; color: #E6EEF4; margin: 16px; }
+    pre { white-space: pre-wrap; word-break: break-all; }
+  </style>
+  <script src="src/flight-fit.js"></script>
+  <script src="src/style.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/vendor/mp4box.all.min.js"></script>
+  <script src="src/vendor/mp4-muxer.js"></script>
+  <script src="src/exporter.js"></script>
+</head>
+<body>
+  <h1>TrAIcer Export probe</h1>
+  <p id="state">starting</p>
+  <pre id="stats"></pre>
+  <pre id="detail"></pre>
+  <script>
+    (function () {
+      var query = new URLSearchParams(location.search);
+      var clip = query.get("clip");
+      var forced = query.get("decoder");
+      var stateNode = document.getElementById("state");
+      var statsNode = document.getElementById("stats");
+      var detailNode = document.getElementById("detail");
+      var startedAt = performance.now();
+
+      // With the probe server: an iframe that the server keeps open until
+      // the Export is done, so the load event (and dump-dom) waits for it.
+      if (query.get("hold") === "1") {
+        var hold = document.createElement("iframe");
+        hold.src = "/probe-hold";
+        hold.style.display = "none";
+        document.body.appendChild(hold);
+      }
+
+      function done(text, detail) {
+        statsNode.textContent = text;
+        detailNode.textContent = detail || "";
+        document.title = "done";
+        if (query.get("hold") === "1") {
+          var request = new XMLHttpRequest();
+          request.open("POST", "/probe-done", true);
+          request.send(text + "\n" + (detail || ""));
+        }
+      }
+
+      function readClip(url) {
+        // XMLHttpRequest, not fetch: Chrome's fetch refuses file:// even
+        // with allow-file-access-from-files.
+        return new Promise(function (resolve, reject) {
+          var request = new XMLHttpRequest();
+          request.open("GET", url, true);
+          request.responseType = "arraybuffer";
+          request.onload = function () {
+            if ((request.status === 200 || request.status === 0) && request.response && request.response.byteLength) resolve(request.response);
+            else reject("clip not readable (HTTP " + request.status + ")");
+          };
+          request.onerror = function () { reject("clip not readable: " + url + " (on file:// start Chrome with --allow-file-access-from-files, or use the probe server)"); };
+          request.send();
+        });
+      }
+
+      // Size, frame rate and frame count, from the file itself.
+      function describe(buffer) {
+        var file = MP4Box.createFile();
+        var info = null;
+        file.onReady = function (ready) { info = ready; };
+        buffer.fileStart = 0;
+        file.appendBuffer(buffer);
+        file.flush();
+        if (!info || !info.videoTracks.length) throw new Error("no video track");
+        var track = info.videoTracks[0];
+        var seconds = track.duration / track.timescale;
+        var fps = track.nb_samples / seconds;
+        // The usual rates, exactly (59.94 is 60000/1001).
+        var rates = [[24000, 1001], [24, 1], [25, 1], [30000, 1001], [30, 1], [50, 1], [60000, 1001], [60, 1], [100, 1], [120000, 1001], [120, 1], [240, 1]];
+        var best = rates.reduce(function (a, b) { return Math.abs(a[0] / a[1] - fps) <= Math.abs(b[0] / b[1] - fps) ? a : b; });
+        var rate = Math.abs(best[0] / best[1] - fps) < 0.05 * fps ? { numerator: best[0], denominator: best[1] } : { numerator: Math.round(fps * 1000), denominator: 1000 };
+        return {
+          codec: track.codec,
+          pictureSize: { width: track.video.width, height: track.video.height },
+          frameRate: rate,
+          frameCount: track.nb_samples,
+          seconds: seconds,
+        };
+      }
+
+      if (!clip) {
+        stateNode.textContent = "no clip";
+        done("Export probe: no ?clip= given");
+        return;
+      }
+      stateNode.textContent = "reading " + clip;
+      var readStart = performance.now();
+      readClip(clip).then(function (buffer) {
+        var readMs = performance.now() - readStart;
+        var info = describe(buffer);
+        // A default Traice: from low centre-left up and to the right,
+        // starting on the third frame, landing after 4.5 s or near the end.
+        var hang = Math.max(0.5, Math.min(4.5, info.seconds - 0.2));
+        var fit = FlightFitModel.fit({
+          ibp: { x: 0.45, y: 0.75 }, ll: { x: 0.6, y: 0.45 }, itFrame: 3, hang: hang,
+          frameRate: info.frameRate, pictureSize: info.pictureSize, frameCount: info.frameCount,
+          track: { points: [] },
+        });
+        var src = URL.createObjectURL(new Blob([buffer], { type: "video/mp4" }));
+        var traicer = {
+          clip: { src: src, name: "probe.mp4", pictureSize: info.pictureSize, frameRate: info.frameRate, frameCount: info.frameCount },
+          flightFit: fit,
+          handOff: null,
+        };
+        stateNode.textContent = "exporting 0%";
+        var options = { onProgress: function (p) { stateNode.textContent = "exporting " + p + "%"; } };
+        if (forced) options.decoder = forced;
+        var exportStart = performance.now();
+        return Exporter.record(traicer, options).then(function (blob) {
+          var stats = Exporter.stats();
+          stateNode.textContent = "done";
+          done(stats.line + "; output " + blob.size + " bytes", JSON.stringify({
+            clip: clip, clipInfo: info, clipBytes: buffer.byteLength, probeReadMs: Math.round(readMs),
+            exportWallMs: Math.round(performance.now() - exportStart), pageWallMs: Math.round(performance.now() - startedAt),
+            outputBytes: blob.size, userAgent: navigator.userAgent, stats: stats,
+          }, null, 1));
+        }, function (reason) {
+          var stats = Exporter.stats();
+          stateNode.textContent = "failed";
+          done((stats && stats.line ? stats.line : "Export stats: none") + "; export rejected: " + reason, JSON.stringify({ clip: clip, clipInfo: info, userAgent: navigator.userAgent, stats: stats }, null, 1));
+        });
+      }).then(null, function (err) {
+        stateNode.textContent = "failed";
+        done("Export probe failed: " + (err && err.message ? err.message : err));
+      });
+    }());
+  </script>
+</body>
+</html>
