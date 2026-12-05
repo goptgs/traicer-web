@@ -281,6 +281,44 @@
     #fade-after-down { left: 522px; }
     #fade-after-up { left: 626px; }
 
+    /* Story 4: the rail's remove (x) shows on the tile under the pointer,
+       and always on a Clip that could not be brought in. */
+    .rail-tile { cursor: pointer; }
+    .rail-tile[aria-current="true"] { cursor: default; }
+    .tile-remove { opacity: 0; cursor: pointer; }
+    .rail-tile:hover .tile-remove,
+    .tile-remove.tile-remove-shown { opacity: 1; }
+    #clip-add { cursor: pointer; }
+    #export-all { cursor: pointer; }
+    #export-all[aria-disabled="true"] { cursor: default; }
+
+    #export-all-helper {
+      position: absolute;
+      z-index: 3;
+      box-sizing: border-box;
+      left: 660px;
+      top: 625px;
+      width: 124px;
+      margin: 0;
+      text-align: center;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .export-all-row { margin: 0 0 10px 0; }
+    .export-all-name {
+      display: block;
+      margin-bottom: 4px;
+      color: #E8F4FA;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     #export-helper {
       left: 792px;
       top: 625px;
@@ -500,10 +538,15 @@
     clipFile.type = "file";
     clipFile.id = "clip-file";
     clipFile.accept = "video/*";
+    // Story 4 (PM, 5 Dec 2026, 3:45 PM ET): several Clips at once.
+    clipFile.multiple = true;
     clipFile.hidden = true;
     document.body.appendChild(clipFile);
 
     var intakeGeneration = 0;
+    var prepareSeq = 0;
+    var intakeQueue = [];
+    var intakeRun = null;
     var UNREADABLE_LINE = "This Clip can't be read. Try another video file.";
 
     function removeUnreadable() {
@@ -528,32 +571,103 @@
       svg.appendChild(line);
     }
 
+    function editorOpen() {
+      return !!document.getElementById("screen-editor");
+    }
+
+    // The first Clip that passes the check opens the editor and is
+    // selected (OPEN 13 closed): the "no Clip selected" state never shows.
+    function openEditor(ready) {
+      var fragment = document.getElementById("editor-template").content.cloneNode(true);
+      fragment.querySelector("#thumbnail-tile image").setAttribute("href", ready.thumbnailUrl);
+      document.body.appendChild(fragment);
+      document.getElementById("screen-a").hidden = true;
+      window.startMarkingEditor(ready.clipSource);
+    }
+
+    function arrived(job, ready) {
+      if (!editorOpen()) {
+        openEditor(ready);
+        job.batch.failed.forEach(function (failed) {
+          window.TraicerClips.addFailed(failed.name, failed.reason);
+        });
+        job.batch.failed = [];
+        return;
+      }
+      // Adding never interrupts the Clip being worked.
+      window.TraicerClips.add(ready);
+    }
+
+    function failed(job, reason) {
+      console.info("Clip not ready:", reason);
+      if (editorOpen()) {
+        window.TraicerClips.addFailed(job.file.name, reason);
+        return;
+      }
+      job.batch.failed.push({ name: job.file.name, reason: reason });
+    }
+
+    // One Clip at a time: each is checked, its Metadata read and its
+    // Thumbnail made, then the next.
+    function runIntake() {
+      if (intakeRun) return;
+      var job = intakeQueue.shift();
+      if (!job) return;
+      prepareSeq += 1;
+      var run = { job: job };
+      intakeRun = run;
+      function done() {
+        job.batch.left -= 1;
+        if (job.batch.left === 0 && !editorOpen() && job.batch.generation === intakeGeneration) showUnreadable();
+        intakeRun = null;
+        runIntake();
+      }
+      window.ClipIntake.prepare(job.file, prepareSeq).then(function (ready) {
+        if (intakeRun !== run) {
+          URL.revokeObjectURL(ready.clipSource.src);
+          URL.revokeObjectURL(ready.thumbnailUrl);
+          return;
+        }
+        if (job.batch.generation !== intakeGeneration) {
+          URL.revokeObjectURL(ready.clipSource.src);
+          URL.revokeObjectURL(ready.thumbnailUrl);
+        } else {
+          arrived(job, ready);
+        }
+        done();
+      }, function (reason) {
+        if (intakeRun !== run) return;
+        if (job.batch.generation === intakeGeneration) failed(job, reason);
+        done();
+      });
+    }
+
+    window.TraicerIntake = {
+      pick: function () {
+        clipFile.value = "";
+        clipFile.click();
+      }
+    };
+
     document.getElementById("upload").addEventListener("click", function () {
       clipFile.value = "";
       clipFile.click();
     });
     clipFile.addEventListener("change", function () {
-      var file = clipFile.files && clipFile.files[0];
-      if (!file) return;
+      var files = Array.prototype.slice.call(clipFile.files || []);
+      if (!files.length) return;
       removeUnreadable();
-      intakeGeneration += 1;
-      var generation = intakeGeneration;
-      window.ClipIntake.prepare(file, generation).then(function (ready) {
-        if (generation !== intakeGeneration) {
-          URL.revokeObjectURL(ready.clipSource.src);
-          URL.revokeObjectURL(ready.thumbnailUrl);
-          return;
-        }
-        var fragment = document.getElementById("editor-template").content.cloneNode(true);
-        fragment.querySelector("#thumbnail-tile image").setAttribute("href", ready.thumbnailUrl);
-        document.body.appendChild(fragment);
-        document.getElementById("screen-a").hidden = true;
-        window.startMarkingEditor(ready.clipSource);
-      }, function (reason) {
-        if (generation !== intakeGeneration) return;
-        console.info("Clip not ready:", reason);
-        showUnreadable();
+      if (!editorOpen()) {
+        // A new choice on Screen A replaces one still being read.
+        intakeGeneration += 1;
+        intakeQueue = [];
+        intakeRun = null;
+      }
+      var batch = { generation: intakeGeneration, left: files.length, failed: [] };
+      files.forEach(function (file) {
+        intakeQueue.push({ file: file, batch: batch });
       });
+      runIntake();
     });
   </script>
 </body>

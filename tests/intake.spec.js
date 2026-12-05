@@ -193,7 +193,8 @@ test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ pag
   const fc = await uploadChooser(page);
   const input = page.locator("#clip-file");
   await expect(input).toHaveAttribute("accept", "video/*");
-  expect(await input.getAttribute("multiple")).toBeNull();
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(await input.getAttribute("multiple")).not.toBeNull();
   expect(await input.evaluate((el) => el.closest("#screen-a"))).toBeNull();
   expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
   await expect(page.locator("#screen-editor")).toHaveCount(0);
@@ -609,7 +610,8 @@ test("T02a-later choice wins", async ({ page }) => {
   await page.mouse.click(640, 492);
   const fc2 = await pending;
   expect(Date.now() - started).toBeLessThan(300);
-  expect(fc2.isMultiple()).toBe(false);
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(fc2.isMultiple()).toBe(true);
   await fc2.setFiles(clipPath("c1382.mp4"));
   await expect(page.locator("#screen-editor")).toBeVisible({ timeout: 20000 });
   expect(await page.locator("#screen-editor").count()).toBe(1);

@@ -41,7 +41,8 @@ async function uploadChooser(page) {
   }
   await restoreChooser(page);
   expect(chooser, "UPLOAD opens the browser's own file chooser").toBeTruthy();
-  expect(chooser.isMultiple()).toBe(false);
+  // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
+  expect(chooser.isMultiple()).toBe(true);
   return chooser;
 }
 
