@@ -107,7 +107,9 @@ describe("physics flight", () => {
     const hang = Math.round(sim.groundTime * 10) / 10;
     const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 40)
       .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
-    const ll = { x: 0.62, y: 0.47 };
+    // The Landing Location is where this ball really comes down.
+    const down = sim.points.find((p) => p.frame === FlightFitModel.landingFrame(truth.itFrame, hang, RATE, 5000));
+    const ll = { x: down.x, y: down.y };
     const fit = FlightFitModel.fit({
       ibp: truth.ibp,
       ll,
@@ -188,7 +190,10 @@ describe("physics flight", () => {
     const hang = 3.2;
     const tracked = sim.points.filter((p) => p.frame > truth.itFrame && p.frame <= truth.itFrame + 40)
       .map((p) => ({ frame: p.frame, x: p.x, y: p.y }));
-    const fit = FlightFitModel.fit({
+    // The blend itself, before the sanity check: a Landing Location far
+    // from where the tracked flight comes down. (fit() would replace this
+    // flight with the landing-only one; see the sanity tests below.)
+    const fit = FlightFitModel.fitTrackLed({
       ibp: truth.ibp, ll: { x: 0.3, y: 0.55 }, itFrame: truth.itFrame, hang,
       frameRate: RATE, pictureSize: PICTURE, frameCount: 5000, track: { points: tracked },
     });
@@ -368,5 +373,78 @@ describe("Hang Time estimate on a real track (Amelia H2S2)", () => {
     assert.ok(Math.abs(estimate.seconds - 4.4) <= 0.4, "estimate " + estimate.seconds);
     assert.ok(estimate.flightFit.params.rmsPx < 8, "rms " + estimate.flightFit.params.rmsPx);
     assert.ok(estimate.flightFit.params.blendGapPx < 10, "landing gap " + estimate.flightFit.params.blendGapPx);
+  });
+});
+
+describe("every Traice is a believable flight (Everglades driver, 4K)", () => {
+  // PM, 4 Dec 2026: Jim saw a 0.2 s Hang Time with a short red line by the
+  // golfer and a flat yellow line to the landing. Whatever the track holds,
+  // the estimate must give a flight that rises above both ends, comes down
+  // on the Landing Location, and takes a believable Hang Time.
+  const W = 3840;
+  const H = 2160;
+  const base = {
+    ibp: { x: 1775 / W, y: 1350 / H }, ll: { x: 2100 / W, y: 1065 / H }, itFrame: 134,
+    frameRate: { numerator: 60000, denominator: 1001 }, frameCount: 715,
+    pictureSize: { width: W, height: H },
+  };
+  // The first positions BallTracker found on Jim's Everglades H13S1 Clip.
+  const real = [
+    { frame: 135, x: 0.470006, y: 0.576308 },
+    { frame: 136, x: 0.476864, y: 0.531895 },
+    { frame: 137, x: 0.481761, y: 0.501207 },
+    { frame: 138, x: 0.485545, y: 0.477284 },
+    { frame: 139, x: 0.488158, y: 0.461371 },
+    { frame: 140, x: 0.490373, y: 0.447793 },
+    { frame: 141, x: 0.492259, y: 0.436734 },
+    { frame: 142, x: 0.493697, y: 0.427737 },
+    { frame: 143, x: 0.495112, y: 0.419977 },
+    { frame: 144, x: 0.496286, y: 0.413324 },
+    { frame: 145, x: 0.497279, y: 0.407596 },
+    { frame: 146, x: 0.498151, y: 0.402613 },
+  ];
+  const sky = (from, count) => Array.from({ length: count }, (_, i) => ({ frame: from + i, x: 0.45 + 0.001 * (i % 2), y: 0.08 }));
+  const cases = {
+    "no positions": [],
+    "1 position": real.slice(0, 1),
+    "2 positions": real.slice(0, 2),
+    "3 positions": real.slice(0, 3),
+    "3 clicks in the sky (Fix the ball track)": [1, 2, 3].map((k) => ({ frame: 134 + k, x: base.ibp.x + 0.02 * k, y: 0.15 + 0.02 * k, corrected: true })),
+    "3 positions then 2 in the sky": real.slice(0, 3).concat([{ frame: 144, x: 0.6, y: 0.1 }, { frame: 145, x: 0.62, y: 0.08 }]),
+    "3 positions then the tracker sits on the sun": real.slice(0, 3).concat(sky(138, 9)),
+    "a tracker stuck by the golfer": Array.from({ length: 12 }, (_, i) => ({ frame: 135 + i, x: base.ibp.x + 0.0005 * i, y: base.ibp.y - 0.004 * (i + 1) })),
+  };
+  for (const [name, points] of Object.entries(cases)) {
+    test(name + ": a rising and falling flight onto the Landing Location, Hang Time 2-8 s", () => {
+      const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points } }, base));
+      const fit = estimate.flightFit;
+      const range = FlightFitModel.hangRange(base.ibp, base.ll);
+      assert.ok(range.lo >= 2 && range.hi <= 8, JSON.stringify(range));
+      assert.ok(estimate.seconds >= range.lo && estimate.seconds <= range.hi, "hang " + estimate.seconds);
+      assert.deepEqual(FlightFitModel.problemsOf(fit), []);
+      const last = fit.points[fit.points.length - 1];
+      assert.equal(last.x, base.ll.x);
+      assert.equal(last.y, base.ll.y);
+      const apex = Math.min(...fit.points.map((p) => p.y));
+      assert.ok(apex < base.ll.y - 0.05 && apex < base.ibp.y - 0.05, "apex " + apex * H);
+      assert.ok(fit.params.blendGapPx <= 0.05 * H, "landing gap " + fit.params.blendGapPx);
+    });
+  }
+
+  test("the real track still leads: on the ball, landing within 10 px", () => {
+    const track = real;
+    const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points: track } }, base));
+    assert.equal(estimate.flightFit.params.trackRejected, undefined);
+    assert.equal(estimate.flightFit.params.mode, "track");
+    assert.ok(estimate.seconds >= 2 && estimate.seconds <= 8, "hang " + estimate.seconds);
+    assert.ok(estimate.flightFit.params.blendGapPx < 10, "landing gap " + estimate.flightFit.params.blendGapPx);
+  });
+
+  test("a far-off track is replaced by the landing-only flight, and says so", () => {
+    const fit = FlightFitModel.fit(Object.assign({ hang: 4.5, track: { points: real.slice(0, 3).concat([{ frame: 144, x: 0.6, y: 0.1 }, { frame: 145, x: 0.62, y: 0.08 }, { frame: 146, x: 0.64, y: 0.07 }, { frame: 147, x: 0.66, y: 0.06 }]) } }, base));
+    assert.deepEqual(FlightFitModel.problemsOf(fit), []);
+    const last = fit.points[fit.points.length - 1];
+    assert.equal(last.x, base.ll.x);
+    assert.equal(last.y, base.ll.y);
   });
 });

@@ -581,6 +581,35 @@ test('M25a scrubbing: the playhead follows at once, seeks coalesce, the release 
   expect(await readFrameCode(page)).toBe(900);
 });
 
+test('M25b on Ball at impact the picture follows a drag as on Watch, even when the pointer crosses the picture', async ({ page }) => {
+  // PM, 4 Dec 2026: on step 1 the picture froze until release on Jim's
+  // M2. Step 1 was the only step drawing the crosshair and magnifier
+  // (a read-back of the picture) on every move of a drag over the picture.
+  await openEditor(page);
+  await expect(page.locator('#step-instruction')).toHaveText(STEP1);
+  await goToFrame(page, 100);
+  await page.mouse.move(IBP.x, IBP.y);
+  await expect(page.locator('#hover-zoom')).toBeVisible();
+  await page.mouse.move(frameX(100), 556);
+  await page.mouse.down();
+  const times = new Set();
+  for (let frame = 120; frame <= 900; frame += 26) {
+    await page.mouse.move(frameX(frame), 400);
+    await page.waitForTimeout(25);
+    times.add(await page.locator('#clip-video').evaluate((video) => video.currentTime.toFixed(3)));
+    await expect(page.locator('#hover-zoom')).toBeHidden();
+    await expect(page.locator('#crosshair')).toBeHidden();
+  }
+  // The picture moved on during the drag, not only at the release.
+  expect(times.size).toBeGreaterThanOrEqual(4);
+  await page.mouse.move(frameX(900), 400);
+  await page.mouse.up();
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 900');
+  expect(await readFrameCode(page)).toBe(900);
+  await expect(page.locator('#step-instruction')).toHaveText(STEP1);
+});
+
 test('M26 each frame-step click moves one frame while a seek is pending', async ({ page }) => {
   await openEditor(page);
   await goToFrame(page, 400);

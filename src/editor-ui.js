@@ -706,7 +706,7 @@
     paintPlaceMarks();
     paintTicks();
     show($("thumbnail-pip"), !!(markRecord("Initial Ball Position") || markRecord("Landing Location")));
-    if (!state.pointer) paintHint(null);
+    if (!state.pointer || state.scrubbing) paintHint(null);
     else paintHint(state.pointer);
     if (window.Renderer) window.Renderer.frameShown(state.frame);
     paintHelper();
@@ -1261,7 +1261,10 @@
     });
     $("picture-hit").addEventListener("pointermove", function (event) {
       state.pointerType = event.pointerType;
-      if (!placing()) {
+      // While the timeline is dragged the picture shows frames only, as on
+      // Watch: no crosshair and no magnifier (which read the 4K picture
+      // back on every move while the seeks were in flight).
+      if (!placing() || state.scrubbing) {
         state.pointer = null;
         paintHint(null);
         return;
@@ -1282,6 +1285,8 @@
     function beginScrub(event) {
       event.stopPropagation();
       var point = svgPoint(event);
+      state.pointer = null;
+      paintHint(null);
       scrubTo(point.x);
       function move(next) {
         scrubTo(svgPoint(next).x);
