@@ -221,11 +221,18 @@
   var ENCODE_CODECS = ["avc1.64002A", "avc1.640033", "avc1.640034", "avc1.640028", "avc1.4D402A", "avc1.42E02A"];
   var ACCELERATION = ["prefer-hardware", "no-preference"];
 
-  function encoderConfig(picture, fps, tried) {
+  // accelerations: which to ask for, in order (default ACCELERATION).
+  // hwEncoder "off" (the probe page's &hwencoder=off) makes prefer-hardware
+  // unavailable, as on a Mac whose encoder is taken.
+  function encoderConfig(picture, fps, tried, accelerations, hwEncoder) {
     var bitrate = Math.round(Math.min(40e6, Math.max(4e6, 0.12 * picture.width * picture.height * fps)));
     // Every codec on the hardware encoder before any in software.
     var options = [];
-    ACCELERATION.forEach(function (accel) {
+    (accelerations || ACCELERATION).forEach(function (accel) {
+      if (accel === "prefer-hardware" && hwEncoder === "off") {
+        if (tried) tried.push("prefer-hardware=off (probe)");
+        return;
+      }
       ENCODE_CODECS.forEach(function (codec) { options.push({ codec: codec, accel: accel }); });
     });
     var index = 0;
@@ -311,6 +318,7 @@
       "; description " + (stats.description || "none") +
       "; dequeue events " + stats.dequeueEvents +
       "; hidden " + Math.round(stats.hiddenMs) + " ms" +
+      "; encoder switches [" + (stats.encoderSwitches || []).join(", ") + "]" +
       (stats.seekReads != null ? "; seek reads " + stats.seekReads + ", playback rate " + stats.playbackRate : "");
   }
   function logStats(stats) {
@@ -376,7 +384,25 @@
    * options.decoder: "webcodecs" or "element" forces one way of reading
    * the frames (tests); by default WebCodecs, then the element when
    * WebCodecs cannot decode the Clip.
+   * options.hwEncoder: "slow" holds each output of a non-software encoder
+   * (ENCODER_SLOW_MS apart, about 2.5 fps), as a Mac's hardware encoder
+   * is starved while the screen is recorded; "off" makes prefer-hardware
+   * unavailable. For the probe page and tests only.
+   *
+   * Encoder throughput (PM, 5 Dec 2026): on WebCodecs, while the encoder
+   * is not the software one, the rate of encoded frames over the last
+   * ENCODER_WINDOW_MS of visible time is watched. Below half the Clip's
+   * frame rate with frames waiting on the encoder, the Export changes to
+   * the prefer-software encoder and goes on on WebCodecs; never the
+   * element path for this. It starts again from frame 1: an MP4 has one
+   * H.264 sample description (avcC), and the software encoder's (often
+   * Constrained Baseline) is not the hardware one's, so frames from both
+   * cannot share one valid stream. The switch, when, and the measured
+   * rate are in the Export stats line.
    */
+  var ENCODER_WINDOW_MS = 3000;
+  var ENCODER_SLOW_MS = 400;
+
   function record(traicer, options) {
     options = options || {};
     var onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
@@ -407,6 +433,7 @@
       decoderTried: [], encoderTried: [], decoderUsed: null, description: null,
       dequeueEvents: hasDequeue(root.VideoDecoder) && hasDequeue(root.VideoEncoder),
       hiddenMs: 0,
+      encoderSwitches: [],
     };
     lastStats = stats;
     function lap(stage, since) {
@@ -424,6 +451,11 @@
       signal.fire();
     }
     if (doc && doc.addEventListener) doc.addEventListener("visibilitychange", onVisibility);
+    // Time the page has been visible since the Export started.
+    function visibleNow() {
+      var hidden = stats.hiddenMs + (hiddenSince !== null ? now() - hiddenSince : 0);
+      return now() - started - hidden;
+    }
     function settle() {
       if (doc && doc.removeEventListener) doc.removeEventListener("visibilitychange", onVisibility);
       if (hiddenSince !== null) stats.hiddenMs += now() - hiddenSince;
@@ -447,13 +479,12 @@
       lap("demux", t);
       if (!plan.frames.length) return Promise.reject("clip-unreadable");
       t = now();
-      return encoderConfig(picture, fps, stats.encoderTried);
+      return encoderConfig(picture, fps, stats.encoderTried, null, options.hwEncoder);
     }).then(function (encodeConfig) {
       lap("encoderConfig", t);
-      stats.encoder = encodeConfig.codec + " " + encodeConfig.width + "x" + encodeConfig.height +
-        " " + encodeConfig.hardwareAcceleration + " " + encodeConfig.latencyMode + " " + Math.round(encodeConfig.bitrate / 1e5) / 10 + " Mbps";
+      describeEncoder(encodeConfig);
       if (options.decoder === "element") return viaElement(encodeConfig);
-      return viaWebCodecs(encodeConfig).then(null, function (reason) {
+      return viaWebCodecsSwitching(encodeConfig).then(null, function (reason) {
         if (!reason || !reason.decodeFailed || options.decoder === "webcodecs") {
           return Promise.reject(reason && reason.decodeFailed ? "codec-unsupported" : reason);
         }
@@ -478,8 +509,40 @@
       return Promise.reject(reason && reason.message ? reason.message : (reason || "export-failed"));
     });
 
+    function describeEncoder(encodeConfig) {
+      stats.encoder = encodeConfig.codec + " " + encodeConfig.width + "x" + encodeConfig.height +
+        " " + encodeConfig.hardwareAcceleration + " " + encodeConfig.latencyMode + " " + Math.round(encodeConfig.bitrate / 1e5) / 10 + " Mbps";
+    }
+
+    // WebCodecs, and once the encoder is found too slow, WebCodecs again
+    // with the software encoder (see record).
+    function viaWebCodecsSwitching(encodeConfig, watch) {
+      return viaWebCodecs(encodeConfig, watch !== false).then(null, function (reason) {
+        if (!reason || !reason.encoderSlow) return Promise.reject(reason);
+        var t0 = now();
+        return encoderConfig(picture, fps, stats.encoderTried, ["prefer-software"], options.hwEncoder).then(function (soft) {
+          lap("encoderConfig", t0);
+          stats.encoderSwitches.push(reason.from + " -> " + soft.hardwareAcceleration + " " + soft.codec +
+            " at " + (reason.atMs / 1000).toFixed(1) + " s (frame " + reason.frame + " of " + plan.frames.length +
+            ", " + reason.fps.toFixed(1) + " fps, Clip " + fps.toFixed(2) + " fps), from frame 1");
+          console.info("Export: the encoder gave " + reason.fps.toFixed(1) + " fps; changing to the software encoder.");
+          describeEncoder(soft);
+          lastPercent = -1;
+          report(0);
+          return viaWebCodecs(soft, false);
+        }, function () {
+          // No software encoder: go on with the same one, unwatched.
+          stats.encoderSwitches.push(reason.from + " slow (" + reason.fps.toFixed(1) + " fps), no software encoder; kept");
+          lastPercent = -1;
+          report(0);
+          return viaWebCodecs(encodeConfig, false);
+        });
+      });
+    }
+
     // One output file: frames go in in order, the sound at the end.
-    function makeOutput(encodeConfig) {
+    // watch: check the encoder's throughput (WebCodecs path only).
+    function makeOutput(encodeConfig, watch) {
       var muxOptions = {
         target: new root.Mp4Muxer.ArrayBufferTarget(),
         video: { codec: "avc", width: picture.width, height: picture.height },
@@ -524,13 +587,56 @@
       var gop = Math.max(1, Math.round(fps * 2));
       var failure = null;
       var added = 0;
+      var software = encodeConfig.hardwareAcceleration === "prefer-software";
+      // &hwencoder=slow: outputs of a non-software encoder are held and
+      // given on one every ENCODER_SLOW_MS, as a starved encoder would.
+      var throttle = options.hwEncoder === "slow" && !software;
+      var heldOut = [];
+      var heldTimer = null;
+      var outputTimes = [];
+      var outputs = 0;
+      var watchFrom = visibleNow();
+      function deliver(chunk, meta) {
+        if (failure) return;
+        try { muxer.addVideoChunk(chunk, meta); } catch (err) { fail(err); }
+        outputs += 1;
+        if (watch && !software) outputTimes.push(visibleNow());
+        signal.fire();
+      }
+      function releaseHeld() {
+        heldTimer = null;
+        var next = heldOut.shift();
+        if (next) deliver(next[0], next[1]);
+        if (heldOut.length) heldTimer = root.setTimeout(releaseHeld, ENCODER_SLOW_MS);
+        else signal.fire();
+      }
       var encoder = new root.VideoEncoder({
         output: function (chunk, meta) {
-          try { muxer.addVideoChunk(chunk, meta); } catch (err) { fail(err); }
-          signal.fire();
+          if (!throttle) {
+            deliver(chunk, meta);
+            return;
+          }
+          heldOut.push([chunk, meta]);
+          if (!heldTimer) heldTimer = root.setTimeout(releaseHeld, ENCODER_SLOW_MS);
         },
         error: fail,
       });
+      function pending() {
+        return encoder.encodeQueueSize + heldOut.length;
+      }
+      // Below half the Clip's rate over the last window of visible time,
+      // with frames waiting on the encoder: too slow (see record).
+      function checkThroughput() {
+        if (!watch || software || failure) return;
+        var at = visibleNow();
+        if (at - watchFrom < ENCODER_WINDOW_MS) return;
+        while (outputTimes.length && outputTimes[0] < at - ENCODER_WINDOW_MS) outputTimes.shift();
+        var rate = outputTimes.length * 1000 / ENCODER_WINDOW_MS;
+        if (rate < fps / 2 && pending() >= 2) {
+          failure = { encoderSlow: true, fps: rate, atMs: now() - started, frame: outputs, from: encodeConfig.hardwareAcceleration };
+          signal.fire();
+        }
+      }
       if (encoder.addEventListener) encoder.addEventListener("dequeue", signal.fire);
       function fail(err) {
         if (failure) return;
@@ -571,7 +677,8 @@
       }
 
       function busy() {
-        return encoder.encodeQueueSize >= 8;
+        checkThroughput();
+        return pending() >= 8;
       }
 
       // Resolves once the encoder can take another frame.
@@ -587,6 +694,14 @@
       function finish() {
         var flushStart = now();
         return encoder.flush().then(function () {
+          if (!heldOut.length && !heldTimer) return null;
+          return new Promise(function (resolve) {
+            (function drained() {
+              if (!heldOut.length && !heldTimer) resolve();
+              else signal.wait(false).then(drained);
+            }());
+          });
+        }).then(function () {
           lap("encoderFlush", flushStart);
           var muxStart = now();
           if (failure) return Promise.reject(failure);
@@ -617,6 +732,9 @@
       }
 
       function close() {
+        if (heldTimer) root.clearTimeout(heldTimer);
+        heldTimer = null;
+        heldOut = [];
         if (encoder.state !== "closed") {
           try { encoder.close(); } catch (err) { /* already closed */ }
         }
@@ -639,7 +757,7 @@
     // Configs are asked for in order (hardware first) and every answer is
     // kept in the stats. A decode failure on one supported config tries
     // the next before the Export falls back to the <video> element.
-    function viaWebCodecs(encodeConfig) {
+    function viaWebCodecs(encodeConfig, watch) {
       var video = media.video;
       var candidates = decoderCandidates(media);
       var supportedConfigs = [];
@@ -674,7 +792,7 @@
           lastPercent = -1;
           report(0);
         }
-        return runWith(config, encodeConfig).then(null, function (reason) {
+        return runWith(config, encodeConfig, watch).then(null, function (reason) {
           if (!reason || !reason.decodeFailed) return Promise.reject(reason);
           failures.push(config.hardwareAcceleration + ": " + reason.detail);
           console.info("Export: WebCodecs " + config.codec + "/" + config.hardwareAcceleration + " failed (" + reason.detail + ").");
@@ -688,8 +806,8 @@
       });
     }
 
-    function runWith(decodeConfig, encodeConfig) {
-      var output = makeOutput(encodeConfig);
+    function runWith(decodeConfig, encodeConfig, watch) {
+      var output = makeOutput(encodeConfig, watch);
       var decoder = null;
       return run().then(function (blob) {
         closeDecoder();

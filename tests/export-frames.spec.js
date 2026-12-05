@@ -67,10 +67,10 @@ function frameHashes(file) {
     .split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.split(",").pop().trim());
 }
 
-async function exportClip(page, clip, file, decoder) {
+async function exportClip(page, clip, file, decoder, hwEncoder) {
   await page.goto("/");
   expect(await page.evaluate(() => window.Exporter.supported()), "webcodecs-unsupported").toBe(true);
-  const bytes = await page.evaluate(async ({ src, frames, rate, size, decoder }) => {
+  const bytes = await page.evaluate(async ({ src, frames, rate, size, decoder, hwEncoder }) => {
     const [numerator, denominator] = rate.split("/").map(Number);
     const points = [];
     for (let frame = 10; frame <= frames - 5; frame += 1) {
@@ -84,11 +84,13 @@ async function exportClip(page, clip, file, decoder) {
     };
     const seen = [];
     const t0 = performance.now();
-    const blob = await window.Exporter.record(traicer, { onProgress: (p) => seen.push(p), decoder });
+    const options = { onProgress: (p) => seen.push(p), decoder };
+    if (hwEncoder) options.hwEncoder = hwEncoder;
+    const blob = await window.Exporter.record(traicer, options);
     window.__exportSeconds = (performance.now() - t0) / 1000;
     if (seen[0] !== 0 || seen[seen.length - 1] !== 100) throw new Error("progress " + seen.join(","));
     return Array.from(new Uint8Array(await blob.arrayBuffer()));
-  }, { src: "/" + file, frames: clip.frames, rate: clip.rate, size: sizeOf(clip), decoder });
+  }, { src: "/" + file, frames: clip.frames, rate: clip.rate, size: sizeOf(clip), decoder, hwEncoder });
   const seconds = await page.evaluate(() => window.__exportSeconds);
   const out = file.replace(".mp4", (decoder ? "-" + decoder : "") + "-export.mp4");
   fs.writeFileSync(out, Buffer.from(bytes));
@@ -261,4 +263,45 @@ test("T10-H the video playback path going hidden mid-Export reads the rest by se
   expect(stats.seekReads).toBeGreaterThan(1);
   expect(seconds).toBeLessThan(60);
   console.log(`hidden element: ${clip.frames} frames in ${seconds.toFixed(2)} s, ${stats.seekReads} seeks`);
+});
+
+// PM, 5 Dec 2026: under screen recording a Mac's hardware encoder keeps
+// going at 2-3 fps. The Export measures the encoder's rate and changes to
+// the software encoder on WebCodecs; it never takes the <video> path for
+// this, and every frame is in the file once.
+test("T10-E a throttled hardware encoder: the Export changes to the software encoder, every frame once, no element path", async ({ page }) => {
+  const clip = CLIPS.find((c) => c.name === "frames-5994-sound.mp4");
+  const file = build(clip);
+  const { out, seconds } = await exportClip(page, clip, file, undefined, "slow");
+  const stats = await page.evaluate(() => {
+    const s = window.Exporter.stats();
+    return { path: s.path, fallbackReason: s.fallbackReason, switches: s.encoderSwitches, encoder: s.encoder, line: s.line };
+  });
+  console.log(stats.line);
+  expect(stats.path).toBe("webcodecs");
+  expect(stats.fallbackReason).toBeNull();
+  expect(stats.switches.length).toBe(1);
+  expect(stats.switches[0]).toMatch(/-> prefer-software .* at \d+\.\d s \(frame \d+ of 120, \d+\.\d fps, Clip 59\.94 fps\), from frame 1/);
+  expect(stats.encoder).toMatch(/prefer-software/);
+  expect(stats.line).toMatch(/encoder switches \[.*prefer-software/);
+  verify(clip, file, out);
+  console.log(`throttled encoder ${clip.name}: ${clip.frames} frames in ${seconds.toFixed(2)} s`);
+});
+
+// PM, 5 Dec 2026: the player counts the frames the Clip presents (inside
+// its edit list), as the Exporter does, not the samples in the file.
+test("T02a-F the trimmed Clip: the player's frame count is the presented frames, as the Exporter's", async ({ page }) => {
+  const clip = CLIPS.find((c) => c.name === "frames-5994-trimmed.mp4");
+  const file = build(clip);
+  await page.goto("/");
+  const counted = await page.evaluate(async (src) => {
+    const buffer = new Uint8Array(await (await fetch(src)).arrayBuffer());
+    const timing = await window.ClipIntake.readTiming((offset, length) => Promise.resolve(buffer.subarray(offset, offset + length)), buffer.length);
+    return { frameCount: timing.frameCount, sampleCount: timing.sampleCount };
+  }, "/" + file);
+  const ffprobeCount = Number(probe(file).streams.find((s) => s.codec_type === "video").nb_read_frames);
+  expect(counted.sampleCount).toBeGreaterThan(ffprobeCount);
+  expect(counted.frameCount).toBe(ffprobeCount);
+  const { out } = await exportClip(page, { ...clip, frames: counted.frameCount }, file);
+  expect(verify(clip, file, out)).toBe(counted.frameCount);
 });

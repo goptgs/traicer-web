@@ -50,3 +50,11 @@ open -na "Google Chrome" --args "http://127.0.0.1:4180/export-probe.html?clip=/p
 The page shows the stats when it is done, and the server prints them in Terminal.
 
 Options: `&decoder=webcodecs` (WebCodecs only, so a failure shows its reason instead of falling back) or `&decoder=element` (the `<video>` fallback only). A `file://` page can read a `file://` Clip only in a Chrome started with `--allow-file-access-from-files`, and `--dump-dom` cannot wait for it, so use the server.
+
+Encoder under load (screen recording): `&hwencoder=slow` holds each output of the hardware (non-software) encoder 400 ms apart, about 2.5 fps, as a Mac's VideoToolbox encoder gives while the screen is recorded. The Export watches the rate of encoded frames over the last 3 s of visible time; below half the Clip's frame rate, with frames waiting on the encoder, it changes to the `prefer-software` encoder and starts again from frame 1 on WebCodecs (an MP4 holds one H.264 description, and the two encoders' differ), never the `<video>` path. The `encoder switches [...]` part of the stats line says when, at which frame, and the measured fps. `&hwencoder=off` makes `prefer-hardware` unavailable from the start. For example:
+
+```
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --dump-dom \
+  "http://127.0.0.1:4180/export-probe.html?clip=/probe-clip.mp4&hold=1&hwencoder=slow" > export-probe-dom.html
+grep -o '<pre id="stats">[^<]*' export-probe-dom.html
+```
