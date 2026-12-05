@@ -439,12 +439,15 @@ test("T10-E a Clip neither WebCodecs nor the video can decode: a plain line and 
       decode() { setTimeout(() => this.__error(new DOMException("Decoding error.", "EncodingError")), 0); }
     };
     window.VideoDecoder.isConfigSupported = Real.isConfigSupported.bind(Real);
-    const wait = setInterval(() => {
-      if (!window.FrameReader) return;
-      clearInterval(wait);
-      const open = window.FrameReader.open;
-      window.FrameReader.open = (clip) => (window.__exporting ? Promise.reject(new Error("The Clip could not be read.")) : open(clip));
-    }, 5);
+    // The video playback path cannot read it either: its <video> errors.
+    const create = document.createElement.bind(document);
+    document.createElement = (tag, ...rest) => {
+      const node = create(tag, ...rest);
+      if (window.__exporting && String(tag).toLowerCase() === "video") {
+        Object.defineProperty(node, "src", { set() { setTimeout(() => node.dispatchEvent(new Event("error")), 0); } });
+      }
+      return node;
+    };
   });
   const downloads = [];
   page.on("download", (d) => downloads.push(d));
