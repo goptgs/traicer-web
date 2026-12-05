@@ -1,5 +1,9 @@
 # Changelog
 
+## Story 4: rail names cut in the middle (5 Dec 2026)
+
+Long file names in the Thumbnail rail are now cut in the middle, as start…end, always keeping the full extension, fitted to the same 96 px tile width. Names that share a long beginning (for example two Amelia Hole 2 Shots) can be told apart. The full name is the tooltip. A short name is left as it is.
+
 ## Story 4: several Clips (5 Dec 2026)
 
 Built to the PM rulings of 5 Dec 2026, 3:45 PM ET (FLOWS.md, Story 4).

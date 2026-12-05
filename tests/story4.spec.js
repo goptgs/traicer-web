@@ -141,8 +141,13 @@ test("S4-H1, S4-H2, ruling 2: several Clips at once, one Thumbnail each, the fir
   expect(hrefs).toHaveLength(3);
   hrefs.forEach((href) => expect(href).toMatch(/^blob:/));
   expect(new Set(hrefs).size).toBe(3);
-  // Each tile is named by its file name (cut with an ellipsis to the tile).
-  await expect(page.locator(".rail-tile .tile-label")).toHaveText(NAMES.map(() => /^2026\.12\.05 /));
+  // Each tile is named by its file name (cut in the middle to the tile).
+  // The full name is the tooltip and the aria-label.
+  const labels = page.locator(".rail-tile .tile-label");
+  await expect(labels).toHaveCount(3);
+  expect(await labels.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("title")))).toEqual(NAMES);
+  expect(await labels.evaluateAll((nodes) => nodes.every((n) => n.textContent.endsWith(".mp4")))).toBe(true);
+  expect(await labels.evaluateAll((nodes) => nodes.every((n) => n.getComputedTextLength() <= 96))).toBe(true);
   expect(await page.locator(".rail-tile").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label")))).toEqual(NAMES);
   // S4-H2: only the selected Clip is in front, and only it has a video.
   let d = await decoding(page);
@@ -362,7 +367,8 @@ test("U7, ruling 5: a Clip that fails the check stays in the rail with a reason 
   const failed = tile(page, BROKEN);
   await expect(failed.locator(".tile-ready")).toHaveAttribute("data-state", "failed");
   await expect(failed.locator(".tile-failed")).toHaveText("Could not bebrought in");
-  await expect(failed.locator(".tile-label")).toHaveText(/^2026\.12\.05 /);
+  await expect(failed.locator(".tile-label")).toHaveAttribute("title", BROKEN);
+  expect((await failed.locator(".tile-label").textContent()).endsWith(".mp4")).toBe(true);
   await expect(page.locator("#clip-failed")).toHaveText(OPEN9);
   // A failed Clip cannot be selected.
   await failed.click({ position: { x: 60, y: 30 } });
@@ -444,4 +450,28 @@ test("Ruling 7: leaving with marks not yet Exported asks the browser's own quest
   const asked = await dialog;
   expect(asked.type()).toBe("beforeunload");
   await asked.accept();
+});
+
+test("Rail labels that share a long start are cut in the middle, as start…end, and keep the extension", async ({ page }) => {
+  const names = [
+    "2026.09.26 Amelia Hole 2 Shot 1.mp4",
+    "2026.09.26 Amelia Hole 2 Shot 2.mp4",
+  ];
+  const buffer = fs.readFileSync(BASE);
+  await openWithClips(page, names.map((name) => ({ name, mimeType: "video/mp4", buffer })));
+  const labels = page.locator(".rail-tile .tile-label");
+  await expect(labels).toHaveCount(2);
+  const shown = await labels.evaluateAll((nodes) => nodes.map((n) => ({
+    text: n.textContent,
+    title: n.getAttribute("title"),
+    width: n.getComputedTextLength(),
+  })));
+  expect(shown.map((row) => row.title)).toEqual(names);
+  expect(shown[0].text).not.toBe(shown[1].text);
+  for (const row of shown) {
+    expect(row.text).toContain("\u2026");
+    expect(row.text.endsWith(".mp4")).toBe(true);
+    expect(row.text).not.toBe(row.title);
+    expect(row.width).toBeLessThanOrEqual(96);
+  }
 });

@@ -779,21 +779,52 @@
     }
   }
 
-  // The clip rail names the Clip by its file name, cut with an ellipsis to
-  // the tile's width (PM, 5 Dec 2026).
+  // The clip rail names the Clip by its file name. A name that is wider
+  // than the tile (96 px) is cut in the middle, as start…end, always
+  // keeping the full extension (PM, 5 Dec 2026, 4:53 PM ET). The full
+  // name is the tooltip. A short name is left as it is.
   var RAIL_LABEL_WIDTH = 96;
+  function railExtension(name) {
+    var at = name.lastIndexOf(".");
+    if (at <= 0) return { stem: name, ext: "" };
+    return { stem: name.slice(0, at), ext: name.slice(at) };
+  }
+  function railLabelText(stem, left, right, ext) {
+    return stem.slice(0, left) + "\u2026" + stem.slice(stem.length - right) + ext;
+  }
+  function railLabelFits(node, text) {
+    node.textContent = text;
+    return node.getComputedTextLength() <= RAIL_LABEL_WIDTH;
+  }
   function paintRailLabel(name, target) {
     var node = target || $("thumbnail-label");
     if (!node || typeof name !== "string" || !name) return;
-    node.textContent = name;
-    if (typeof node.getComputedTextLength !== "function") return;
-    if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
-    var keep = name.length;
-    while (keep > 1) {
-      keep -= 1;
-      node.textContent = name.slice(0, keep).replace(/\s+$/, "") + "\u2026";
-      if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
+    node.setAttribute("title", name);
+    if (typeof node.getComputedTextLength !== "function") {
+      node.textContent = name;
+      return;
     }
+    if (railLabelFits(node, name)) return;
+    var parts = railExtension(name);
+    var stem = parts.stem;
+    var ext = parts.ext;
+    // Grow the start and the end in turn, as far as the 96 px will take,
+    // measuring the painted text each time.
+    var left = 0;
+    var right = 0;
+    var grown = true;
+    while (grown) {
+      grown = false;
+      if (left + right + 1 < stem.length && railLabelFits(node, railLabelText(stem, left + 1, right, ext))) {
+        left += 1;
+        grown = true;
+      }
+      if (left + right + 1 < stem.length && railLabelFits(node, railLabelText(stem, left, right + 1, ext))) {
+        right += 1;
+        grown = true;
+      }
+    }
+    node.textContent = railLabelText(stem, left, right, ext);
   }
 
   function paintHang() {

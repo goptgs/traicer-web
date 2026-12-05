@@ -496,11 +496,14 @@ test("S3-FlowV2: going back to a checked step and changing it clears the later s
 test("S3-FlowV2: a change replays from impact until the Traice has gone, marks hidden while it plays", async ({ page }) => {
   await drive.openWithClip(page, CLIP);
   const count = await frameCount(page);
-  // The rail: the Clip's file name, cut with an ellipsis to the tile.
-  const label = await page.locator("#thumbnail-label").textContent();
-  expect(label.startsWith("2026.09.26")).toBe(true);
-  expect(label.endsWith("\u2026")).toBe(true);
-  expect(await page.locator("#thumbnail-label").evaluate((node) => node.getComputedTextLength())).toBeLessThanOrEqual(96);
+  // The rail: the Clip's file name, cut in the middle to the tile, with
+  // the full name as the tooltip (PM, 5 Dec 2026, 4:53 PM ET).
+  const rail = page.locator("#thumbnail-label");
+  const label = await rail.textContent();
+  expect(label).toContain("\u2026");
+  expect(label.endsWith(".mp4")).toBe(true);
+  await expect(rail).toHaveAttribute("title", path.basename(CLIP));
+  expect(await rail.evaluate((node) => node.getComputedTextLength())).toBeLessThanOrEqual(96);
   await stepTo(page, IT);
   await page.mouse.click(IBP[0], IBP[1]);
   await page.mouse.click(LL[0], LL[1]);
