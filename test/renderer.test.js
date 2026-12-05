@@ -68,3 +68,19 @@ test("pointsUpTo is empty before Impact Timing and stays whole after the landing
   }
   assert.equal(Renderer.EXAMPLE_TOKENS, 10);
 });
+
+// Fade off after (PM, 5 Dec 2026): the Traice stays whole for fadeAfter
+// seconds after the landing frame, then fades over FADE_SECONDS.
+test("fadeOpacity holds for Fade off after, then fades to nothing", () => {
+  const fit = { endFrame: 100, frameRate: { numerator: 30, denominator: 1 } };
+  assert.equal(Renderer.FADE_AFTER_DEFAULT, 1);
+  assert.equal(Renderer.FADE_AFTER_MAX, 3);
+  assert.equal(Renderer.fadeOpacity(fit, 90, 1), 1);
+  assert.equal(Renderer.fadeOpacity(fit, 130, 1), 1);
+  const mid = Renderer.fadeOpacity(fit, 130 + Math.round(30 * Renderer.FADE_SECONDS / 2), 1);
+  assert.ok(mid > 0 && mid < 1);
+  assert.equal(Renderer.fadeOpacity(fit, 130 + 30 * Renderer.FADE_SECONDS, 1), 0);
+  assert.equal(Renderer.fadeOpacity(fit, 101, 0) < 1, true);
+  assert.equal(Renderer.fadeOpacity(fit, 190, 3), 1);
+  assert.equal(Renderer.fadeOpacity(fit, 300, 3), 0);
+});

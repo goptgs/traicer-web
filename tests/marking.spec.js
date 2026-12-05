@@ -113,8 +113,8 @@ async function readFrameCode(page) {
 
 test('M1 F76 play, pause, and frame step', async ({ page }) => {
   await openEditor(page);
-  await page.locator('#timeline-play').click();
-  await expect(page.locator('#play-state')).toHaveText('Play');
+  await page.locator('#play-state').click();
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'playing');
   await page.waitForFunction(() => {
     const text = document.getElementById('frame-indicator').textContent;
     return Number(text.replace('Frame ', '')) > 1;
@@ -122,7 +122,7 @@ test('M1 F76 play, pause, and frame step', async ({ page }) => {
   const cx = Number(await page.locator('#timeline-playhead').getAttribute('cx'));
   expect(cx).toBeGreaterThan(196);
   await page.locator('#play-state').click();
-  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'paused');
   const paused = await page.locator('#frame-indicator').textContent();
   const n = Number(paused.replace('Frame ', ''));
   await page.locator('#step-forward').click();
@@ -326,9 +326,9 @@ test('M19 replace, scrub, end, sound, and bounds', async ({ page }) => {
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 400');
   await goToFrame(page, FRAME_COUNT - 2);
-  await page.locator('#timeline-play').click();
+  await page.locator('#play-state').click();
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + FRAME_COUNT);
-  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'paused');
   const muted = await page.locator('#clip-video').evaluate((video) => video.muted);
   expect(muted).toBe(false);
   await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-label', 'Sound on');
@@ -446,7 +446,7 @@ test('M16 E3 no marks means no Hang Time', async ({ page }) => {
 test('M17 the Clip file is not modified', async ({ page }) => {
   const before = fs.readFileSync('test-clips/c1382.mp4');
   await openEditor(page);
-  await page.locator('#timeline-play').click();
+  await page.locator('#play-state').click();
   await page.waitForTimeout(200);
   await page.locator('#play-state').click();
   const after = fs.readFileSync('test-clips/c1382.mp4');
@@ -518,7 +518,7 @@ test('M24 playback stops on the last frame and does not loop', async ({ page }) 
   await goToFrame(page, FRAME_COUNT - 3);
   await page.mouse.click(174, 556);
   await page.waitForFunction(() => {
-    return document.getElementById('play-state').textContent === 'Pause'
+    return document.getElementById("play-state").getAttribute("data-state") === "paused"
       && document.getElementById('frame-indicator').textContent === 'Frame 1382';
   });
   const first = await page.locator('#clip-video').evaluate((video) => ({
@@ -530,7 +530,7 @@ test('M24 playback stops on the last frame and does not loop', async ({ page }) 
   expect(first.paused).toBe(true);
   expect(first.time).toBeGreaterThan(11);
   await page.waitForTimeout(400);
-  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'paused');
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 1382');
   const later = await page.locator('#clip-video').evaluate((video) => video.currentTime);
   expect(later).toBeGreaterThan(11);
@@ -657,21 +657,21 @@ test('M28 asking for the ball never interrupts Play; it waits until tracking has
   expect(await page.evaluate(() => window.FlightModeller.current.status)).toBe('tracking');
   await expect(page.locator('#step-instruction')).not.toHaveText('Click the ball');
   await goToFrame(page, 200);
-  await page.locator('#timeline-play').click();
-  await expect(page.locator('#play-state')).toHaveText('Play');
+  await page.locator('#play-state').click();
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'playing');
   await page.evaluate(() => window.FlightModeller.whenSettled());
   expect(await page.evaluate(() => window.FlightModeller.current.status)).toBe('needs-ball');
   const atAsk = Number((await page.locator('#frame-indicator').textContent()).replace('Frame ', ''));
   await page.waitForTimeout(400);
   // Still playing, still moving forward: the ask did not seek or pause.
-  await expect(page.locator('#play-state')).toHaveText('Play');
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'playing');
   const later = Number((await page.locator('#frame-indicator').textContent()).replace('Frame ', ''));
   expect(later).toBeGreaterThan(atAsk);
   expect(atAsk).toBeGreaterThan(200);
   await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
   // A click while playing only stops the Clip, on the frame to click.
   await page.mouse.click(IBP.x + 6, IBP.y - 12);
-  await expect(page.locator('#play-state')).toHaveText('Pause');
+  await expect(page.locator('#play-state')).toHaveAttribute('data-state', 'paused');
   await expect(page.locator('#frame-indicator')).toHaveText('Frame 190');
   expect(await page.evaluate(() => window.MarkingClip.trackedBallPositions.length)).toBe(0);
   await page.mouse.click(IBP.x + 6, IBP.y - 12);
@@ -710,7 +710,7 @@ test('M19b play with sound refused by the browser plays muted and shows Sound of
   });
   await openEditor(page);
   await goToFrame(page, 100);
-  await page.locator('#timeline-play').click();
+  await page.locator('#play-state').click();
   await page.waitForFunction(() => Number(document.getElementById('frame-indicator').textContent.replace('Frame ', '')) > 110, null, { timeout: 15000 });
   await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-label', 'Sound off');
   expect(await page.locator('#clip-video').evaluate((video) => video.muted)).toBe(true);

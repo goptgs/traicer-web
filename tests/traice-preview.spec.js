@@ -320,7 +320,7 @@ test("T08-C the complete Traice stays after landing", async ({ page }) => {
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     const word = document.getElementById("play-state");
-    return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
+    return !!(label && word && label.textContent === "Frame " + n && word.getAttribute("data-state") === "paused");
   }, FRAME_COUNT, { timeout: 20000 });
   const landed = await page.evaluate(() => {
     const fit = window.FlightModeller.current.flightFit;

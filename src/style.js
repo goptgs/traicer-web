@@ -269,13 +269,16 @@
     return { canvas: layerCanvas, left: left, top: top };
   }
 
-  function strokeCanvas(ctx, pointsPx, scale) {
+  // alpha (optional, 0 to 1): the whole Traice's opacity (Fade off after).
+  function strokeCanvas(ctx, pointsPx, scale, alpha) {
     var points = filled(pointsPx);
+    var whole = typeof alpha === "number" ? Math.max(0, Math.min(1, alpha)) : 1;
+    if (whole <= 0) return;
     ctx.save();
     if (points.length >= 2) {
       var layer = glowLayer(ctx, points, scale);
       ctx.filter = "blur(" + formatNumber(DEFAULT.glow.blur * scale) + "px)";
-      ctx.globalAlpha = DEFAULT.glow.opacity;
+      ctx.globalAlpha = DEFAULT.glow.opacity * whole;
       if (layer) {
         ctx.drawImage(layer.canvas, layer.left, layer.top);
       }
@@ -284,7 +287,7 @@
       ctx.lineJoin = DEFAULT.lineJoin;
       if (!layer) strokeSegments(ctx, points, scale, DEFAULT.glow.widthFactor);
       ctx.filter = "none";
-      ctx.globalAlpha = DEFAULT.core.opacity;
+      ctx.globalAlpha = DEFAULT.core.opacity * whole;
       strokeSegments(ctx, points, scale, 1);
     }
     ctx.restore();

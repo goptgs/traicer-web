@@ -175,13 +175,15 @@
       // Customer changes it.
       hangEstimated: false,
       trackedBallPositions: [],
-      // Steps: 1 Ball at impact, 2 Landing, 3 Watch, 4 Export.
+      // How long the Traice stays after Landing Location before it fades
+      // (Fade off after, seconds; PM 5 Dec 2026).
+      fadeAfter: 1.0,
+      // Tabs: 1 Ball at Impact, 2 Landing Spot, 3 Review & Adjust, 4 Export.
+      // landingFrame: the frame on show when Landing Location was placed.
       flow: {
         step: 1,
         checked: [false, false, false, false],
-        pending: null,
-        fixing: false,
-        fixFrom: null,
+        landingFrame: null,
         autoplay: false,
       },
     };

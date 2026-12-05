@@ -202,7 +202,7 @@ test.describe("paid iteration", () => {
     await expect(page.locator("#export-helper")).toHaveText(USES);
     const pausedHelper = await page.locator("#export-helper").textContent();
     await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Play");
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
     await page.waitForFunction(() => {
       const label = document.getElementById("frame-indicator");
       const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -214,7 +214,7 @@ test.describe("paid iteration", () => {
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
     await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Pause");
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
     await expect(page.locator("#export-helper")).toHaveText(USES);
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
 

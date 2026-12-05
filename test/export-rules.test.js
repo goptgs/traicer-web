@@ -44,6 +44,8 @@ test("traicerKey changes with the marks, Hang Time, the Clip and the Style", () 
   differs((traicer) => { traicer.clip.src = "blob:clip-b"; });
   differs((traicer) => { traicer.clip.name = "Other CLIP.mp4"; });
   differs((traicer) => { traicer.style = { id: "other" }; });
+  // Fade off after (PM, 5 Dec 2026) is part of the Traicer.
+  differs((traicer) => { traicer.fadeAfter = 2.5; });
 
   const hang = sample();
   hang.handOff["Hang Time"] = { seconds: 2.4, exact: { numerator: 12, denominator: 5 } };
@@ -55,9 +57,9 @@ test("helper is absent, then one Token, then unchanged", () => {
   const key = ExportRules.traicerKey(traicer);
   const cases = [
     [{ traicer: null, lastExport: null }, null],
-    [{ traicer: traicer, lastExport: null }, "Export uses 1 Token."],
-    [{ traicer: traicer, lastExport: { key: "other" } }, "Export uses 1 Token."],
-    [{ traicer: traicer, lastExport: { key: key } }, "Exported. Another copy of this Traicer, unchanged, does not use a Token."],
+    [{ traicer: traicer, lastExport: null }, "Uses 1 Token"],
+    [{ traicer: traicer, lastExport: { key: "other" } }, "Uses 1 Token"],
+    [{ traicer: traicer, lastExport: { key: key } }, "Unchanged: uses no Token"],
   ];
   cases.forEach((row) => {
     assert.equal(ExportRules.helper(row[0]), row[1]);
@@ -207,4 +209,22 @@ test("Token rule: a fixed track before the first Export, then a changed track af
   assert.equal(ExportRules.versionFor(lastExport, changed.collects), 2);
   // At 0 Tokens the changed Traicer cannot be Exported.
   assert.equal(ExportRules.availability({ traicer: withTrack(true), balance: 0, lastExport }).reason, "no-token");
+});
+
+// 08:52 Token report (PM, 5 Dec 2026): the line after a save says what
+// that Export used, from the same decision that collected (or did not).
+test("outcome after a save follows the decision the Export ran with", () => {
+  const traicer = sample();
+  const first = ExportRules.availability({ traicer, balance: 10, lastExport: null });
+  assert.equal(first.collects, true);
+  assert.equal(ExportRules.outcomeText(first.collects), "Exported. 1 Token used.");
+  const last = { key: ExportRules.traicerKey(traicer), n: 1 };
+  const again = ExportRules.availability({ traicer, balance: 9, lastExport: last });
+  assert.equal(again.collects, false);
+  assert.equal(ExportRules.outcomeText(again.collects), "Exported an unchanged copy. No Token used.");
+  const changed = sample();
+  changed.handOff["Landing Location"].x += 0.01;
+  const third = ExportRules.availability({ traicer: changed, balance: 9, lastExport: last });
+  assert.equal(third.collects, true);
+  assert.equal(ExportRules.outcomeText(third.collects), "Exported. 1 Token used.");
 });

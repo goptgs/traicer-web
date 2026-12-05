@@ -325,12 +325,12 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
 
   await page.mouse.click(drive.frameToX(20, FRAME_COUNT), 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 20");
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   const pausedHelper = await page.locator("#export-helper").textContent();
   expect(pausedHelper).toBe(UNCHANGED);
 
   await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Play");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
   await page.waitForFunction(() => {
     const label = document.getElementById("frame-indicator");
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -346,14 +346,14 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
   const copyPath = "test-clips/t12-play-copy.mp4";
   await copy.download.saveAs(copyPath);
   expect(sha256(copyPath)).toBe(firstSha);
-  await expect(page.locator("#play-state")).toHaveText("Play");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-reason")).toHaveCount(0);
   expect(await pageText(page)).not.toContain("This used 1 Token");
 
   await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expectStoredNothing(page);

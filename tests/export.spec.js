@@ -204,7 +204,7 @@ test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ 
   }, frameBefore);
   const playing = await helper.textContent();
   await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   const pausedAgain = await helper.textContent();
   expect(playing).toBe(paused);
   expect(pausedAgain).toBe(paused);

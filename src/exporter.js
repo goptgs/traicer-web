@@ -552,7 +552,8 @@
         for (at = 0; at < points.length; at += 1) {
           mapped.push([points[at].x * picture.width, points[at].y * picture.height, points[at].warm, points[at].near]);
         }
-        root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(picture.width, picture.height));
+        var alpha = root.Renderer.fadeOpacity ? root.Renderer.fadeOpacity(traicer.flightFit, index + 1, traicer.fadeAfter) : 1;
+        root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(picture.width, picture.height), alpha);
         lap("draw", drawStart);
         var encodeStart = now();
         var out = new root.VideoFrame(canvas, {

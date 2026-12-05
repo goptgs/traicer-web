@@ -81,9 +81,9 @@ async function show(page) {
 }
 
 async function nonMarking(page) {
-  await page.locator('#timeline-play').click();
+  await page.locator('#play-state').click();
   await page.waitForTimeout(500);
-  await page.locator('#timeline-play').click();
+  await page.locator('#play-state').click();
   await toFrame(page, 121);
   await page.keyboard.press('Escape');
   const reading = await mt(page);

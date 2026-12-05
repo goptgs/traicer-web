@@ -383,7 +383,7 @@ test("T02a-T166 frame count and rate come from the Clip", async ({ page }) => {
   await page.evaluate(() => window.__frameReady);
   await page.mouse.click(174, 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240", { timeout: 20000 });
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   await createTraice(page, 31, 240);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   expect(await page.evaluate(() => Object.hasOwn(window.FlightModeller.received[0], "Hang Time"))).toBe(false);

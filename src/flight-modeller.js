@@ -3,13 +3,15 @@
  *
  * receive keeps every complete hand-off, in memory, for this page.
  * The editor sends it when the Customer commits Create Traice, and again
- * when the Customer changes Hang Time or fixes the ball track on Watch.
+ * when the Customer moves a mark, nudges Impact Timing or changes Hang
+ * Time on Review & Adjust.
  *
  * Flow v2 (PM, 4 Dec 2026, 8:24 AM ET):
  *   - Without at least three Tracked Ball Positions in the hand-off, the
  *     ball is tracked here, from the frame after Impact Timing, starting
  *     at the Initial Ball Position. If fewer than three positions are
- *     found the status is "needs-ball": the Customer clicks the ball.
+ *     found the Flight Fit makes the landing-only flight (PM, 5 Dec
+ *     2026: the Customer is never asked to fix the track).
  *   - With the positions (tracked, or corrected by the Customer), the fit
  *     uses them as they are.
  *   - Without a Hang Time, the Flight Fit estimates it (estimateHang).
@@ -287,26 +289,12 @@
     emitFlightFit(flightFit, gen);
   }
 
-  // Fewer than three positions were tracked. The Customer clicks the ball.
-  function needsBall(record, gen, fractions) {
-    if (gen !== generation) return;
-    publish({
-      generation: gen,
-      record: record,
-      status: "needs-ball",
-      track: fractions,
-      flightFit: null,
-      progress: 100,
-    });
-    emitProgress(gen, 100);
-  }
 
   function afterTrack(record, gen, fractions) {
     if (gen !== generation) return;
-    if (fractions.points.length < MIN_POSITIONS) {
-      needsBall(record, gen, fractions);
-      return;
-    }
+    // Fewer than three positions: the Flight Fit makes the landing-only
+    // flight (PM, 5 Dec 2026: the track is the Flight Modeller's own; the
+    // Customer is not asked for the ball).
     stage(record, gen, 70, function () {
       settleFit(record, gen, fractions);
     });
