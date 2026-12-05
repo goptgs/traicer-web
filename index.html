@@ -289,11 +289,12 @@
       text-align: center;
       color: #8AA0B0;
       font-family: Inter, sans-serif;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 500;
     }
 
-    .drag-handle { cursor: move; }
+    .drag-tab, .drag-ring { cursor: move; }
+    body.dragging-mark, body.dragging-mark * { cursor: none !important; }
 
     #hover-zoom {
       position: absolute;
@@ -376,7 +377,10 @@
             <text id="thumbnail-label" x="26" y="124" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
           </g>
         </g>
-        <rect id="frame-unit" x="144" y="44" width="784" height="608" fill="#071526" stroke="#16344A" stroke-width="1" rx="10" ry="10"/>
+        <rect id="frame-unit" x="144" y="44" width="784" height="608" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="10" ry="10"/>
+        <!-- Editor v2b: rules under the tabs and over the tools (#16344A). -->
+        <rect id="unit-rule-tabs" x="144" y="85" width="784" height="1" fill="#16344A"/>
+        <rect id="unit-rule-tools" x="144" y="522.5" width="784" height="1" fill="#16344A"/>
         <g id="clip-window">
           <rect x="152" y="88" width="768" height="432" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
           <clipPath id="clip-still-clip"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>

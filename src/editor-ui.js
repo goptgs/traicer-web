@@ -422,56 +422,128 @@
   }
 
   // handle: a mark to drag (Review & Adjust), with the move icon.
+  /*
+   * Marks (PM, 5 Dec 2026, 10:11 AM ET; mark_drag.svg): a thin ring with
+   * a hollow centre and a 1 px crosshair with a gap at the point, each on a
+   * white under-stroke. Nothing solid ever sits on the marked point. The
+   * grab handle is a small move tab outside the ring at its bottom right;
+   * the ring itself can be grabbed too. Sizes and strokes are the
+   * mark_drag.svg values. Landing Location is red #FF5C76; Initial Ball
+   * Position is the same design in Ice #2EE8FF.
+   */
+  var MARK_RING = 22;
+  var RING_UNDER = 2.95;
+  var RING_STROKE = 1.75;
+  var CROSS_GAP = 4.5;
+  var CROSS_OUT = 17.5;
+  var CROSS_UNDER = 2.2;
+  var TAB_SIZE = 22;
+  var TAB_AT = 14.46;            // tab top-left from the mark, resting
+  var LENS_R = 74;
+  var LENS = 2 * LENS_R;
+  var LENS_TAB_AT = 51.23;       // tab top-left from the lens centre, dragging
+
+  function hollowCross(cx, cy) {
+    return [
+      "M", cx - CROSS_OUT, cy, "H", cx - CROSS_GAP,
+      "M", cx + CROSS_GAP, cy, "H", cx + CROSS_OUT,
+      "M", cx, cy - CROSS_OUT, "V", cy - CROSS_GAP,
+      "M", cx, cy + CROSS_GAP, "V", cy + CROSS_OUT
+    ].join(" ");
+  }
+
+  function strokeHollowCross(context, cx, cy, tone) {
+    var segs = [[-CROSS_OUT, 0, -CROSS_GAP, 0], [CROSS_GAP, 0, CROSS_OUT, 0], [0, -CROSS_OUT, 0, -CROSS_GAP], [0, CROSS_GAP, 0, CROSS_OUT]];
+    context.save();
+    context.lineCap = "butt";
+    [["#FFFFFF", CROSS_UNDER], [tone, 1]].forEach(function (pass) {
+      context.strokeStyle = pass[0];
+      context.lineWidth = pass[1];
+      context.beginPath();
+      segs.forEach(function (seg) {
+        context.moveTo(cx + seg[0], cy + seg[1]);
+        context.lineTo(cx + seg[2], cy + seg[3]);
+      });
+      context.stroke();
+    });
+    context.restore();
+  }
+
+  function strokeLensRim(context, cx, cy, tone) {
+    context.save();
+    [["#FFFFFF", 3], [tone, 1.6]].forEach(function (pass) {
+      context.strokeStyle = pass[0];
+      context.lineWidth = pass[1];
+      context.beginPath();
+      context.arc(cx, cy, LENS_R - 1.5, 0, Math.PI * 2);
+      context.stroke();
+    });
+    context.restore();
+  }
+
+  function markTone(name) {
+    return name === "Landing Location" ? "#FF5C76" : "#2EE8FF";
+  }
+
+  // The move tab (mark_drag.svg), top-left corner at (x, y).
+  function moveTab(x, y, tone) {
+    var tab = el("g", { "class": "mark-tab" });
+    var c = { x: x + TAB_SIZE / 2, y: y + TAB_SIZE / 2 };
+    tab.appendChild(el("rect", { x: x + 1, y: y + 1.5, width: TAB_SIZE, height: TAB_SIZE, rx: 5, ry: 5, fill: "#000000", opacity: "0.28" }));
+    tab.appendChild(el("rect", { x: x, y: y, width: TAB_SIZE, height: TAB_SIZE, rx: 5, ry: 5, fill: "#FFFFFF", stroke: tone, "stroke-width": "1.4" }));
+    tab.appendChild(el("path", { d: ["M", c.x, c.y - 5.43, "V", c.y + 5.42, "M", c.x - 5.43, c.y, "H", c.x + 5.42].join(" "), fill: "none", stroke: tone, "stroke-width": "1.2", "stroke-linecap": "round" }));
+    [["M", c.x, c.y - 6.4, "l 2.43 2.43 h -4.86 z"], ["M", c.x, c.y + 6.4, "l 2.43 -2.43 h -4.86 z"],
+      ["M", c.x - 6.4, c.y, "l 2.43 2.43 v -4.86 z"], ["M", c.x + 6.4, c.y, "l -2.43 2.43 v -4.86 z"]].forEach(function (d) {
+      tab.appendChild(el("path", { d: d.join(" "), fill: tone }));
+    });
+    return tab;
+  }
+
   function paintMark(host, name, x, y, obstacles, handle) {
     var cx = CLIP_X + x * CLIP_W;
     var cy = CLIP_Y + y * CLIP_H;
-    var ring = { x: cx - 11, y: cy - 11, w: 22, h: 22 };
+    var r = MARK_RING;
+    var ring = { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
     ring.x2 = ring.x + ring.w;
     ring.y2 = ring.y + ring.h;
     obstacles.push(ring);
+    var tone = markTone(name);
     var group = el("g", { "data-mark": name, "pointer-events": "none" });
     var selected = handle && state.selected === name;
-    if (!handle) {
-      group.appendChild(el("circle", { cx: cx, cy: cy, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "2" }));
-      group.appendChild(el("circle", { cx: cx, cy: cy, r: "2.5", fill: "#2EE8FF" }));
-    }
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "#FFFFFF", "stroke-width": String(RING_UNDER) }));
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: tone, "stroke-width": String(RING_STROKE), "class": "mark-ring" }));
+    group.appendChild(el("path", { d: hollowCross(cx, cy), fill: "none", stroke: "#FFFFFF", "stroke-width": String(CROSS_UNDER), "stroke-linecap": "butt" }));
+    group.appendChild(el("path", { d: hollowCross(cx, cy), fill: "none", stroke: tone, "stroke-width": "1", "stroke-linecap": "butt", "class": "mark-cross" }));
     if (handle) {
-      // The mockup's handles: Ice for the ball at impact, red (#FF5C76)
-      // for the landing spot; white with a move icon; lifted while dragged.
-      var tone = name === "Landing Location" ? "#FF5C76" : "#2EE8FF";
       var lifted = !!(state.drag && state.drag.name === name);
-      var r = lifted ? 15 : 13;
-      if (lifted) {
-        group.appendChild(el("circle", { cx: cx + 1.2, cy: cy + 2.4, r: 16, fill: "#000000", opacity: "0.35" }));
-        group.appendChild(el("circle", { cx: cx, cy: cy, r: 18, fill: tone, opacity: "0.18" }));
-      }
-      if (selected) group.appendChild(el("circle", { cx: cx, cy: cy, r: r + 4, fill: "none", stroke: tone, "stroke-width": "1.5", opacity: "0.7" }));
-      group.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "#FFFFFF", stroke: tone, "stroke-width": lifted ? "2.4" : "2" }));
-      group.appendChild(el("path", { d: "M " + cx + " " + (cy - 6.1) + " V " + (cy + 6.1) + " M " + (cx - 6.1) + " " + cy + " H " + (cx + 6.1), fill: "none", stroke: tone, "stroke-width": "1.3", "stroke-linecap": "round" }));
-      group.appendChild(el("path", {
-        d: ["M", cx, cy - 7.2, "l2.74,2.74 h-5.47 z", "M", cx, cy + 7.2, "l2.74,-2.74 h-5.47 z", "M", cx - 7.2, cy, "l2.74,2.74 v-5.47 z", "M", cx + 7.2, cy, "l-2.74,2.74 v-5.47 z"].join(" "),
-        fill: tone
-      }));
       group.setAttribute("class", "drag-handle");
       group.setAttribute("data-handle", name);
       group.setAttribute("role", "button");
       group.setAttribute("aria-label", "Move " + name);
       group.setAttribute("aria-pressed", selected ? "true" : "false");
-      var grab = el("circle", { cx: cx, cy: cy, r: 16, fill: "#071526", "fill-opacity": "0", "pointer-events": "all", "class": "drag-handle" });
-      grab.addEventListener("pointerdown", function (event) { beginDrag(name, event); });
-      group.appendChild(grab);
-      // Handles carry no name label (mockup).
+      // The ring is a grab target (its stroke only; the centre stays clear).
+      var grabRing = el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "#071526", "stroke-opacity": "0", "stroke-width": "10", "pointer-events": "stroke", "class": "drag-ring" });
+      grabRing.addEventListener("pointerdown", function (event) { beginDrag(name, event); });
+      group.appendChild(grabRing);
+      // While dragged the tab rides on the magnifier's rim (#lens-tab).
+      if (!lifted) {
+        var tab = moveTab(cx + TAB_AT, cy + TAB_AT, tone);
+        var grabTab = el("rect", { x: cx + TAB_AT - 2, y: cy + TAB_AT - 2, width: TAB_SIZE + 4, height: TAB_SIZE + 4, fill: "#071526", "fill-opacity": "0", "pointer-events": "all", "class": "drag-tab" });
+        grabTab.addEventListener("pointerdown", function (event) { beginDrag(name, event); });
+        tab.appendChild(grabTab);
+        group.appendChild(tab);
+      }
       host.appendChild(group);
       return;
     }
     var label = el("text", {
-      x: cx + 19, y: cy + 4, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#FFFFFF"
+      x: cx + r + 8, y: cy + 4, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#FFFFFF"
     });
     label.textContent = name;
     group.appendChild(label);
     host.appendChild(group);
     var width = label.getComputedTextLength();
-    var moved = nudge({ x: cx + 19, y: cy + 4 - 12, w: width, h: 14 }, obstacles);
+    var moved = nudge({ x: cx + r + 8, y: cy + 4 - 12, w: width, h: 14 }, obstacles);
     label.setAttribute("x", String(moved.x));
     obstacles.push(moved);
   }
@@ -762,6 +834,8 @@
   function hideZoom() {
     var bubble = $("hover-zoom");
     if (bubble) bubble.hidden = true;
+    var tab = $("lens-tab");
+    if (tab) tab.remove();
   }
 
   // mag: 4 while placing; 2 while a mark is dragged (PM, 5 Dec 2026).
@@ -786,8 +860,8 @@
     var bh;
     if (mag) {
       // Dragging: a round 2x magnifier centred on the mark (mockup).
-      bw = 132;
-      bh = 132;
+      bw = LENS;
+      bh = LENS;
     } else if (aspect >= 1) {
       bw = 168;
       bh = Math.max(1, Math.round(168 / aspect));
@@ -803,29 +877,39 @@
     if (sh > picture.height) sh = picture.height;
     var sx = pixel.x - sw / 2;
     var sy = pixel.y - sh / 2;
-    if (sx < 0) sx = 0;
-    if (sy < 0) sy = 0;
-    if (sx + sw > picture.width) sx = picture.width - sw;
-    if (sy + sh > picture.height) sy = picture.height - sh;
+    if (!mag) {
+      if (sx < 0) sx = 0;
+      if (sy < 0) sy = 0;
+      if (sx + sw > picture.width) sx = picture.width - sw;
+      if (sy + sh > picture.height) sy = picture.height - sh;
+    }
     var canvas = $("hover-zoom-canvas");
     canvas.width = bw;
     canvas.height = bh;
     var context = canvas.getContext("2d");
     context.imageSmoothingEnabled = false;
     try {
-      context.drawImage(source, sx, sy, sw, sh, 0, 0, bw, bh);
+      // A drag keeps the mark at the lens centre, even at the picture's
+      // edge: only the part of the source inside the picture is drawn.
+      var x0 = Math.max(0, sx);
+      var y0 = Math.max(0, sy);
+      var x1 = Math.min(picture.width, sx + sw);
+      var y1 = Math.min(picture.height, sy + sh);
+      context.fillStyle = "#071526";
+      context.fillRect(0, 0, bw, bh);
+      if (x1 > x0 && y1 > y0) {
+        context.drawImage(source, x0, y0, x1 - x0, y1 - y0,
+          (x0 - sx) * bw / sw, (y0 - sy) * bh / sh, (x1 - x0) * bw / sw, (y1 - y0) * bh / sh);
+      }
     } catch (err) {
       bubble.hidden = true;
       return;
     }
-    if (mag) {
-      context.strokeStyle = "#2EE8FF";
-      context.lineWidth = 2;
-      context.beginPath();
-      context.strokeStyle = state.drag && state.drag.name === "Landing Location" ? "#FF5C76" : "#2EE8FF";
-      context.arc((pixel.x - sx) * bw / sw, (pixel.y - sy) * bh / sh, 13, 0, Math.PI * 2);
-      context.stroke();
-    }
+    // The same hollow crosshair as the marks, on the point (PM, 5 Dec
+    // 2026): a ring and a 1 px cross with a gap; nothing on the point.
+    var dragTone = state.drag ? markTone(state.drag.name) : markTone(placing() === "landing" ? "Landing Location" : "Initial Ball Position");
+    strokeHollowCross(context, (pixel.x - sx) * bw / sw, (pixel.y - sy) * bh / sh, dragTone);
+    if (mag) strokeLensRim(context, bw / 2, bh / 2, dragTone);
     bubble.style.width = bw + "px";
     bubble.style.height = bh + "px";
     var left = point.x - bw - 18;
@@ -837,14 +921,50 @@
       top = point.y - bh / 2;
     }
     bubble.style.borderRadius = mag ? "50%" : "";
-    show2($("hover-zoom-h"), !mag);
-    show2($("hover-zoom-v"), !mag);
-    bubble.style.borderColor = mag ? (state.drag && state.drag.name === "Landing Location" ? "#FF5C76" : "#2EE8FF") : "";
-    if (left + bw > 1272) left = 1272 - bw;
-    if (top + bh > 792) top = 792 - bh;
+    // The lens: rim drawn on the canvas, shadow offset as in mark_drag.svg.
+    bubble.style.borderWidth = mag ? "0" : "";
+    bubble.style.background = mag ? "transparent" : "";
+    bubble.style.boxShadow = mag ? "2px 5px 0 2px rgba(0, 0, 0, 0.4)" : "";
+    show2($("hover-zoom-h"), false);
+    show2($("hover-zoom-v"), false);
+    bubble.style.borderColor = "";
+    if (!mag) {
+      if (left + bw > 1272) left = 1272 - bw;
+      if (top + bh > 792) top = 792 - bh;
+    }
     bubble.style.left = left + "px";
     bubble.style.top = top + "px";
     bubble.hidden = false;
+    paintLensTab(mag ? point : null);
+  }
+
+  // While a mark is dragged its move tab rides on the lens rim, bottom
+  // right, with the arrow pointer drawn on the tab (mark_drag.svg). The
+  // system pointer is hidden during the drag: the mark moves with it by
+  // the same amount, so it never jumps, and nothing covers the lens.
+  function paintLensTab(centre) {
+    var holder = $("lens-tab");
+    if (!centre || !state.drag) {
+      if (holder) holder.remove();
+      return;
+    }
+    var size = 48;
+    if (!holder) {
+      holder = el("svg", { id: "lens-tab", width: String(size), height: String(size) });
+      holder.style.position = "absolute";
+      holder.style.zIndex = "5";
+      holder.style.pointerEvents = "none";
+      holder.style.overflow = "visible";
+      $("screen-editor").appendChild(holder);
+    }
+    while (holder.firstChild) holder.removeChild(holder.firstChild);
+    var tone = markTone(state.drag.name);
+    holder.appendChild(moveTab(0, 0, tone));
+    var arrow = "M 15 13 l 0,18.5 5.2,-4.2 3.4,7.6 3.4,-1.5 -3.4,-7.6 6.6,-0.2 z";
+    holder.appendChild(el("path", { d: arrow, fill: "#071526", stroke: "#071526", "stroke-width": "2.4", "stroke-linejoin": "round", opacity: "0.35" }));
+    holder.appendChild(el("path", { d: arrow, fill: "#FFFFFF", stroke: "#071526", "stroke-width": "1.2", "stroke-linejoin": "round", "class": "lens-pointer" }));
+    holder.style.left = (centre.x + LENS_TAB_AT) + "px";
+    holder.style.top = (centre.y + LENS_TAB_AT) + "px";
   }
 
   function paintHint(pointer) {
@@ -1052,6 +1172,29 @@
       window.MarkingAssistant.setTrackedBallPosition(state.clip, item.frame, { x: item.x, y: item.y }, !!item.corrected);
     });
     showFrame(next);
+    scheduleRefit();
+  }
+
+  /*
+   * Review & Adjust: with a mark selected, each arrow key moves it by one
+   * pixel of the source picture (at 4K, a fifth of a screen pixel), and
+   * the Traice is made again once the presses stop (debounced).
+   */
+  function nudgeMark(name, dx, dy) {
+    var mark = markRecord(name);
+    var picture = state.metadata && state.metadata.pictureSize;
+    if (!mark || !picture || !picture.width || !picture.height) return;
+    var scale = Math.max(CLIP_W / picture.width, CLIP_H / picture.height);
+    var next = {
+      x: Math.min(1, Math.max(0, mark.x + dx * scale / CLIP_W)),
+      y: Math.min(1, Math.max(0, mark.y + dy * scale / CLIP_H)),
+    };
+    if (name === "Initial Ball Position") {
+      window.MarkingAssistant.markInitialBallPosition(state.clip, next);
+    } else {
+      window.MarkingAssistant.markLandingLocation(state.clip, next);
+    }
+    uncheckFrom(4);
     scheduleRefit();
   }
 
@@ -1353,6 +1496,12 @@
     if (state.playing) showFrame(state.frame);
     state.selected = name;
     state.drag = { name: name, value: { x: start.x, y: start.y }, moved: false };
+    // The mark moves with the pointer by the same amount (the press point's
+    // offset from the mark is kept), so it never jumps and stays at the
+    // lens centre. The pointer is hidden; the tab on the rim shows it.
+    var press = svgPoint(event);
+    var startAt = { x: CLIP_X + start.x * CLIP_W, y: CLIP_Y + start.y * CLIP_H };
+    document.body.classList.add("dragging-mark");
     var frame = dragFrame(name);
     if (frame) showFrame(frame);
     function at() {
@@ -1365,7 +1514,8 @@
     }
     function move(next) {
       if (!state || !state.drag) return;
-      var point = clampToPicture(svgPoint(next));
+      var pointer = svgPoint(next);
+      var point = clampToPicture({ x: startAt.x + pointer.x - press.x, y: startAt.y + pointer.y - press.y });
       state.drag.value = { x: (point.x - CLIP_X) / CLIP_W, y: (point.y - CLIP_Y) / CLIP_H };
       state.drag.moved = true;
       paintDrag();
@@ -1374,6 +1524,7 @@
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("dragging-mark");
       if (!state || !state.drag) return;
       var drag = state.drag;
       state.drag = null;
@@ -1490,15 +1641,25 @@
       var point = svgPoint(event);
       if (point.x >= 196) beginScrub(event);
     });
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     document.addEventListener("keydown", function (event) {
       if (!state) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      var arrow = ARROWS[event.key];
+      if (!arrow) return;
       var target = event.target;
       var tag = target && target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (target && target.isContentEditable) return;
+      // A selected mark: the arrows move it 1 source pixel (PM, 5 Dec 2026,
+      // 10:11 AM ET); they do not step frames.
+      if (state.selected && flow().step === 3 && !exporting && !state.drag) {
+        event.preventDefault();
+        nudgeMark(state.selected, arrow[0], arrow[1]);
+        return;
+      }
+      if (arrow[1] !== 0) return;
       event.preventDefault();
-      stepBy(event.key === "ArrowLeft" ? -1 : 1);
+      stepBy(arrow[0]);
     });
     document.addEventListener("visibilitychange", function () {
       if (!state) return;
@@ -1576,10 +1737,16 @@
       removeExportReason();
       return;
     }
-    var node = panelNote("export-reason", "p", "export-helper");
+    var node = panelNote("export-reason", "p", "export-outcome");
     if (!node) return;
     node.setAttribute("role", "status");
-    if (node.textContent !== text) node.textContent = text;
+    var label = $("export-reason-text");
+    if (!label) {
+      label = document.createElement("span");
+      label.id = "export-reason-text";
+      node.appendChild(label);
+    }
+    if (label.textContent !== text) label.textContent = text;
   }
 
   function paintExportAvailability() {
@@ -1601,7 +1768,7 @@
       rect.setAttribute("fill", "#2EE8FF");
       rect.removeAttribute("stroke");
       rect.removeAttribute("stroke-width");
-      label.setAttribute("fill", "#0A1A2C");
+      label.setAttribute("fill", "#071526");
     } else {
       rect.setAttribute("fill", "#0A1C2E");
       rect.setAttribute("stroke", "#16344A");

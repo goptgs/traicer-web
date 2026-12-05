@@ -87,7 +87,7 @@ async function main() {
     }));
 
     await goToFrame(page, 1, frameCount);
-    await page.mouse.click(174, 556);
+    await page.mouse.click(216, 610);
     await page.waitForFunction((limit) => {
       const label = document.getElementById("frame-indicator");
       const video = document.getElementById("clip-video");

@@ -4,27 +4,26 @@ const { spawnSync } = require('node:child_process');
 const { openWithClip } = require('./helpers/clip');
 const { ensureC1382 } = require('../test/make-clips');
 
-// Flow v2 (PM, 4 Dec 2026; 8:24 AM ET scope change): the Marks panel is
-// gone. A step header shows 1 Ball at impact, 2 Landing, 3 Watch,
-// 4 Export, none checked. DOM order follows the frame.
+// Flow v2 (PM, 5 Dec 2026; editor v2 mockup): four tabs on the top edge
+// of the picture (1 Ball at Impact, 2 Landing Spot, 3 Review & Adjust,
+// 4 Export), none checked; the header has only the wordmark and the
+// Token balance. DOM order follows the frame.
 const EDITOR_TEXT = [
   'TrAIcer',
   '10 Tokens',
-  'Export',
+  'Ready',
   'Thumbnail',
-  '‹',
-  '›',
-  'Pause',
-  'Sound on',
   'Frame 1',
+  'Export',
   '1',
-  'Ball at impact',
+  'Ball at Impact',
   '2',
-  'Landing',
+  'Landing Spot',
   '3',
-  'Watch',
+  'Review & Adjust',
   '4',
   'Export',
+  'Drag to move',
 ];
 const STEP1 = 'Step to the first frame where the ball has been struck, then click the ball.';
 
@@ -118,11 +117,11 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
     { checked: 'false', current: 'false' },
     { checked: 'false', current: 'false' },
   ]);
-  await expect(page.locator('#step-title')).toHaveText('1  Ball at impact');
+  // The tab names the step; the panel does not repeat it (mockup).
+  await expect(page.locator('#step-title')).toBeHidden();
   await expect(page.locator('#step-instruction')).toHaveText(STEP1);
-  await expect(page.locator('#step-commit')).toHaveText('Set ball at impact');
-  await expect(page.locator('#step-commit')).toBeDisabled();
-  // Hang Time is on Watch, not step 1.
+  await expect(page.locator('#step-commit')).toBeHidden();
+  // Hang Time is on Review & Adjust, not step 1.
   await expect(page.locator('#hang-time-input')).toBeHidden();
   await expect(page.locator('#hang-time-input')).toHaveValue('');
 
@@ -137,8 +136,9 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   })));
   expect(lines.some((line) => line.y1 === '720' || line.y2 === '720')).toBe(false);
 
-  // T-02a: one hidden file input, outside the editor, and the Customer's Clip.
-  expect(await page.locator('input').count()).toBe(2);
+  // T-02a: one hidden file input, outside the editor, and the Customer's
+  // Clip; the other two are the (hidden) Hang Time and Fade off after fields.
+  expect(await page.locator('input').count()).toBe(3);
   expect(await page.locator('form').count()).toBe(0);
   const clipFile = page.locator('#clip-file');
   await expect(clipFile).toHaveAttribute('type', 'file');
@@ -146,9 +146,10 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await clipFile.getAttribute('multiple')).toBeNull();
   expect(await clipFile.evaluate((el) => el.closest('#screen-editor'))).toBeNull();
   expect(await page.locator('video').count()).toBe(1);
-  // Four steps, back, forward, the play triangle, Pause, Sound on, Export,
-  // and the step's primary button. Hang Time and Fix the ball track are on Watch.
-  expect(await page.getByRole('button').count()).toBe(11);
+  // Frame back, play/pause, frame forward and Export; four tabs. No Sound
+  // toggle; Hang Time and Fade off after come with a Traice.
+  expect(await page.getByRole('button').count()).toBe(4);
+  expect(await page.getByRole('tab').count()).toBe(4);
 
   await page.screenshot({
     path: 'proof/t03/editor-state-1.png',

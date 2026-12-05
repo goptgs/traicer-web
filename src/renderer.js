@@ -410,7 +410,7 @@
       rect.setAttribute("fill", "#2EE8FF");
       rect.removeAttribute("stroke");
       rect.removeAttribute("stroke-width");
-      label.setAttribute("fill", "#0A1A2C");
+      label.setAttribute("fill", "#071526");
     } else {
       rect.setAttribute("fill", "#0A1C2E");
       rect.setAttribute("stroke", "#16344A");
@@ -448,8 +448,8 @@
     rect.setAttribute("y", "588");
     rect.setAttribute("width", "128");
     rect.setAttribute("height", "34");
-    rect.setAttribute("rx", "8");
-    rect.setAttribute("ry", "8");
+    rect.setAttribute("rx", "6");
+    rect.setAttribute("ry", "6");
     rect.setAttribute("fill", "#0A1C2E");
     rect.setAttribute("stroke", "#16344A");
     rect.setAttribute("stroke-width", "1");
@@ -458,9 +458,8 @@
     label.setAttribute("y", "610");
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("font-family", "Rajdhani");
-    label.setAttribute("font-size", "15");
+    label.setAttribute("font-size", "16");
     label.setAttribute("font-weight", "700");
-    label.setAttribute("letter-spacing", "0.4");
     label.setAttribute("fill", "#C9D8E3");
     label.textContent = "Export";
     button.appendChild(rect);

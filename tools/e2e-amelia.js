@@ -27,7 +27,7 @@ const drive = require("./lib/drive");
 
 const root = path.join(__dirname, "..");
 const OPEN_8 = "You have no Token, so this Traicer cannot be Exported.";
-const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const UNCHANGED = "Unchanged: uses no Token";
 
 const CHECK_NAMES = [
   "clipUnchanged",
@@ -175,7 +175,7 @@ async function goToFrame(page, frame, frameCount) {
 async function saveDownload(page, dir, label) {
   const started = Date.now();
   const pending = page.waitForEvent("download", { timeout: 180000 });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   const download = await pending;
   const filename = download.suggestedFilename();
   const dest = path.join(dir, label, filename);
@@ -375,7 +375,9 @@ async function main() {
     });
     const seenDownloads = run1Downloads;
     await drive.movePlace(page, ll, [ll[0] + move[0], ll[1] + move[1]]);
-    await page.waitForFunction(() => window.__renderer().state === "waiting", null, { timeout: 10000 });
+    // The re-traice can finish within a frame or two (a fixed Hang Time
+    // fit, no tracking): look for the waiting state in what was seen.
+    await page.waitForFunction(() => window.__seen.indexOf("waiting") >= 0, null, { timeout: 10000 });
     const waitingBalance = await text(page, "#token-balance");
     await page.waitForFunction(() => {
       const view = window.__renderer();
@@ -455,7 +457,7 @@ async function main() {
     await page2.mouse.move(30, 760);
     await page2.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 180000 });
     const downloadsBeforeOpen = run2Downloads.length;
-    await page2.mouse.click(1206, 28);
+    await page2.mouse.click(856, 605);
     await page2.locator("#export-reason-text").waitFor({ state: "visible", timeout: 5000 });
     const openLine = await text(page2, "#export-reason-text");
     await page2.mouse.move(30, 760);

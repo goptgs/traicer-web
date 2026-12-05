@@ -86,38 +86,24 @@ test("the Flight Fit ends at Landing Location and follows the ball on Frame 121"
   expect(settled.flightFit.points[0].y).toBe(settled.record["Initial Ball Position"].y);
 });
 
-test("an empty track asks for the ball; three clicks fit by the marks fallback with one apex", async ({ page }) => {
+// PM, 5 Dec 2026: the track is the Flight Modeller's own. With no ball
+// found it fits the landing-only flight from the marks and Hang Time; the
+// Customer is never asked to click the ball.
+test("an empty track fits the landing-only flight from the marks, with one apex", async ({ page }) => {
   await page.addInitScript(() => {
     window.__forceEmptyTrack = true;
   });
   await openWithClip(page, CLIP);
   await drive.placeMarks(page, { ibp: IBP, ll: LL, it: 31, hang: 3, frameCount: 240, waitForTrack: false });
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
-  const asked = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
-  expect(asked.status).toBe("needs-ball");
-  expect(asked.track.points).toEqual([]);
-  expect(asked.flightFit).toBeNull();
-  await expect(page.locator("#step-instruction")).toHaveText("Click the ball");
-  // The ball on Frames 32 to 34, one frame per click.
-  const clicks = [32, 33, 34].map((frame) => {
-    const t = (frame - 31) / 60;
-    return drive.appPoint(480 + 120 * t - 8 * t * t, 520 - 300 * t + 75 * t * t, PICTURE);
-  });
-  await drive.clickBall(page, clicks);
-  await page.waitForFunction(() => window.FlightModeller.received.length === 2);
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   expect(settled.status).toBe("fitted");
+  expect(settled.track.points).toEqual([]);
+  expect(await page.evaluate(() => window.FlightModeller.received.length)).toBe(1);
   expect(after).toEqual(before);
-  expect(settled.record["Tracked Ball Positions"].map((item) => item.frame)).toEqual([32, 33, 34]);
-  // Three positions are fewer than the four a track-led fit needs (MIN_TRACK).
-  // The three are passed to the solve. These clicks move far slower than a
-  // 3 s flight to this Landing Location can (about 100 px off it), so the
-  // sanity check (PM, 4 Dec 2026) sets them aside and the flight is fitted
-  // from the marks and Hang Time alone.
-  expect(settled.flightFit.params.mode).toBe("marks");
-  expect(settled.flightFit.params.trackRejected).toEqual(["off-track"]);
-  expect(settled.flightFit.params.trackPointsUsed).toBe(0);
+  await expect(page.locator("#step-instruction")).toHaveText("Drag a mark to move it. The Traice redraws when you let go.");
+  await expect(page.locator("#step-fix")).toHaveCount(0);
   expect(settled.flightFit.params.perspectiveShrink).toBe(true);
   expect(settled.flightFit.params.landingAngle).toBeGreaterThan(0);
   const points = settled.flightFit.points;
@@ -129,7 +115,6 @@ test("an empty track asks for the ball; three clicks fit by the marks fallback w
   expect(last.x).toBe(settled.record["Landing Location"].x);
   expect(last.y).toBe(settled.record["Landing Location"].y);
   expect(risesThenFalls(points)).toBe(true);
-  expect(after["Landing Location"]).toEqual(before["Landing Location"]);
 });
 
 test("moving Landing Location replaces the Flight Fit on the next generation", async ({ page }) => {

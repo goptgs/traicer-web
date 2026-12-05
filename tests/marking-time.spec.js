@@ -53,18 +53,11 @@ async function toFrame(page, n) {
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + n);
 }
 
-// Flow v2 (PM, 4 Dec 2026, 8:24 AM ET). The first mark is made when the
-// Customer sets Ball at impact (step 1): Initial Ball Position and Impact
-// Timing together. A click before that is only pending.
-async function commit(page) {
-  await expect(page.locator('#step-commit')).toBeEnabled();
-  await page.locator('#step-commit').click();
-}
-
+// Flow v2 (PM, 5 Dec 2026). The first mark is made by the one click on
+// Ball at Impact: Initial Ball Position and Impact Timing together.
 async function ballAtImpact(page, frame, point) {
   await toFrame(page, frame);
   await page.mouse.click(point.x, point.y);
-  await commit(page);
   await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
 }
 
@@ -106,7 +99,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'frame-indicator', 'export'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text').forEach(consider);
@@ -138,36 +131,33 @@ test('T09a-S3-H8 upload and the time before the first mark are not counted', asy
   expect(before).toEqual({ started: false, counting: false, milliseconds: 0 });
 
   await toFrame(page, 189);
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.waitForTimeout(500);
-  const pendingOnly = await mt(page);
-  reads.push({ step: 'Frame 189, click the ball at (501, 336) (not set yet), then wait 500 ms', markingTime: pendingOnly });
-  expect(pendingOnly).toEqual({ started: false, counting: false, milliseconds: 0 });
+  const beforeClick = await mt(page);
+  reads.push({ step: 'Frame 189 (stepping does not start it)', markingTime: beforeClick });
+  expect(beforeClick).toEqual({ started: false, counting: false, milliseconds: 0 });
 
-  await commit(page);
+  await page.mouse.click(IBP.x, IBP.y);
   const started = await mt(page);
-  reads.push({ step: 'Set ball at impact (frame 189)', markingTime: started });
+  reads.push({ step: 'Ball at Impact: one click at (501, 336) on frame 189', markingTime: started });
   expect(started.started).toBe(true);
   expect(started.counting).toBe(true);
   expect(started.milliseconds).toBeLessThan(300);
   writeJson('mt1-start.json', { reads });
 });
 
-test('T09a-F305 Set ball at impact starts it; playing, stepping and a pending click do not', async ({ page }) => {
+test('T09a-F305 the Ball at Impact click starts it; playing and stepping do not', async ({ page }) => {
   const cases = [];
   for (const frame of [189, 1]) {
     await openEditor(page);
     const before = await nonMarking(page);
     await toFrame(page, frame);
-    await page.mouse.click(IBP.x, IBP.y);
     const pending = await mt(page);
     expect(pending).toEqual({ started: false, counting: false, milliseconds: 0 });
-    await commit(page);
+    await page.mouse.click(IBP.x, IBP.y);
     const after = await mt(page);
     expect(after.started).toBe(true);
     expect(after.counting).toBe(true);
     expect(after.milliseconds).toBeLessThan(300);
-    cases.push({ mark: 'Ball at impact on Frame ' + frame, afterNonMarking: before, afterPendingClick: pending, afterMark: after });
+    cases.push({ mark: 'Ball at impact on Frame ' + frame, afterNonMarking: before, beforeClick: pending, afterMark: after });
   }
   writeJson('mt2-whichever.json', { cases });
 });
@@ -228,7 +218,9 @@ test('T09a-T396 a hidden page does not count', async ({ page }) => {
 
 test('T09a-T397 redoing a step keeps the start', async ({ page }) => {
   const reads = [];
-  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; });
+  await page.addInitScript(() => { window.__forceEmptyTrack = true; window.__noAutoplay = true; window.__modelDelay = 60000; });
+  // The Landing Spot click makes the Traice and Marking Time ends at its
+  // first Render; a long Flight Modeller delay keeps this test before it.
   await openEditor(page);
   await ballAtImpact(page, 189, IBP);
   await page.mouse.click(LL.x, LL.y);
@@ -239,7 +231,6 @@ test('T09a-T397 redoing a step keeps the start', async ({ page }) => {
   await page.locator('#step-1').click();
   await toFrame(page, 121);
   await page.mouse.click(IBP2.x, IBP2.y);
-  await commit(page);
   const afterRedo = await mt(page);
   reads.push({ step: 'Back to Ball at impact, set it again on Frame 121 at (501, 384)', markingTime: afterRedo });
   expect(afterRedo.started).toBe(true);
@@ -266,9 +257,8 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
   await openEditor(page);
   await ballAtImpact(page, 189, IBP);
   await page.mouse.click(LL.x, LL.y);
-  await commit(page);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
-  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
+  await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
   // Leave the picture so the hover zoom is gone before the snapshot.
   await page.mouse.move(30, 760);
   async function calm(target) {
@@ -294,8 +284,8 @@ test('T09a-T394 not shown, not sent, not logged', async ({ page }) => {
         }
         if (label) label.setAttribute("fill", "#C9D8E3");
       }
-      const helperText = "Export uses 1 Token.";
-      const unchangedText = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+      const helperText = "Uses 1 Token";
+      const unchangedText = "Unchanged: uses no Token";
       const text = node.innerText.split("\n").map((line) => line.trim()).filter((line) => line && line !== chipText && line !== helperText && line !== unchangedText).join("\n");
       return { text: text, html: root.outerHTML };
     });
@@ -465,7 +455,7 @@ async function placeArcMarks(page) {
     it: ARC_IT,
     hang: ARC_HANG,
     frameCount: ARC_FRAMES,
-    // Return on Create Traice, while the Flight Modeller is still working.
+    // Return on the Landing Spot click, while the Flight Modeller is still working.
     waitForTrack: false,
   });
 }
@@ -482,8 +472,8 @@ async function editorSnapshot(page) {
     const exportText = [...root.querySelectorAll('#export text')].map((item) => item.textContent);
     const tokenText = [...root.querySelectorAll('#token-balance')].map((item) => item.textContent);
     root.querySelectorAll('#export, #token-balance').forEach((item) => item.remove());
-    const helperText = 'Export uses 1 Token.';
-    const unchangedText = 'Exported. Another copy of this Traicer, unchanged, does not use a Token.';
+    const helperText = 'Uses 1 Token';
+    const unchangedText = 'Unchanged: uses no Token';
     const text = node.innerText.split('\n').map((line) => line.trim()).filter((line) => line && line !== chipText && line !== helperText && line !== unchangedText).join('\n');
     return {
       text: text,
@@ -564,7 +554,7 @@ test.describe('T-09b', () => {
       window.__seen = [];
       window.Renderer.onChange((state) => { window.__seen.push(state); });
     });
-    // A new Landing Location, then Create Traice.
+    // A new Landing Location (Landing Spot again).
     const next = drive.appPoint(900, 400, ARC_PICTURE);
     await drive.movePlace(page, ARC_LL, next);
 
@@ -613,7 +603,7 @@ test.describe('T-09b', () => {
     await placeArcMarks(page);
     await page.mouse.move(30, 760);
     expect(await page.evaluate(() => window.__renderer().state)).toBe('waiting');
-    // Flow v2: the Watch panel changes at the first Render (progress gives
+    // Flow v2: the Review & Adjust panel changes at the first Render (progress gives
     // way to the Hang Time field), so compare the editor at that Render
     // with the editor a while after it, across hide and show.
     await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
@@ -629,7 +619,7 @@ test.describe('T-09b', () => {
     expect(after.exportText).toEqual(before.exportText);
     expect(after.tokenText).toEqual(before.tokenText);
     expect(after.tokenText).toEqual(['10 Tokens']);
-    expect(after.exportText).toEqual(['Export (1 Token)']);
+    expect(after.exportText).toEqual(['Export']);
     for (const word of ['marking time', 'ms', 'sec']) {
       expect(new RegExp('\\b' + word + '\\b', 'i').test(after.text), word).toBe(false);
     }

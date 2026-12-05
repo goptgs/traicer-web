@@ -68,13 +68,6 @@ async function goToFrame(page, frame, frameCount) {
   await page.evaluate(() => window.__frameReady);
 }
 
-async function commitStep(page) {
-  await page.waitForFunction(() => {
-    const button = document.getElementById("step-commit");
-    return !!(button && !button.hidden && !button.disabled);
-  });
-  await page.locator("#step-commit").click();
-}
 
 // marks.hang: a test shortcut for a Hang Time the Customer has already
 // adjusted, so the first Flight Fit uses it and no estimate is made.
@@ -129,15 +122,24 @@ async function movePlace(page, from, to) {
   await page.waitForFunction(() => window.MarkingClip.flow.step === 3);
 }
 
-// Review & Adjust: drag a mark (by its name) to a new point, with real
-// mouse moves; the Traice is made again on release.
+// Review & Adjust: drag a mark (by its name) by its move tab, with real
+// mouse moves, so that the mark lands on `to` (editor coordinates). The
+// mark moves with the pointer by the same amount; the Traice is made again
+// on release.
+async function markCentre(page, name) {
+  const ring = page.locator('[data-handle="' + name + '"] circle.mark-ring');
+  return { x: Number(await ring.getAttribute("cx")), y: Number(await ring.getAttribute("cy")) };
+}
+
 async function dragMark(page, name, to) {
-  const handle = page.locator('[data-handle="' + name + '"] circle.drag-handle');
-  const box = await handle.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const centre = await markCentre(page, name);
+  const tab = await page.locator('[data-handle="' + name + '"] .drag-tab').boundingBox();
+  const press = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2 };
+  await page.mouse.move(press.x, press.y);
   await page.mouse.down();
-  await page.mouse.move((box.x + box.width / 2 + to[0]) / 2, (box.y + box.height / 2 + to[1]) / 2, { steps: 4 });
-  await page.mouse.move(to[0], to[1], { steps: 4 });
+  const end = { x: press.x + to[0] - centre.x, y: press.y + to[1] - centre.y };
+  await page.mouse.move((press.x + end.x) / 2, (press.y + end.y) / 2, { steps: 4 });
+  await page.mouse.move(end.x, end.y, { steps: 4 });
   await page.mouse.up();
 }
 
@@ -148,8 +150,8 @@ module.exports = {
   placeMarks,
   setHang,
   goToFrame,
-  commitStep,
   dragMark,
+  markCentre,
   movePlace,
   frameToX,
 };

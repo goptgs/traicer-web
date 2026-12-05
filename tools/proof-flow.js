@@ -1,9 +1,9 @@
 /*
  * Flow v2 proof on one Clip, the way a Customer does it: hand in the Clip,
- * 1 Ball at impact (step to the frame, click the ball, commit), 2 Landing
- * (click the Landing Location, Create Traice), 3 Watch (the Flight
- * Modeller tracks the ball and estimates Hang Time; nothing is adjusted),
- * 4 Export. Real mouse clicks only.
+ * 1 Ball at Impact (step to the frame, one click on the ball), 2 Landing
+ * Spot (one click on the Landing Location makes the Traice), 3 Review &
+ * Adjust (the Flight Modeller tracks the ball and estimates Hang Time;
+ * nothing is adjusted), 4 Export (the Export button). Real mouse clicks only.
  *
  * node tools/proof-flow.js --clip <mp4> --it <frame> --ibp <nx,ny> --ll <nx,ny> --out <dir> [--stp <mp4> [--offset s] [--sbs-at s]] [--headed]
  *
@@ -12,8 +12,8 @@
  * Writes to --out: the Export, 1-ball-at-impact.png, 2-landing.png,
  * editor-landing.png, export-landing.png, flow-v2.json, track.json and,
  * with --stp, side-by-side.mp4 (ours left, STP right, each 960 wide) and
- * side-by-side-landing.png. Stops and reports if the Modeller asks for
- * the ball (no blind clicks). The Clip is only read.
+ * side-by-side-landing.png. Stops and reports if the fit fails. The Clip
+ * is only read.
  */
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
@@ -82,22 +82,20 @@ async function main() {
     await page.mouse.move(ibp[0], ibp[1]);
     await page.mouse.click(ibp[0], ibp[1]);
     await page.screenshot({ path: path.join(out, "1-ball-at-impact.png") });
-    await drive.commitStep(page);
     await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
-    // 2 Landing.
+    // 2 Landing Spot: the click makes the Traice.
+    await page.evaluate(() => { window.__noAutoplay = true; });
     await page.mouse.click(ll[0], ll[1]);
     await page.screenshot({ path: path.join(out, "2-landing.png") });
-    await page.evaluate(() => { window.__noAutoplay = true; });
-    await drive.commitStep(page);
-    // 3 Watch: the Modeller tracks and estimates.
+    // 3 Review & Adjust: the Modeller tracks and estimates.
     const started = Date.now();
-    await page.waitForFunction(() => ["tracking", "fitted", "failed", "needs-ball"].indexOf(window.FlightModeller.current.status) >= 0);
+    await page.waitForFunction(() => ["tracking", "fitted", "failed"].indexOf(window.FlightModeller.current.status) >= 0);
     const status = await page.evaluate(() => window.FlightModeller.whenSettled().then((c) => c.status));
     result.modellerStatus = status;
     result.modellerSeconds = (Date.now() - started) / 1000;
     if (status !== "fitted") {
-      result.stopped = "The Modeller asked for the ball (" + status + "); no clicks were made.";
-      await page.screenshot({ path: path.join(out, "3-needs-ball.png") });
+      result.stopped = "The Flight Fit did not come (" + status + ").";
+      await page.screenshot({ path: path.join(out, "3-failed.png") });
       return result;
     }
     await page.waitForFunction(() => window.__renderer().state === "ready");
@@ -129,12 +127,11 @@ async function main() {
     await drive.goToFrame(page, fit.endFrame, meta.frameCount);
     await page.screenshot({ path: path.join(out, "editor-landing.png") });
     await page.screenshot({ path: path.join(out, "editor-landing-clip.png"), clip: { x: 152, y: 88, width: 768, height: 432 } });
-    // 3 → 4 Export.
-    await drive.commitStep(page);
-    await page.waitForFunction(() => window.MarkingClip.flow.step === 4);
+    // 3 → 4 Export: the Export button at the right end of the tools row.
     const pending = page.waitForEvent("download", { timeout: 180000 });
     const exportStart = Date.now();
-    await page.mouse.click(1190, 28);
+    await page.mouse.click(856, 605);
+    await page.waitForFunction(() => window.MarkingClip.flow.step === 4);
     const download = await pending;
     result.exportSeconds = (Date.now() - exportStart) / 1000;
     const exported = path.join(out, download.suggestedFilename());
