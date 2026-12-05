@@ -37,6 +37,8 @@ function sendFile(file, res) {
   });
 }
 
+// Without hold=1 (a normal Chrome window) the page still posts its line
+// here when it is done.
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (url.pathname === "/probe-clip.mp4") return sendFile(path.resolve(clipPath), res);

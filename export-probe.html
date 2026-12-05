@@ -56,7 +56,8 @@
         statsNode.textContent = text;
         detailNode.textContent = detail || "";
         document.title = "done";
-        if (query.get("hold") === "1") {
+        // Served by tools/export-probe-server.js: it prints the line too.
+        if (location.protocol === "http:" && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
           var request = new XMLHttpRequest();
           request.open("POST", "/probe-done", true);
           request.send(text + "\n" + (detail || ""));
