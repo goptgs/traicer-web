@@ -174,6 +174,18 @@ test("T10-F WebCodecs failing mid-Clip: the Export reads the frames from the vid
   console.log(`fallback ${clip.name}: ${clip.frames} frames from the video in ${seconds.toFixed(2)} s`);
 });
 
+for (const name of ["frames-5994-trimmed.mp4", "frames-120-sound.mp4"]) {
+  test(`T10-F the video playback path alone (${name}): every frame once, in sync`, async ({ page }) => {
+    const clip = CLIPS.find((c) => c.name === name);
+    const file = build(clip);
+    const { out, seconds } = await exportClip(page, clip, file, "element");
+    const presented = verify(clip, file, out);
+    const stats = await page.evaluate(() => window.Exporter.stats());
+    expect(stats.path).toBe("element");
+    console.log(`element ${name}: ${presented} frames in ${seconds.toFixed(2)} s, ${stats.seekReads} exact seeks, rate ${stats.playbackRate}`);
+  });
+}
+
 test("T10-F a browser without WebCodecs gets a plain line, no file and no Token", async ({ page }) => {
   await page.addInitScript(() => { delete window.VideoEncoder; });
   await page.goto("/");

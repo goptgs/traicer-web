@@ -129,6 +129,42 @@
     return new Uint8Array(stream.buffer, 8);
   }
 
+  // The RFC 6381 codec string of an HEVC track, from its hvcC payload
+  // (ISO/IEC 14496-15 E.3): fourcc.[space]profile.compat.tier+level.
+  // constraint bytes. mp4box.js writes the constraint bytes in lower case;
+  // browsers' examples (and Safari) use upper case, so it is built here.
+  function hevcCodecString(fourcc, hvcC) {
+    if (!hvcC || hvcC.length < 13) return null;
+    var space = ["", "A", "B", "C"][hvcC[1] >> 6];
+    var tier = (hvcC[1] >> 5) & 1 ? "H" : "L";
+    var profile = hvcC[1] & 31;
+    var compat = ((hvcC[2] << 24) | (hvcC[3] << 16) | (hvcC[4] << 8) | hvcC[5]) >>> 0;
+    var reversed = 0;
+    var bit;
+    for (bit = 0; bit < 32; bit += 1) {
+      reversed = ((reversed << 1) | ((compat >>> bit) & 1)) >>> 0;
+    }
+    var parts = [fourcc, space + profile, reversed.toString(16).toUpperCase(), tier + hvcC[12]];
+    var constraints = Array.prototype.slice.call(hvcC, 6, 12);
+    while (constraints.length && constraints[constraints.length - 1] === 0) constraints.pop();
+    constraints.forEach(function (value) { parts.push(value.toString(16).toUpperCase()); });
+    return parts.join(".");
+  }
+
+  // What VideoDecoder.configure gets for the Clip's video track.
+  function decoderConfig(media) {
+    var video = media.video;
+    var description = videoDescription(media, video);
+    var codec = video.codec;
+    if (/^(hvc1|hev1)\./.test(codec)) codec = hevcCodecString(codec.slice(0, 4), description) || codec;
+    return {
+      codec: codec,
+      codedWidth: video.video ? video.video.width : video.track_width,
+      codedHeight: video.video ? video.video.height : video.track_height,
+      description: description,
+    };
+  }
+
   // AAC AudioSpecificConfig, from esds.
   function audioDescription(file, track) {
     var entry = sampleEntry(file, track);
@@ -214,6 +250,16 @@
     return { frames: frames, shift: shift };
   }
 
+  var lastStats = null;
+  function now() {
+    return root.performance && root.performance.now ? root.performance.now() : Date.now();
+  }
+  function logStats(stats) {
+    var parts = Object.keys(stats.ms).map(function (key) { return key + " " + Math.round(stats.ms[key]) + " ms"; });
+    console.info("Export stats: " + stats.path + (stats.fallbackReason ? " (after WebCodecs: " + stats.fallbackReason + ")" : "") +
+      ", " + stats.codec + " -> " + stats.encoder + ", " + stats.frames + " frames; " + parts.join(", "));
+  }
+
   function pause() {
     return new Promise(function (resolve) { root.setTimeout(resolve, 2); });
   }
@@ -254,32 +300,55 @@
     var fps = rate.numerator / rate.denominator;
     var media = null;
     var plan = null;
+    // Where the time goes, in ms, for each stage; logged at the end and
+    // kept on Exporter.lastStats.
+    var started = now();
+    var stats = { path: null, fallbackReason: null, codec: null, encoder: null, frames: 0, ms: {} };
+    lastStats = stats;
+    function lap(stage, since) {
+      stats.ms[stage] = (stats.ms[stage] || 0) + (now() - since);
+    }
 
     report(0);
+    var t = now();
     return readClip(traicer.clip.src).then(function (buffer) {
+      lap("read", t);
+      t = now();
       try {
         media = demux(buffer);
       } catch (err) {
         return Promise.reject("clip-unreadable");
       }
       plan = timeline(media);
+      stats.codec = media.video.codec;
+      stats.frames = plan.frames.length;
+      lap("demux", t);
       if (!plan.frames.length) return Promise.reject("clip-unreadable");
+      t = now();
       return encoderConfig(picture, fps);
     }).then(function (encodeConfig) {
+      lap("encoderConfig", t);
+      stats.encoder = encodeConfig.codec + " " + encodeConfig.width + "x" + encodeConfig.height;
       if (options.decoder === "element") return viaElement(encodeConfig);
       return viaWebCodecs(encodeConfig).then(null, function (reason) {
         if (!reason || !reason.decodeFailed || options.decoder === "webcodecs") {
           return Promise.reject(reason && reason.decodeFailed ? "codec-unsupported" : reason);
         }
+        stats.fallbackReason = reason.detail;
         console.info("Export: WebCodecs could not decode this Clip (" + reason.detail + "); reading its frames from the video instead.");
         lastPercent = -1;
         report(0);
         return viaElement(encodeConfig);
       });
     }).then(function (blob) {
+      stats.ms.total = now() - started;
+      logStats(stats);
       report(100);
       return blob;
     }, function (reason) {
+      stats.ms.total = now() - started;
+      stats.failed = String(reason && reason.message ? reason.message : reason);
+      logStats(stats);
       return Promise.reject(reason && reason.message ? reason.message : (reason || "export-failed"));
     });
 
@@ -338,6 +407,7 @@
       function add(source, index) {
         if (failure) throw failure;
         var frame = plan.frames[index];
+        var drawStart = now();
         ctx.drawImage(source, 0, 0, picture.width, picture.height);
         var points = root.Renderer.styledPoints(traicer.flightFit, index + 1, traicer.handOff);
         var mapped = [];
@@ -346,6 +416,8 @@
           mapped.push([points[at].x * picture.width, points[at].y * picture.height, points[at].warm, points[at].near]);
         }
         root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(picture.width, picture.height));
+        lap("draw", drawStart);
+        var encodeStart = now();
         var out = new root.VideoFrame(canvas, {
           timestamp: Math.round(frame.at + plan.shift),
           duration: Math.round(frame.duration),
@@ -355,6 +427,7 @@
         } finally {
           out.close();
         }
+        lap("encodeCall", encodeStart);
         added += 1;
         report(Math.min(99, 100 * added / plan.frames.length));
       }
@@ -364,7 +437,10 @@
       }
 
       function finish() {
+        var flushStart = now();
         return encoder.flush().then(function () {
+          lap("encoderFlush", flushStart);
+          var muxStart = now();
           if (failure) return Promise.reject(failure);
           if (added !== plan.frames.length) return Promise.reject("export-failed");
           if (audio) {
@@ -386,6 +462,7 @@
             });
           }
           muxer.finalize();
+          lap("audioAndFinalize", muxStart);
           close();
           return new root.Blob([muxer.target.buffer], { type: "video/mp4" });
         });
@@ -411,15 +488,13 @@
     // plan by timestamp and drawn in presentation order.
     function viaWebCodecs(encodeConfig) {
       var video = media.video;
-      var decodeConfig = {
-        codec: video.codec,
-        codedWidth: video.video ? video.video.width : video.track_width,
-        codedHeight: video.video ? video.video.height : video.track_height,
-        description: videoDescription(media, video),
-      };
+      var decodeConfig = decoderConfig(media);
       var output = null;
       var decoder = null;
+      stats.path = "webcodecs";
+      var configStart = now();
       return root.VideoDecoder.isConfigSupported(decodeConfig).then(function (result) {
+        lap("decoderConfig", configStart);
         if (!result || !result.supported) return Promise.reject(decodeFailure("decoder does not support " + video.codec));
         output = makeOutput(encodeConfig);
         return run();
@@ -540,7 +615,12 @@
           if (index >= samples.length) return Promise.resolve();
           // Fed, and nothing back for a long time: the decoder is stuck.
           if (Date.now() - lastOutput > 10000) return Promise.reject(decodeFailure("no frame for 10 s"));
-          return pause().then(feed);
+          var waitStart = now();
+          var waitingOn = output.busy() ? "waitEncoder" : "waitDecoder";
+          return pause().then(function () {
+            lap(waitingOn, waitStart);
+            return feed();
+          });
         }
 
         return feed().then(function () {
@@ -555,34 +635,207 @@
       }
     }
 
-    // Every frame read from a <video> element by a frame-accurate seek
-    // (FrameReader), for Clips WebCodecs cannot decode.
+    // For Clips WebCodecs cannot decode: the Clip plays muted in a <video>
+    // element and every presented frame is drawn as it comes
+    // (requestVideoFrameCallback), matched to its place by its media time.
+    // A frame the playback skips is read by an exact seek, and playback
+    // goes on from the next one, slower. Every frame once, in order.
     function viaElement(encodeConfig) {
-      if (!root.FrameReader) return Promise.reject("codec-unsupported");
+      if (typeof root.document === "undefined") return Promise.reject("codec-unsupported");
+      stats.path = "element";
+      var frames = plan.frames;
+      var total = frames.length;
       var output = makeOutput(encodeConfig);
-      var reader = null;
-      var total = plan.frames.length;
-      return root.FrameReader.open(traicer.clip).then(function (opened) {
-        reader = opened;
-        var index = 0;
-        function step() {
-          if (output.failed()) return Promise.reject(output.failed());
-          if (index >= total) return Promise.resolve();
-          if (output.busy()) return pause().then(step);
-          return reader.read(index + 1).then(function (painted) {
-            output.add(painted.canvas, index);
-            index += 1;
-            return step();
-          });
+      var video = root.document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute("muted", "");
+      video.setAttribute("playsinline", "");
+      video.preload = "auto";
+      var next = 0;
+      var rate = options.playbackRate || 1;
+      stats.seekReads = 0;
+
+      function close() {
+        try { video.pause(); } catch (err) { /* gone */ }
+        video.removeAttribute("src");
+        try { video.load(); } catch (err2) { /* dropping it is enough */ }
+      }
+
+      // The plan index of the frame shown at media time `seconds`.
+      function indexAt(seconds) {
+        var us = seconds * 1e6;
+        var lo = 0;
+        var hi = total - 1;
+        while (lo < hi) {
+          var mid = (lo + hi + 1) >> 1;
+          if (frames[mid].at <= us + 1000) lo = mid; else hi = mid - 1;
         }
-        return step();
-      }, function () {
-        return Promise.reject("codec-unsupported");
+        return lo;
+      }
+      function middle(index) {
+        return (frames[index].at + frames[index].duration / 2) / 1e6;
+      }
+
+      function once(target, name, ms) {
+        return new Promise(function (resolve, reject) {
+          var timer = null;
+          function done(event) {
+            root.clearTimeout(timer);
+            target.removeEventListener(name, done);
+            target.removeEventListener("error", failed);
+            resolve(event);
+          }
+          function failed() {
+            root.clearTimeout(timer);
+            target.removeEventListener(name, done);
+            target.removeEventListener("error", failed);
+            reject("codec-unsupported");
+          }
+          target.addEventListener(name, done);
+          target.addEventListener("error", failed);
+          if (ms) timer = root.setTimeout(function () { failed(); }, ms);
+        });
+      }
+
+      function presented(ms) {
+        return new Promise(function (resolve) {
+          var settled = false;
+          var timer = root.setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            resolve(null);
+          }, ms);
+          video.requestVideoFrameCallback(function (when, meta) {
+            if (settled) return;
+            settled = true;
+            root.clearTimeout(timer);
+            resolve(meta);
+          });
+        });
+      }
+
+      // Exact seek to one frame, then draw it.
+      function seekRead(index) {
+        stats.seekReads += 1;
+        var readStart = now();
+        var shown = presented(250);
+        video.currentTime = middle(index);
+        return once(video, "seeked", 15000).then(function () {
+          return shown;
+        }).then(function (meta) {
+          var at = meta && typeof meta.mediaTime === "number" ? meta.mediaTime : video.currentTime;
+          var got = indexAt(at);
+          if (got !== index) {
+            // Landed beside it (a frame boundary): once more, a quarter in.
+            video.currentTime = (frames[index].at + frames[index].duration / 4) / 1e6;
+            return once(video, "seeked", 15000);
+          }
+          return null;
+        }).then(function () {
+          lap("elementRead", readStart);
+          output.add(video, index);
+          next = index + 1;
+        });
+      }
+
+      // Plays from frame `next`, drawing each frame as it is shown, until
+      // the end, a skipped frame, or a full encoder queue.
+      function playRun() {
+        return new Promise(function (resolve, reject) {
+          var stopped = false;
+          function stop(result) {
+            if (stopped) return;
+            stopped = true;
+            video.pause();
+            video.removeEventListener("ended", onEnded);
+            resolve(result);
+          }
+          function onEnded() {
+            // The last frames can end playback before their callback.
+            root.setTimeout(function () { stop("ended"); }, 50);
+          }
+          function onFrame(when, meta) {
+            if (stopped) return;
+            try {
+              var index = indexAt(meta.mediaTime);
+              if (index === next) {
+                var drawStart = now();
+                output.add(video, index);
+                lap("elementPlay", drawStart);
+                next += 1;
+              } else if (index > next) {
+                stop("skipped");
+                return;
+              }
+              if (next >= total) {
+                stop("done");
+                return;
+              }
+              if (output.busy()) {
+                stop("busy");
+                return;
+              }
+              video.requestVideoFrameCallback(onFrame);
+            } catch (err) {
+              stopped = true;
+              video.pause();
+              reject(output.failed() || "export-failed");
+            }
+          }
+          video.addEventListener("ended", onEnded);
+          video.requestVideoFrameCallback(onFrame);
+          video.playbackRate = rate;
+          var playing = video.play();
+          if (playing && playing.catch) playing.catch(function () { stop("blocked"); });
+        });
+      }
+
+      function waitEncoder() {
+        if (!output.busy()) return Promise.resolve();
+        return pause().then(waitEncoder);
+      }
+
+      function loop() {
+        if (output.failed()) return Promise.reject(output.failed());
+        if (next >= total) return Promise.resolve();
+        // Frame `next` by exact seek; playback then carries on from there.
+        return seekRead(next).then(function () {
+          if (next >= total) return null;
+          return playRun();
+        }).then(function (why) {
+          stats.runs = (stats.runs || 0) + 1;
+          // Skipped frames: play slower from here on.
+          if (why === "skipped") rate = Math.max(0.25, rate / 2);
+          if (why === "blocked") rate = 0;
+          return waitEncoder();
+        }).then(function () {
+          if (rate === 0) return seekAll();
+          return loop();
+        });
+      }
+
+      // Without playback (blocked), one exact seek per frame.
+      function seekAll() {
+        if (output.failed()) return Promise.reject(output.failed());
+        if (next >= total) return Promise.resolve();
+        return waitEncoder().then(function () {
+          return seekRead(next);
+        }).then(seekAll);
+      }
+
+      video.src = traicer.clip.src;
+      return once(video, "loadeddata", 15000).then(function () {
+        if (!video.videoWidth || typeof video.requestVideoFrameCallback !== "function") {
+          return Promise.reject("codec-unsupported");
+        }
+        return loop();
       }).then(function () {
-        reader.close();
+        stats.playbackRate = rate;
+        close();
         return output.finish();
       }).then(null, function (reason) {
-        if (reader) reader.close();
+        close();
         output.close();
         return Promise.reject(typeof reason === "string" ? reason : "export-failed");
       });
@@ -608,6 +861,13 @@
     scaledPicture: scaledPicture,
     supported: supported,
     record: record,
+    // For tests: the decoder config and presented frames of an .mp4.
+    inspect: function (buffer) {
+      var media = demux(buffer);
+      return { decoderConfig: decoderConfig(media), frames: timeline(media).frames.length };
+    },
+    hevcCodecString: hevcCodecString,
+    stats: function () { return lastStats; },
     download: download,
   };
 }));
