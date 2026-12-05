@@ -549,6 +549,38 @@ test('M25 a long scrub shows the frame the indicator names', async ({ page }) =>
   expect(await readFrameCode(page)).toBe(626);
 });
 
+test('M25a scrubbing: the playhead follows at once, seeks coalesce, the release shows the exact frame', async ({ page }) => {
+  await openEditor(page);
+  await goToFrame(page, 100);
+  await page.mouse.move(frameX(100), 556);
+  await page.mouse.down();
+  await page.evaluate(() => { window.__seekCount = 0; });
+  // 60 moves arrive faster than any seek finishes (as at 4K): one seek in
+  // flight, then straight to the latest value.
+  const moves = 60;
+  const xs = [];
+  for (let i = 1; i <= moves; i += 1) xs.push(frameX(100) + (frameX(900) - frameX(100)) * i / moves);
+  await page.evaluate((list) => {
+    for (const x of list) window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: 556, bubbles: true }));
+  }, xs);
+  // The frame number follows the pointer without waiting for the picture.
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 900', { timeout: 500 });
+  await page.waitForFunction(() => window.__seekCount >= 1);
+  const during = await page.evaluate(() => window.__seekCount);
+  expect(during).toBeLessThanOrEqual(2);
+  // Small moves inside one frame start no seek.
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  const before = await page.evaluate(() => window.__seekCount);
+  await page.mouse.move(frameX(900) + 0.1, 556);
+  await page.mouse.move(frameX(900) - 0.1, 556);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.__seekCount)).toBe(before);
+  await page.mouse.up();
+  await page.evaluate(() => window.__frameReady);
+  await expect(page.locator('#frame-indicator')).toHaveText('Frame 900');
+  expect(await readFrameCode(page)).toBe(900);
+});
+
 test('M26 each frame-step click moves one frame while a seek is pending', async ({ page }) => {
   await openEditor(page);
   await goToFrame(page, 400);

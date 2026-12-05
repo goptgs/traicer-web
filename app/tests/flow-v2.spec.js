@@ -254,13 +254,13 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   expect(fixedFit.hang).toBe(refit.hang.seconds);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
-  // 4 Export.
+  // 4 Export: "Continue to Export" starts the Export in the same click.
+  await expect(page.locator("#step-commit")).toHaveText("Continue to Export");
+  await expect(page.locator("#export text")).toHaveText("Export (1 Token)");
+  const download = page.waitForEvent("download", { timeout: 120000 });
   await page.locator("#step-commit").click();
   await expect(page.locator("#step-3")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#step-4")).toHaveAttribute("aria-current", "step");
-  await expect(page.locator("#export text")).toHaveText("Export (1 Token)");
-  const download = page.waitForEvent("download", { timeout: 120000 });
-  await page.mouse.click(1190, 28);
   await expect(page.locator("#export-progress")).toBeVisible();
   await expect(page.locator("#export-progress .progress-text")).toHaveText(/Exporting… \d+%/);
   const seenPercent = [];

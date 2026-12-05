@@ -243,7 +243,8 @@
    *                     estimates Hang Time; the Traice plays from impact.
    *                     Hang Time can be changed; "Fix the ball track"
    *                     lets the Customer click the ball, one frame per click.
-   *   4 Export          the #export control at the top right.
+   *   4 Export          the #export control at the top right; "Continue
+   *                     to Export" on Watch starts the same Export.
    * The step, which steps are checked, and the pending impact click are
    * kept on the Clip (clip.flow), not on the page.
    */
@@ -636,6 +637,9 @@
       if (window.Renderer.state() !== "ready") return;
       f.checked[2] = true;
       goStep(4);
+      // One click: the Export starts here, as from the button at the top
+      // right (the save dialog, then progress), inside this click.
+      startExport();
     }
   }
 
@@ -844,7 +848,10 @@
     }
   }
 
-  function seekOnce(frame) {
+  // fast: while the Customer drags the timeline. One seek in flight, no
+  // exactness re-seek and no wait for the painted frame; fastSeek where the
+  // browser has it. The release seeks exactly.
+  function seekOnce(frame, fast) {
     return new Promise(function (resolve) {
       var video = state.video;
       if (!video) {
@@ -876,6 +883,10 @@
         }
       }
       function onSeeked() {
+        if (fast) {
+          finish();
+          return;
+        }
         if (Math.abs(video.currentTime - target) > 0.004) {
           trySeek();
           return;
@@ -897,6 +908,15 @@
           return;
         }
         if (video.seeking) return;
+        window.__seekCount = (window.__seekCount || 0) + 1;
+        if (fast && typeof video.fastSeek === "function") {
+          try {
+            video.fastSeek(target);
+            return;
+          } catch (err) {
+            /* an exact seek instead */
+          }
+        }
         if (!assignTime(video, target)) finish();
       }
       video.addEventListener("seeked", onSeeked);
@@ -910,13 +930,17 @@
 
   function pump() {
     var frame = state.targetFrame;
-    return seekOnce(frame).then(function () {
+    var fast = !!state.scrubbing;
+    return seekOnce(frame, fast).then(function () {
       if (!state || !state.video) {
         if (state) state.shownFrame = state.targetFrame;
         return;
       }
+      // Straight on to the latest slider value; the frames passed over
+      // are not drawn.
       if (state.targetFrame !== frame) return pump();
       state.shownFrame = frame;
+      state.shownExact = !fast;
       render();
     });
   }
@@ -931,7 +955,7 @@
     if (!seekChain) {
       seekChain = pump().then(function () {
         seekChain = null;
-        if (state && state.shownFrame !== state.targetFrame) return ensureSeek();
+        if (state && (state.shownFrame !== state.targetFrame || (!state.shownExact && !state.scrubbing))) return ensureSeek();
         return state ? state.targetFrame : 1;
       });
     }
@@ -1070,9 +1094,14 @@
       state.video.loop = false;
       state.video.pause();
     }
-    state.targetFrame = xToFrame(x);
-    state.frame = state.targetFrame;
-    render();
+    var frame = xToFrame(x);
+    // The same frame as before: nothing to seek or draw again.
+    if (frame === state.targetFrame && state.shownFrame === frame) return;
+    state.targetFrame = frame;
+    state.frame = frame;
+    // The playhead and frame number follow the pointer at once; the full
+    // redraw comes with the picture (pump).
+    paintTransport();
     ensureSeek();
   }
 
@@ -1497,7 +1526,14 @@
   function onExportClick(event) {
     event.preventDefault();
     event.stopPropagation();
-    if (exporting) return;
+    startExport();
+  }
+
+  // The one Export path, from the top-right button and from "Continue to
+  // Export" at the end of Watch. Must run inside the click, for the save
+  // dialog.
+  function startExport() {
+    if (!state || exporting) return;
     var decision = currentAvailability();
     if (!decision.available) {
       exportReason = decision.reason;
@@ -1663,6 +1699,7 @@
       video: null,
       targetFrame: 1,
       shownFrame: 0,
+      shownExact: true,
       lastSent: null,
       src: clipSource.src,
       frameRate: rate,
