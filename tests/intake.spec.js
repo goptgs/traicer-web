@@ -9,7 +9,7 @@ const EDITOR_TEXT = [
   "TrAIcer",
   "10 Tokens",
   "Ready",
-  "Thumbnail",
+  "c1382.mp4",
   "Frame 1",
   "Export",
   "1",
@@ -20,7 +20,6 @@ const EDITOR_TEXT = [
   "Review & Adjust",
   "4",
   "Export",
-  "Drag to move",
 ];
 
 const IBP = { x: 501, y: 336 };
@@ -196,7 +195,7 @@ test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ pag
   await expect(input).toHaveAttribute("accept", "video/*");
   expect(await input.getAttribute("multiple")).toBeNull();
   expect(await input.evaluate((el) => el.closest("#screen-a"))).toBeNull();
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await fc.setFiles([]);
 });
@@ -591,7 +590,7 @@ test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
   await expect(page.locator("#screen-a")).toBeVisible();
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("#clip-unreadable")).toHaveCount(0);
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
 });
 
 test("T02a-later choice wins", async ({ page }) => {
@@ -665,11 +664,11 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("css=svg text")).toHaveText([
     "TrAIcer",
-    "Load up your shot clip(s) to start traicing",
-    "It's most optimal to just load videos of your trimmed shot(s)",
+    "Upload your shot clips to start.",
+    "Works best with clips trimmed to one shot.",
     "UPLOAD",
   ]);
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
 });
 
 test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) => {

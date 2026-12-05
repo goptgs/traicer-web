@@ -251,7 +251,7 @@
     landing: "Click where the ball landed.",
     // Review & Adjust, exactly as the PM gave it (5 Dec 2026).
     watch: "Drag a mark to move it. The Traice redraws when you let go.",
-    watchNote: "To change the impact frame, select the ball mark and step frames with < >. If the flight looks short or long, change Hang Time.",
+    watchNote: "To change the impact frame, select the ball mark and step with < >. To make the flight longer or shorter in time, change Hang Time.",
     failed: "This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.",
     // The Export is already running when step 4 opens (PM, 4 Dec 2026):
     // no instruction; the "Exporting… N%" bar says what is happening.
@@ -400,7 +400,6 @@
     }
     setPanelText("step-instruction", instruction);
     setPanelText("step-note", step === 3 && !state.fitFailed ? COPY.watchNote : "");
-    show($("panel-graphic"), step === 3 && !state.fitFailed);
     if (label === null) {
       commit.hidden = true;
     } else {
@@ -568,6 +567,9 @@
       var ll = markRecord("Landing Location");
       if (ll) paintMark(host, "Landing Location", ll.x, ll.y, obstacles);
     } else if (f.step === 3) {
+      // The marks and their tabs are hidden while the preview plays and
+      // shown again when it is paused (PM, 5 Dec 2026).
+      if (state.playing && !state.drag) return;
       ["Initial Ball Position", "Landing Location"].forEach(function (name) {
         var at = markAt(name);
         if (at) paintMark(host, name, at.x, at.y, obstacles, true);
@@ -660,7 +662,7 @@
   function send(autoplay) {
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) return;
-    flow().autoplay = !!autoplay;
+    flow().autoplay = autoplay || false;
     state.fitFailed = false;
     state.lastSent = window.FlightModeller.receive(record);
     state.sentGen = window.FlightModeller.current.generation;
@@ -700,6 +702,7 @@
     if (!state) return;
     var f = flow();
     if (phase === "ready" && f.autoplay && f.step === 3) {
+      var kind = f.autoplay;
       f.autoplay = false;
       // window.__noAutoplay: a test may set it to keep the Clip paused
       // after Create Traice. It has no effect in normal use.
@@ -707,7 +710,8 @@
         render();
         return;
       }
-      playFrom(impactFrame());
+      if (kind === "replay") replay();
+      else playFrom(impactFrame());
       return;
     }
     render();
@@ -770,6 +774,23 @@
       f.step = 3;
       state.selected = null;
       send(true);
+    }
+  }
+
+  // The clip rail names the Clip by its file name, cut with an ellipsis to
+  // the tile's width (PM, 5 Dec 2026).
+  var RAIL_LABEL_WIDTH = 96;
+  function paintRailLabel(name) {
+    var node = $("thumbnail-label");
+    if (!node || typeof name !== "string" || !name) return;
+    node.textContent = name;
+    if (typeof node.getComputedTextLength !== "function") return;
+    if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
+    var keep = name.length;
+    while (keep > 1) {
+      keep -= 1;
+      node.textContent = name.slice(0, keep).replace(/\s+$/, "") + "\u2026";
+      if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
     }
   }
 
@@ -986,6 +1007,7 @@
 
   function stopOnLast() {
     state.playing = false;
+    state.playUntil = 0;
     state.scrubbing = false;
     if (state.playTimer) {
       clearInterval(state.playTimer);
@@ -1129,6 +1151,7 @@
 
   function showFrame(frame) {
     state.playing = false;
+    state.playUntil = 0;
     state.scrubbing = false;
     if (state.playTimer) {
       clearInterval(state.playTimer);
@@ -1202,6 +1225,7 @@
     if (!state || !state.playing || !state.video) return;
     var mediaTime = metadata && metadata.mediaTime != null ? metadata.mediaTime : state.video.currentTime;
     var next = frameFromMediaTime(mediaTime);
+    if (stopAtUntil(next)) return;
     if (next >= state.frameCount || state.video.ended) {
       stopOnLast();
       return;
@@ -1241,15 +1265,44 @@
 
   // Play at the end of the Clip restarts from Impact Timing, or from
   // Frame 1 when there is no Impact Timing yet.
-  function playFrom(frame) {
+  function playFrom(frame, until) {
     showFrame(frame || 1);
     return ensureSeek().then(function () {
       if (!state || state.playing) return;
-      togglePlay();
+      togglePlay(until);
     });
   }
 
-  function togglePlay() {
+  // The frame on which the Traice has completely gone: the landing frame,
+  // then Fade off after, then the fade itself; at most the Clip's last.
+  function traiceGoneFrame() {
+    var traicer = window.Renderer.currentTraicer();
+    var fit = traicer && traicer.flightFit;
+    if (!fit || !fit.frameRate || !fit.frameRate.numerator || typeof fit.endFrame !== "number") return state.frameCount;
+    var seconds = fadeSeconds() + window.Renderer.FADE_SECONDS;
+    var frames = Math.ceil(seconds * fit.frameRate.numerator / fit.frameRate.denominator - 1e-9);
+    return clamp(fit.endFrame + frames, 1, state.frameCount);
+  }
+
+  // After a change in Review & Adjust (PM, 5 Dec 2026): play from Impact
+  // Timing through the landing, Fade off after and the fade, until the
+  // Traice has completely gone, then pause there.
+  function replay() {
+    if (!impactFrame()) return;
+    playFrom(impactFrame(), traiceGoneFrame());
+  }
+
+  // A play that was given a frame to stop on pauses there.
+  function stopAtUntil(next) {
+    if (!state.playUntil || next < state.playUntil) return false;
+    var until = state.playUntil;
+    state.playUntil = 0;
+    showFrame(until);
+    return true;
+  }
+
+  function togglePlay(until) {
+    state.playUntil = typeof until === "number" && until > 0 ? until : 0;
     if (state.playing) {
       showFrame(state.targetFrame);
       return;
@@ -1287,6 +1340,7 @@
         stopOnLast();
         return;
       }
+      if (stopAtUntil(state.targetFrame + 1)) return;
       state.targetFrame += 1;
       state.frame = state.targetFrame;
       state.shownFrame = state.targetFrame;
@@ -1297,6 +1351,7 @@
   function scrubTo(x) {
     state.scrubbing = true;
     state.playing = false;
+    state.playUntil = 0;
     if (state.playTimer) {
       clearInterval(state.playTimer);
       state.playTimer = null;
@@ -1391,7 +1446,8 @@
   }
 
   // A changed Hang Time or Impact Timing refits and redraws the Traice,
-  // once the typing or the presses stop.
+  // once the typing or the presses stop, and the preview plays again from
+  // Impact Timing when it is ready (PM, 5 Dec 2026).
   function scheduleRefit() {
     if (state.hangTimer) clearTimeout(state.hangTimer);
     uncheckFrom(3);
@@ -1399,7 +1455,19 @@
     state.hangTimer = setTimeout(function () {
       state.hangTimer = null;
       if (!state || flow().step !== 3) return;
-      send(false);
+      send("replay");
+    }, HANG_DEBOUNCE);
+  }
+
+  // A changed Fade off after does not refit: the preview just plays again
+  // from Impact Timing once the presses stop (PM, 5 Dec 2026).
+  function scheduleReplay() {
+    if (state.replayTimer) clearTimeout(state.replayTimer);
+    state.replayTimer = setTimeout(function () {
+      state.replayTimer = null;
+      if (!state || flow().step !== 3 || window.__noAutoplay) return;
+      if (window.Renderer.state() !== "ready" || !impactFrame()) return;
+      replay();
     }, HANG_DEBOUNCE);
   }
   var scheduleHang = scheduleRefit;
@@ -1433,8 +1501,10 @@
     if (!Number.isFinite(tenths)) return false;
     if (tenths < 0) tenths = 0;
     if (tenths > window.Renderer.FADE_AFTER_MAX * 10) tenths = window.Renderer.FADE_AFTER_MAX * 10;
+    var changed = state.clip.fadeAfter !== tenths / 10;
     state.clip.fadeAfter = tenths / 10;
     window.Renderer.setFade(state.clip.fadeAfter);
+    if (changed) scheduleReplay();
     return true;
   }
 
@@ -1540,7 +1610,9 @@
       }
       uncheckFrom(4);
       withdraw();
-      send(false);
+      // The preview plays again from Impact Timing when the new Traice is
+      // ready (PM, 5 Dec 2026).
+      send("replay");
     }
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -2075,6 +2147,7 @@
       });
     }
     buildCrosshair();
+    paintRailLabel(clipSource.name);
     state.video = attachVideo();
     window.Renderer.setFade(state.clip.fadeAfter);
     var picture = state.metadata && state.metadata.pictureSize;

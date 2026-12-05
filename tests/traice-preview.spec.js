@@ -134,60 +134,16 @@ async function expectedTip(page, frame) {
   }, frame);
 }
 
-test("T08-A waiting chip, dimmed Export, marks unchanged", async ({ page }) => {
+test("T08-A waiting: no box over the picture, progress in the panel, dimmed Export, marks unchanged", async ({ page }) => {
   await page.addInitScript(() => {
     window.__modelDelay = 1500;
   });
   await marked(page, true);
-  const described = await page.locator("#waiting-chip").evaluate((chip) => {
-    function attrs(node) {
-      const out = {};
-      for (const attr of node.attributes) out[attr.name] = attr.value;
-      return out;
-    }
-    return {
-      attrs: attrs(chip),
-      children: [...chip.children].map((child) => ({
-        tag: child.tagName.toLowerCase(),
-        attrs: attrs(child),
-        text: child.textContent,
-      })),
-      last: chip.parentNode.lastElementChild === chip,
-    };
-  });
-  expect(described.attrs).toEqual({ id: "waiting-chip", "pointer-events": "none" });
-  expect(described.children).toEqual([
-    {
-      tag: "rect",
-      text: "",
-      attrs: {
-        x: "376", y: "452", width: "320", height: "52", rx: "8", ry: "8",
-        fill: "#0A1C2E", stroke: "#2EE8FF", "stroke-width": "1.5", opacity: "0.96",
-      },
-    },
-    {
-      tag: "circle",
-      text: "",
-      attrs: { cx: "406", cy: "484", r: "7", fill: "none", stroke: "#16344A", "stroke-width": "2" },
-    },
-    {
-      tag: "path",
-      text: "",
-      attrs: {
-        d: "M 406,477 A 7 7 0 0 1 413,484",
-        fill: "none", stroke: "#2EE8FF", "stroke-width": "2", "stroke-linecap": "round",
-      },
-    },
-    {
-      tag: "text",
-      text: CHIP_TEXT,
-      attrs: {
-        x: "424", y: "486", "font-family": "Inter", "font-size": "14",
-        "font-weight": "500", fill: "#E8F4FA",
-      },
-    },
-  ]);
-  expect(described.last).toBe(true);
+  // PM, 5 Dec 2026: progress shows only in the right panel; the
+  // "Working out your Traice…" box over the picture is gone.
+  await expect(page.locator("#fit-progress")).toBeVisible();
+  await expect(page.locator("#waiting-chip")).toHaveCount(0);
+  expect(await page.evaluate((text) => document.getElementById("screen-editor").textContent.includes(text), CHIP_TEXT)).toBe(false);
   const view = await page.evaluate(() => window.__renderer());
   expect(view.state).toBe("waiting");
   expect(view.pointCount).toBe(0);

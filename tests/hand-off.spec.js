@@ -364,7 +364,7 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
       .replace(/Working out your Traice\u2026/g, '')
       .replace(/Making your Traice\u2026 \d+%/g, '')
       .replace(/Drag a mark to move it\. The Traice redraws when you let go\./g, '')
-      .replace(/To change the impact frame, select the ball mark and step frames with < >\. If the flight looks short or long, change Hang Time\./g, ''),
+      .replace(/To change the impact frame, select the ball mark and step with < >\. To make the flight longer or shorter in time, change Hang Time\./g, ''),
     ids: [...document.querySelectorAll('[id]')].map((node) => node.id),
   }));
   expect(storage.local).toEqual([]);
@@ -377,7 +377,7 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
   await assertLaidOut(page);
   await page.reload();
   await expect(page.locator('#screen-a')).toBeVisible();
-  await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
+  await expect(page.locator('#message-main')).toHaveText('Upload your shot clips to start.');
 });
 
 test('H11 cancel the chooser: screen A stays, no editor, nothing sent, Marking Time not started', async ({ page }) => {

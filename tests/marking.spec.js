@@ -418,7 +418,7 @@ test('M14 C1 nothing kept and no collection', async ({ page }) => {
   expect(requests.every((url) => isLocalRequest(url))).toBe(true);
   await page.reload();
   await expect(page.locator('#screen-a')).toBeVisible();
-  await expect(page.locator('#message-main')).toHaveText('Load up your shot clip(s) to start traicing');
+  await expect(page.locator('#message-main')).toHaveText('Upload your shot clips to start.');
 });
 
 test('M16 E3 no marks means no Hang Time', async ({ page }) => {
@@ -462,7 +462,7 @@ for name in names:
 test('M15 state 1 text is the editor copy plus the frame-step row', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#screen-editor svg text')).toContainText([
-    'TrAIcer', 'Thumbnail', 'Frame 1', 'Ball at Impact', 'Landing Spot', 'Review & Adjust', 'Export',
+    'TrAIcer', 'c1382.mp4', 'Frame 1', 'Ball at Impact', 'Landing Spot', 'Review & Adjust', 'Export',
   ]);
   await expect(page.locator('#step-instruction')).toHaveText(STEP1);
 });

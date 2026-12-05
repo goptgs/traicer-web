@@ -36,7 +36,7 @@ const IBP = [501, 336];
 const LL = [623, 294];
 // PM, 5 Dec 2026 (9:29 AM ET): the panel copy, exactly. It never mentions the track.
 const REVIEW = "Drag a mark to move it. The Traice redraws when you let go.";
-const REVIEW_NOTE = "To change the impact frame, select the ball mark and step frames with < >. If the flight looks short or long, change Hang Time.";
+const REVIEW_NOTE = "To change the impact frame, select the ball mark and step with < >. To make the flight longer or shorter in time, change Hang Time.";
 
 // Editor v2b: the Export tab stays dimmed (not yet) until an Export starts.
 async function expectExportTabNotYet(page) {
@@ -382,6 +382,8 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   // Select the Initial Ball Position mark: frame forward then frame back
   // move Impact Timing one frame each; the mark stays; the Traice is made
   // again. With nothing selected the buttons step the Clip.
+  // The nudge replays the preview; the marks come back when it pauses.
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "paused", null, { timeout: 60000 });
   const ibpBefore = await page.evaluate(() => ({ ...window.MarkingClip.marks["Initial Ball Position"] }));
   await page.locator('[data-handle="Initial Ball Position"] .drag-tab').click();
   await expect(page.locator('[data-handle="Initial Ball Position"]')).toHaveAttribute("aria-pressed", "true");
@@ -394,6 +396,9 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   await page.locator("#step-back").click();
   await page.waitForFunction(() => window.Renderer.currentTraicer() && window.Renderer.currentTraicer().handOff["Impact Timing"].frame === 318, null, { timeout: 60000 });
   expect(await page.evaluate(() => ({ ...window.MarkingClip.marks["Initial Ball Position"] }))).toEqual(ibpBefore);
+  // The change replays the preview until the Traice has gone; the marks
+  // are back once it pauses.
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "paused", null, { timeout: 60000 });
   // A click off the marks lets go; the buttons step the Clip again.
   await page.mouse.click(300, 450);
   await expect(page.locator('[data-handle="Initial Ball Position"]')).toHaveAttribute("aria-pressed", "false");
@@ -481,4 +486,94 @@ test("S3-FlowV2: going back to a checked step and changing it clears the later s
   expect(await page.evaluate(() => window.Renderer.currentTraicer().handOff["Landing Location"].x * 768 + 152)).toBeCloseTo(LL[0] + 20, 0);
   // The Customer's Hang Time stays.
   expect(await page.evaluate(() => window.Renderer.currentTraicer().handOff["Hang Time"].seconds)).toBe(2.3);
+});
+
+// PM, 5 Dec 2026 (11:27 and 11:44 AM ET): after a change in Review &
+// Adjust the preview plays again from Impact Timing, through the landing,
+// Fade off after and the fade, and pauses once the Traice has completely
+// gone (or at the Clip's end). The marks and their tabs are hidden while it
+// plays. Progress is only in the right panel; the rail names the Clip.
+test("S3-FlowV2: a change replays from impact until the Traice has gone, marks hidden while it plays", async ({ page }) => {
+  await drive.openWithClip(page, CLIP);
+  const count = await frameCount(page);
+  // The rail: the Clip's file name, cut with an ellipsis to the tile.
+  const label = await page.locator("#thumbnail-label").textContent();
+  expect(label.startsWith("2026.09.26")).toBe(true);
+  expect(label.endsWith("\u2026")).toBe(true);
+  expect(await page.locator("#thumbnail-label").evaluate((node) => node.getComputedTextLength())).toBeLessThanOrEqual(96);
+  await stepTo(page, IT);
+  await page.mouse.click(IBP[0], IBP[1]);
+  await page.mouse.click(LL[0], LL[1]);
+  // Making the Traice: progress in the panel, nothing over the picture.
+  await expect(page.locator("#fit-progress")).toBeVisible();
+  await expect(page.locator("#waiting-chip")).toHaveCount(0);
+  await ready(page);
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "playing");
+  await page.locator("#play-state").click();
+  await expect(page.locator("#place-marks [data-mark]")).not.toHaveCount(0);
+
+  // PM, 5 Dec 2026 (12:18 PM ET): no graphics in the right panel. It
+  // holds only the short instruction text for the step: no illustration,
+  // no empty slot, no placeholder.
+  const panel = await page.evaluate(() => {
+    const inPanel = (r) => r.width > 0 && r.height > 0 && r.left >= 940 && r.right <= 1240 && r.top >= 48 && r.bottom <= 652;
+    const graphics = [...document.querySelectorAll("#screen-editor img, #screen-editor image, #screen-editor svg svg, #screen-editor svg g, #screen-editor svg path, #screen-editor svg circle, #screen-editor svg rect, #screen-editor object, #screen-editor picture, #screen-editor canvas")]
+      .filter((node) => node.id !== "step-panel-bg" && !node.closest("#editor-overlay") && inPanel(node.getBoundingClientRect()))
+      .map((node) => node.tagName + "#" + node.id);
+    const visibleText = [...document.querySelectorAll("#screen-editor *")]
+      .filter((node) => node.children.length === 0 && node.textContent.trim() && inPanel(node.getBoundingClientRect()) && getComputedStyle(node).visibility !== "hidden")
+      .map((node) => node.id);
+    return { graphics, visibleText, slots: document.querySelectorAll("#panel-slot, #panel-graphic, #panel-hint").length };
+  });
+  expect(panel.graphics).toEqual([]);
+  expect(panel.slots).toBe(0);
+  expect(panel.visibleText).toEqual(["step-instruction", "step-note"]);
+  await expect(page.locator("#step-instruction")).toHaveText(REVIEW);
+  await expect(page.locator("#step-note")).toHaveText(REVIEW_NOTE);
+
+  // A change: Hang Time up one step. The Traice is made again, then plays
+  // from Impact Timing.
+  await page.locator("#hang-time-up").click();
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "playing", null, { timeout: 120000 });
+  const seen = [];
+  while (await page.evaluate(() => document.getElementById("play-state").getAttribute("data-state")) === "playing") {
+    seen.push(await page.evaluate(() => ({
+      frame: Number(document.getElementById("frame-indicator").textContent.replace("Frame ", "")),
+      marks: document.querySelectorAll("#place-marks > *").length,
+      chip: !!document.getElementById("waiting-chip"),
+    })));
+    await page.waitForTimeout(100);
+  }
+  expect(seen.length).toBeGreaterThan(3);
+  for (const row of seen) {
+    expect(row.frame).toBeGreaterThanOrEqual(IT);
+    expect(row.marks).toBe(0);
+    expect(row.chip).toBe(false);
+  }
+  // Paused where the Traice has completely gone: landing frame, then Fade
+  // off after (1.0 s) and the 0.5 s fade; the marks are back.
+  const gone = await page.evaluate((frames) => {
+    const fit = window.Renderer.currentTraicer().flightFit;
+    const rate = fit.frameRate.numerator / fit.frameRate.denominator;
+    const at = Math.min(frames, fit.endFrame + Math.ceil((window.Renderer.fadeAfter() + window.Renderer.FADE_SECONDS) * rate - 1e-9));
+    return { at, opacityBefore: window.Renderer.fadeOpacity(fit, at - 1, window.Renderer.fadeAfter()), opacityAt: window.Renderer.fadeOpacity(fit, at, window.Renderer.fadeAfter()) };
+  }, count);
+  expect(gone.opacityBefore).toBeGreaterThan(0);
+  expect(gone.opacityAt).toBe(0);
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
+  expect(await frameShown(page)).toBe(gone.at);
+  await expect(page.locator("#place-marks [data-mark]")).not.toHaveCount(0);
+
+  // Fade off after changed: no refit, the same replay from Impact Timing.
+  await page.locator("#fade-after-down").click();
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "playing", null, { timeout: 30000 });
+  expect(await frameShown(page)).toBeLessThan(gone.at);
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "paused", null, { timeout: 60000 });
+  const goneSooner = await page.evaluate((frames) => {
+    const fit = window.Renderer.currentTraicer().flightFit;
+    const rate = fit.frameRate.numerator / fit.frameRate.denominator;
+    return Math.min(frames, fit.endFrame + Math.ceil((window.Renderer.fadeAfter() + window.Renderer.FADE_SECONDS) * rate - 1e-9));
+  }, count);
+  expect(goneSooner).toBeLessThan(gone.at);
+  expect(await frameShown(page)).toBe(goneSooner);
 });

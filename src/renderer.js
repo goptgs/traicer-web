@@ -30,7 +30,6 @@
   var ORIGIN_X = 152;
   var ORIGIN_Y = 88;
   var EXAMPLE_TOKENS = 10;
-  var CHIP_TEXT = "Working out your Traice\u2026";
   // Fade off after (PM, 5 Dec 2026): the Traice holds this long after
   // the landing frame, then fades out over FADE_SECONDS, as (1 - u)^2
   // (the earlier editor's trailOpacity: hold 1 s, fade 0.5 s).
@@ -349,57 +348,6 @@
     wrap.appendChild(group);
   }
 
-  function showChip() {
-    var chip = root.document.getElementById("waiting-chip");
-    if (!chip) {
-      chip = element("g");
-      chip.setAttribute("id", "waiting-chip");
-      chip.setAttribute("pointer-events", "none");
-      var rect = element("rect");
-      rect.setAttribute("x", "376");
-      rect.setAttribute("y", "452");
-      rect.setAttribute("width", "320");
-      rect.setAttribute("height", "52");
-      rect.setAttribute("rx", "8");
-      rect.setAttribute("ry", "8");
-      rect.setAttribute("fill", "#0A1C2E");
-      rect.setAttribute("stroke", "#2EE8FF");
-      rect.setAttribute("stroke-width", "1.5");
-      rect.setAttribute("opacity", "0.96");
-      var circle = element("circle");
-      circle.setAttribute("cx", "406");
-      circle.setAttribute("cy", "484");
-      circle.setAttribute("r", "7");
-      circle.setAttribute("fill", "none");
-      circle.setAttribute("stroke", "#16344A");
-      circle.setAttribute("stroke-width", "2");
-      var path = element("path");
-      path.setAttribute("d", "M 406,477 A 7 7 0 0 1 413,484");
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "#2EE8FF");
-      path.setAttribute("stroke-width", "2");
-      path.setAttribute("stroke-linecap", "round");
-      var text = element("text");
-      text.setAttribute("x", "424");
-      text.setAttribute("y", "486");
-      text.setAttribute("font-family", "Inter");
-      text.setAttribute("font-size", "14");
-      text.setAttribute("font-weight", "500");
-      text.setAttribute("fill", "#E8F4FA");
-      text.textContent = CHIP_TEXT;
-      chip.appendChild(rect);
-      chip.appendChild(circle);
-      chip.appendChild(path);
-      chip.appendChild(text);
-    }
-    activeOverlay.appendChild(chip);
-  }
-
-  function removeChip() {
-    var chip = root.document.getElementById("waiting-chip");
-    if (chip && chip.parentNode) chip.parentNode.removeChild(chip);
-  }
-
   function paintExport(ready) {
     var button = root.document.getElementById("export");
     if (!button) return;
@@ -483,7 +431,6 @@
     activeFit = null;
     currentTraicer = null;
     paintExport(false);
-    removeChip();
     if (activeClip) paintFrame(lastFrame);
     if (changed) emitChange();
   }
@@ -498,7 +445,6 @@
     currentTraicer = null;
     paintExport(false);
     paintFrame(lastFrame);
-    showChip();
     if (changed) emitChange();
   }
 
@@ -518,7 +464,6 @@
       fadeAfter: activeFade,
     });
     paintExport(true);
-    removeChip();
     paintFrame(lastFrame);
     if (changed) emitChange();
     if (!firstFired) {
