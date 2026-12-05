@@ -2,9 +2,26 @@
  * Flight Modeller.
  *
  * receive keeps every complete hand-off, in memory, for this page.
- * It asks the ball track to follow the ball from the Customer's
- * Initial Ball Position and Impact Timing, then fits a real ball
- * flight from that track to the Landing Location at the Hang Time.
+ * The editor sends it when the Customer commits Create Traice, and again
+ * when the Customer moves a mark, nudges Impact Timing or changes Hang
+ * Time on Review & Adjust.
+ *
+ * Flow v2 (PM, 4 Dec 2026, 8:24 AM ET):
+ *   - Without at least three Tracked Ball Positions in the hand-off, the
+ *     ball is tracked here, from the frame after Impact Timing, starting
+ *     at the Initial Ball Position. If fewer than three positions are
+ *     found the Flight Fit makes the landing-only flight (PM, 5 Dec
+ *     2026: the Customer is never asked to fix the track).
+ *   - With the positions (tracked, or corrected by the Customer), the fit
+ *     uses them as they are.
+ *   - Without a Hang Time, the Flight Fit estimates it (estimateHang).
+ *     The published record is the hand-off as fitted: with the Tracked
+ *     Ball Positions and the Hang Time, the estimate marked estimated.
+ * Then a real ball flight is fitted from the positions to the Landing
+ * Location at the Hang Time.
+ *
+ * Progress (0 to 100) is published with each state and through
+ * onProgress, so Watch can show a number while the Flight Modeller works.
  * The flight is recorded
  * with this Clip and given to the Renderer through onFlightFit. A newer
  * hand-off replaces the earlier Flight Fit. A stale run does not emit.
@@ -53,7 +70,28 @@
     status: "idle",
     track: null,
     flightFit: null,
+    progress: 0,
   });
+  var progressListeners = [];
+  var MIN_POSITIONS = 3;
+
+  function emitProgress(gen, value) {
+    if (gen !== generation) return;
+    var fns = progressListeners.slice();
+    var index;
+    for (index = 0; index < fns.length; index += 1) {
+      try {
+        fns[index](value, gen);
+      } catch (err) {
+        /* a listener must not stop the hand-off */
+      }
+    }
+  }
+
+  function later(fn) {
+    if (root && typeof root.setTimeout === "function") root.setTimeout(fn, 0);
+    else fn();
+  }
 
   function deepFreeze(value) {
     if (value === null || typeof value !== "object" || Object.isFrozen(value)) {
@@ -139,7 +177,9 @@
       status: "failed",
       track: null,
       flightFit: null,
+      progress: 100,
     });
+    emitProgress(gen, 100);
   }
 
   function flightFitModel() {
@@ -175,22 +215,63 @@
     }
   }
 
+  function hangRecord(tenths, estimated) {
+    var divisor = gcd(tenths, 10);
+    var hang = {};
+    hang.seconds = tenths / 10;
+    hang.exact = { numerator: tenths / divisor, denominator: 10 / divisor };
+    hang.estimated = !!estimated;
+    return hang;
+  }
+
+  function gcd(a, b) {
+    while (b) {
+      var next = a % b;
+      a = b;
+      b = next;
+    }
+    return a;
+  }
+
+  // The hand-off as fitted: with the Tracked Ball Positions the fit used,
+  // and the Hang Time (the Customer's, or the estimate).
+  function completed(record, fractions, hang) {
+    var out = {};
+    Object.keys(record).forEach(function (key) { out[key] = record[key]; });
+    if (!Array.isArray(record["Tracked Ball Positions"])) {
+      out["Tracked Ball Positions"] = fractions.points.map(function (point) {
+        return { frame: point.frame, x: point.x, y: point.y, corrected: !!point.corrected };
+      });
+    }
+    if (hang) out["Hang Time"] = hang;
+    return deepFreeze(out);
+  }
+
   function settleFit(record, gen, fractions) {
     if (gen !== generation) return;
     var flightFit;
+    var done;
     try {
       var picture = record.Clip.pictureSize;
-      var hangTime = record["Hang Time"];
-      flightFit = flightFitModel().fit({
+      var options = {
         ibp: record["Initial Ball Position"],
         ll: record["Landing Location"],
         itFrame: record["Impact Timing"].frame,
-        hang: hangTime.seconds,
         frameRate: record.Clip.frameRate,
         frameCount: record.Clip.frameCount,
         pictureSize: { width: picture.width, height: picture.height },
         track: fractions,
-      });
+      };
+      var hangTime = record["Hang Time"];
+      if (hangTime) {
+        options.hang = hangTime.seconds;
+        flightFit = flightFitModel().fit(options);
+        done = completed(record, fractions, null);
+      } else {
+        var estimate = flightFitModel().estimateHang(options);
+        flightFit = estimate.flightFit;
+        done = completed(record, fractions, hangRecord(estimate.tenths, true));
+      }
     } catch (err) {
       fail(record, gen);
       return;
@@ -198,12 +279,25 @@
     if (gen !== generation) return;
     publish({
       generation: gen,
-      record: record,
+      record: done,
       status: "fitted",
       track: fractions,
       flightFit: flightFit,
+      progress: 100,
     });
+    emitProgress(gen, 100);
     emitFlightFit(flightFit, gen);
+  }
+
+
+  function afterTrack(record, gen, fractions) {
+    if (gen !== generation) return;
+    // Fewer than three positions: the Flight Fit makes the landing-only
+    // flight (PM, 5 Dec 2026: the track is the Flight Modeller's own; the
+    // Customer is not asked for the ball).
+    stage(record, gen, 70, function () {
+      settleFit(record, gen, fractions);
+    });
   }
 
   function model(record, gen) {
@@ -217,9 +311,56 @@
     runModel(record, gen);
   }
 
+  function handedFractions(record) {
+    var picture = record.Clip.pictureSize;
+    var spot = record["Initial Ball Position"];
+    var itFrame = record["Impact Timing"].frame;
+    var list = record["Tracked Ball Positions"];
+    var points = [];
+    var index;
+    for (index = 0; index < list.length; index += 1) {
+      points.push({ frame: list[index].frame, x: list[index].x, y: list[index].y, corrected: !!list[index].corrected });
+    }
+    return {
+      startFrame: itFrame,
+      seed: { x: spot.x * picture.width, y: spot.y * picture.height },
+      pictureSize: { width: picture.width, height: picture.height },
+      points: points,
+      lastFrame: points.length ? points[points.length - 1].frame : itFrame,
+      stopReason: "customer",
+    };
+  }
+
+  // Each stage is a real step of the work. A turn of the event loop
+  // between them lets the page paint the number.
+  function stage(record, gen, value, fn) {
+    if (gen !== generation) return;
+    publish({
+      generation: gen,
+      record: record,
+      status: "tracking",
+      track: null,
+      flightFit: null,
+      progress: value,
+    });
+    emitProgress(gen, value);
+    later(function () {
+      if (gen !== generation) return;
+      fn();
+    });
+  }
+
   function runModel(record, gen) {
+    if (Array.isArray(record["Tracked Ball Positions"]) && record["Tracked Ball Positions"].length >= MIN_POSITIONS) {
+      stage(record, gen, 40, function () {
+        afterTrack(record, gen, handedFractions(record));
+      });
+      return;
+    }
     if (forceEmptyTrack) {
-      settleFit(record, gen, emptyFractions(record));
+      stage(record, gen, 40, function () {
+        afterTrack(record, gen, emptyFractions(record));
+      });
       return;
     }
     var reader = null;
@@ -243,22 +384,36 @@
       if (!Tracker && typeof require === "function") Tracker = require("./ball-tracker");
       var Fit = flightFitModel();
       var hangTime = record["Hang Time"];
-      var endFrame = Fit.landingFrame(
-        record["Impact Timing"].frame,
-        hangTime.seconds,
-        record.Clip.frameRate,
-        record.Clip.frameCount
-      );
+      var itFrame = record["Impact Timing"].frame;
+      // Without a Hang Time the track may run to the end of the Clip; it
+      // still stops when the ball is no longer visible.
+      var endFrame = hangTime
+        ? Fit.landingFrame(itFrame, hangTime.seconds, record.Clip.frameRate, record.Clip.frameCount)
+        : record.Clip.frameCount;
+      var span = Math.max(1, Math.min(endFrame - itFrame, 120));
       return Tracker.track({
         seed: {
           x: spot.x * picture.width,
           y: spot.y * picture.height,
         },
-        startFrame: record["Impact Timing"].frame,
+        startFrame: itFrame,
         endFrame: endFrame,
         pictureSize: { width: picture.width, height: picture.height },
         read: function (frame) {
           if (gen !== generation) return Promise.reject(abandonedError());
+          var share = Math.min(1, (frame - itFrame) / span);
+          var value = 10 + Math.round(50 * share);
+          if (value > current.progress && current.status === "tracking") {
+            current = deepFreeze({
+              generation: current.generation,
+              record: current.record,
+              status: current.status,
+              track: null,
+              flightFit: null,
+              progress: value,
+            });
+            emitProgress(gen, value);
+          }
           return reader.read(frame).then(function (image) {
             if (gen !== generation) throw abandonedError();
             return image;
@@ -273,7 +428,7 @@
       }
       closeReader(reader);
       reader = null;
-      settleFit(record, gen, toFractions(track, record.Clip.pictureSize));
+      afterTrack(record, gen, toFractions(track, record.Clip.pictureSize));
     }).catch(function (err) {
       closeReader(reader);
       reader = null;
@@ -294,7 +449,9 @@
       status: "tracking",
       track: null,
       flightFit: null,
+      progress: 10,
     });
+    emitProgress(gen, 10);
     model(frozen, gen);
     return frozen;
   }
@@ -312,6 +469,14 @@
     return function unsubscribe() {
       var index = fitListeners.indexOf(fn);
       if (index >= 0) fitListeners.splice(index, 1);
+    };
+  }
+
+  function onProgress(fn) {
+    progressListeners.push(fn);
+    return function unsubscribe() {
+      var index = progressListeners.indexOf(fn);
+      if (index >= 0) progressListeners.splice(index, 1);
     };
   }
 
@@ -338,6 +503,7 @@
     },
     onChange: onChange,
     onFlightFit: onFlightFit,
+    onProgress: onProgress,
     whenSettled: whenSettled,
     configure: configure,
   };

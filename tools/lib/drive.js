@@ -58,61 +58,89 @@ function startServer() {
   }));
 }
 
-async function place(page, rowX, rowY, x, y) {
-  await page.mouse.click(rowX, rowY);
-  await page.mouse.click(x, y);
-}
-
-// Impact Timing: go to the frame, then click the Impact Timing row while
-// the Clip is paused. The row marks the frame on show.
-async function markFrame(page, rowX, rowY, frame, frameCount) {
+// Go to a frame with a click on the timeline, then wait for it.
+async function goToFrame(page, frame, frameCount) {
   await page.mouse.click(frameToX(frame, frameCount), 556);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent === "Frame " + n);
   }, frame);
   await page.evaluate(() => window.__frameReady);
-  await page.mouse.click(rowX, rowY);
-  await page.waitForFunction((n) => {
-    const clip = window.MarkingClip;
-    const mark = clip && clip.marks && clip.marks["Impact Timing"];
-    return !!(mark && mark.frame === n);
-  }, frame);
 }
 
+
+// marks.hang: a test shortcut for a Hang Time the Customer has already
+// adjusted, so the first Flight Fit uses it and no estimate is made.
 async function hangSeconds(page, marks) {
   if (marks.hang != null && marks.hang !== "") return Number(marks.hang);
-  const rate = await page.evaluate(() => window.__clipMetadata().frameRate);
-  const seconds = (marks.lm - marks.it) * rate.denominator / rate.numerator;
-  const tenths = Math.round(seconds * 10);
-  return Math.min(10, Math.max(0.1, tenths / 10));
+  return null;
 }
 
+// On Watch, the Hang Time field.
 async function setHang(page, seconds) {
   const input = page.locator("#hang-time-input");
   await input.fill(String(seconds));
   await input.blur();
 }
 
+/*
+ * Flow v2 tabs (PM, 5 Dec 2026): one click per mark. Ball at Impact
+ * (frame it, click ibp: on to Landing Spot), Landing Spot (click ll: on
+ * to Review & Adjust, which makes the Traice). A test that names a Hang
+ * Time has it put on the Clip before the landing click, as if the
+ * Customer had entered it, so the first Flight Fit uses it and no
+ * estimate is made. The track is the Flight Modeller's own: with too few
+ * positions it fits the landing-only flight.
+ */
 async function placeMarks(page, marks) {
   const hang = await hangSeconds(page, marks);
-  await setHang(page, hang);
-  await place(page, 1090, 173, marks.ibp[0], marks.ibp[1]);
-  await place(page, 1090, 289, marks.ll[0], marks.ll[1]);
-  await markFrame(page, 1090, 231, marks.it, marks.frameCount);
+  await goToFrame(page, marks.it, marks.frameCount);
+  await page.mouse.click(marks.ibp[0], marks.ibp[1]);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
+  if (!marks.autoplay) await page.evaluate(() => { window.__noAutoplay = true; });
+  if (hang != null) {
+    await page.evaluate((h) => {
+      window.MarkingAssistant.setHangTime(window.MarkingClip, h);
+      window.MarkingClip.hangEstimated = false;
+    }, hang);
+  }
+  await page.mouse.click(marks.ll[0], marks.ll[1]);
   await page.waitForFunction(() => {
     const status = window.FlightModeller.current.status;
     return status === "tracking" || status === "fitted" || status === "failed";
   });
+  if (marks.waitForTrack === false) return;
+  await page.evaluate(() => window.FlightModeller.whenSettled().then((c) => c.status));
 }
 
-// Move, then a click. The editor places a spot that way.
+// Re-traice with a new Landing Location: back to the Landing Spot tab
+// and one click on the new spot. (from is where the mark was; unused.)
 async function movePlace(page, from, to) {
-  await page.mouse.click(from[0], from[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  if (!move) throw new Error("Move is not on screen.");
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
+  await page.locator("#step-2").click();
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
   await page.mouse.click(to[0], to[1]);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 3);
+}
+
+// Review & Adjust: drag a mark (by its name) by its move tab, with real
+// mouse moves, so that the mark lands on `to` (editor coordinates). The
+// mark moves with the pointer by the same amount; the Traice is made again
+// on release.
+async function markCentre(page, name) {
+  const ring = page.locator('[data-handle="' + name + '"] circle.mark-ring');
+  return { x: Number(await ring.getAttribute("cx")), y: Number(await ring.getAttribute("cy")) };
+}
+
+async function dragMark(page, name, to) {
+  const centre = await markCentre(page, name);
+  const tab = await page.locator('[data-handle="' + name + '"] .drag-tab').boundingBox();
+  const press = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  const end = { x: press.x + to[0] - centre.x, y: press.y + to[1] - centre.y };
+  await page.mouse.move((press.x + end.x) / 2, (press.y + end.y) / 2, { steps: 4 });
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await page.mouse.up();
 }
 
 module.exports = {
@@ -121,6 +149,9 @@ module.exports = {
   appPoint,
   placeMarks,
   setHang,
+  goToFrame,
+  dragMark,
+  markCentre,
   movePlace,
   frameToX,
 };

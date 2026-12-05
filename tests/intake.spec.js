@@ -8,21 +8,18 @@ const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("../test/make-
 const EDITOR_TEXT = [
   "TrAIcer",
   "10 Tokens",
-  "Export",
-  "Thumbnail",
-  "‹",
-  "›",
-  "Pause",
+  "Ready",
+  "c1382.mp4",
   "Frame 1",
-  "Marks",
-  "By eye on this Clip",
-  "Initial Ball Position",
-  "Not marked yet",
-  "Impact Timing",
-  "Not marked yet",
-  "Landing Location",
-  "Not marked yet",
-  "Hang Time",
+  "Export",
+  "1",
+  "Ball at Impact",
+  "2",
+  "Landing Spot",
+  "3",
+  "Review & Adjust",
+  "4",
+  "Export",
 ];
 
 const IBP = { x: 501, y: 336 };
@@ -177,19 +174,17 @@ function gcdNum(left, right) {
   return a;
 }
 
-async function markMoment(page, row, y, frame, count) {
+// Flow v2 (PM, 5 Dec 2026): one click on Ball at Impact, then one on
+// Landing Spot, which makes the Traice. Hang Time is not asked for first.
+async function ballAtImpact(page, frame, count) {
   await goToFrame(page, frame, count);
-  await page.mouse.click(1090, y);
+  await page.mouse.click(IBP.x, IBP.y);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
 }
 
-async function enterHang(page, seconds) {
-  const input = page.locator("#hang-time-input");
-  await input.fill(seconds.toFixed(1));
-  await input.blur();
-  await page.waitForFunction((value) => {
-    const hang = window.MarkingClip && window.MarkingClip.hangTime;
-    return !!(hang && hang.seconds === value);
-  }, seconds);
+async function createTraice(page, frame, count) {
+  await ballAtImpact(page, frame, count);
+  await page.mouse.click(LL.x, LL.y);
 }
 
 test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ page }) => {
@@ -200,7 +195,7 @@ test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ pag
   await expect(input).toHaveAttribute("accept", "video/*");
   expect(await input.getAttribute("multiple")).toBeNull();
   expect(await input.evaluate((el) => el.closest("#screen-a"))).toBeNull();
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await fc.setFiles([]);
 });
@@ -377,17 +372,12 @@ test("T02a-T166 frame count and rate come from the Clip", async ({ page }) => {
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240");
   await page.mouse.click(196, 556);
   await page.evaluate(() => window.__frameReady);
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240", { timeout: 20000 });
-  await expect(page.locator("#play-state")).toHaveText("Pause");
-  await markMoment(page, "Impact Timing", 231, 31, 240);
-  await page.mouse.click(1090, 173);
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 289);
-  await page.mouse.click(LL.x, LL.y);
-  await enterHang(page, 3);
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
+  await createTraice(page, 31, 240);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
-  await expect(page.locator("#hang-time-input")).toHaveValue("3.0");
+  expect(await page.evaluate(() => Object.hasOwn(window.FlightModeller.received[0], "Hang Time"))).toBe(false);
   const clip = await page.evaluate(() => window.FlightModeller.received[0].Clip);
   expect(clip.frameRate).toEqual({ numerator: 30000, denominator: 1001 });
   expect(clip.frameCount).toBe(240);
@@ -399,17 +389,11 @@ test("T02a-T172 variable frame rate: the average is used", async ({ page }) => {
   await page.mouse.click(908, 556);
   await page.evaluate(() => window.__frameReady);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 360");
-  await markMoment(page, "Impact Timing", 231, 1, 360);
-  await page.mouse.click(1090, 173);
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 289);
-  await page.mouse.click(LL.x, LL.y);
-  await enterHang(page, 2);
+  await createTraice(page, 1, 360);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   const clip = await page.evaluate(() => window.FlightModeller.received[0].Clip);
   expect(clip.frameRate).toEqual(expected.frameRate);
   expect(clip.frameRate).toEqual({ numerator: 21600, denominator: 241 });
-  await expect(page.locator("#hang-time-input")).toHaveValue("2.0");
 });
 
 test("T02b-23 line under UPLOAD", async ({ page }) => {
@@ -543,12 +527,7 @@ test("T02b-24 Metadata recorded, not shown", async ({ page }) => {
   const hiddenWords = ["Metadata", "1280", "720", "fps", "duration"];
   const beforeMarks = await page.locator("#screen-editor").innerText();
   for (const word of hiddenWords) expect(beforeMarks.includes(word)).toBe(false);
-  await markMoment(page, "Impact Timing", 231, 189, 1382);
-  await page.mouse.click(1090, 173);
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 289);
-  await page.mouse.click(LL.x, LL.y);
-  await enterHang(page, 2.4);
+  await createTraice(page, 189, 1382);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   const handed = await page.evaluate(() => ({
     picture: window.FlightModeller.received[0].Clip.pictureSize,
@@ -603,7 +582,7 @@ test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
   expect(requests.some((item) => item.method === "POST" || item.method === "PUT")).toBe(false);
   expect(requests.every((item) => item.body == null)).toBe(true);
   expect(requests.some((item) => /c1382|not-a-video|fragmented/.test(item.url))).toBe(false);
-  const shown = storage.text.replace("10 Tokens", "").replace("Export", "");
+  const shown = storage.text.replace("10 Tokens", "").replace(/\bExport\b/g, "");
   for (const word of ["Token", "Credit", "Export", "Preview", "Metadata"]) {
     expect(shown.includes(word)).toBe(false);
   }
@@ -611,7 +590,7 @@ test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
   await expect(page.locator("#screen-a")).toBeVisible();
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("#clip-unreadable")).toHaveCount(0);
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
 });
 
 test("T02a-later choice wins", async ({ page }) => {
@@ -643,13 +622,12 @@ test("T02a-E216 the Clip is not modified", async ({ page }) => {
   const before = crypto.createHash("sha256").update(fs.readFileSync(clipPath("c1382.mp4"))).digest("hex");
   const bodies = [];
   page.on("request", (request) => bodies.push(request.postData()));
+  // The Landing Spot click plays the flight; this test plays it itself.
+  await page.addInitScript(() => { window.__noAutoplay = true; });
   await openWithClip(page, clipPath("c1382.mp4"));
-  await markMoment(page, "Impact Timing", 231, 189, 1382);
-  await page.mouse.click(1090, 173);
-  await page.mouse.click(IBP.x, IBP.y);
-  await page.mouse.click(1090, 289);
-  await page.mouse.click(LL.x, LL.y);
-  await page.mouse.click(174, 556);
+  await createTraice(page, 189, 1382);
+  await page.evaluate(() => window.FlightModeller.whenSettled());
+  await page.mouse.click(216, 610);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 1382", { timeout: 30000 });
   const after = crypto.createHash("sha256").update(fs.readFileSync(clipPath("c1382.mp4"))).digest("hex");
   expect(after).toBe(before);
@@ -677,7 +655,7 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
   expect(storage.workers).toEqual([]);
   expect(requests.every((item) => isLocalRequest(item.url))).toBe(true);
   expect(requests.some((item) => item.method === "POST" || item.method === "PUT")).toBe(false);
-  const shown = storage.text.replace("10 Tokens", "").replace("Export", "");
+  const shown = storage.text.replace("10 Tokens", "").replace(/\bExport\b/g, "");
   for (const word of ["Token", "Credit", "Export", "Preview", "Metadata"]) {
     expect(shown.includes(word)).toBe(false);
   }
@@ -686,29 +664,25 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("css=svg text")).toHaveText([
     "TrAIcer",
-    "Load up your shot clip(s) to start traicing",
-    "It's most optimal to just load videos of your trimmed shot(s)",
+    "Upload your shot clips to start.",
+    "Works best with clips trimmed to one shot.",
     "UPLOAD",
   ]);
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
 });
 
 test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) => {
   await openWithClip(page, clipPath("c1382.mp4"));
-  await page.mouse.click(1090, 289);
-  await page.mouse.click(LL.x, LL.y);
+  await ballAtImpact(page, 189, 1382);
   const markingTime = await page.evaluate(() => window.__markingTime());
   expect(markingTime.started).toBe(true);
   expect(markingTime.milliseconds).toBeLessThan(300);
-  await markMoment(page, "Impact Timing", 231, 189, 1382);
-  await page.mouse.click(1090, 173);
-  await page.mouse.click(IBP.x, IBP.y);
-  await enterHang(page, 2.4);
+  expect(await page.evaluate(() => window.FlightModeller.received)).toHaveLength(0);
+  await page.mouse.click(LL.x, LL.y);
   await page.waitForFunction(() => window.FlightModeller.received.length === 1);
   const received = await page.evaluate(() => window.FlightModeller.received);
   expect(received).toHaveLength(1);
   expect(received[0]["Impact Timing"].frame).toBe(189);
-  expect(received[0]["Hang Time"].seconds).toBe(2.4);
+  expect(received[0]["Hang Time"]).toBeUndefined();
   expect(received[0]["Landing Moment"]).toBeUndefined();
-  await expect(page.locator("#hang-time-input")).toHaveValue("2.4");
 });

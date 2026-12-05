@@ -1,4 +1,9 @@
 const { test, expect } = require("@playwright/test");
+// Chrome's save dialog cannot be answered in a headless run: these specs
+// take the download path, as browsers without showSaveFilePicker do.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+});
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -12,8 +17,8 @@ const LANDSCAPE = { width: 1280, height: 720 };
 const FRAME_COUNT = 240;
 const FILENAME_V1 = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4";
 const FILENAME_V2 = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v2.mp4";
-const USES = "Export uses 1 Token.";
-const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const USES = "Uses 1 Token";
+const UNCHANGED = "Unchanged: uses no Token";
 const LL = drive.appPoint(768, 295, LANDSCAPE);
 const NEXT = drive.appPoint(960, 360, LANDSCAPE);
 
@@ -71,8 +76,29 @@ print("%d %d %d" % im.getpixel((x, y)))
   return row.stdout.trim().split(" ").map(Number);
 }
 
-function cyanOrWhite(channels) {
-  return channels[2] > 190 && channels[1] > 170;
+// Flow v2 look (ruling 58): the Traice is warm, red-orange to yellow.
+// The warmest pixel within 3 px: the Traice thins toward the landing, so
+// the exact end pixel is anti-aliased into the picture.
+function pixelNear(png, x, y) {
+  const row = spawnSync("python3", ["-c", `
+from PIL import Image
+im = Image.open(${JSON.stringify(png)}).convert("RGB")
+best = None
+for dy in range(-3, 4):
+    for dx in range(-3, 4):
+        px = min(max(0, ${x} + dx), im.size[0] - 1)
+        py = min(max(0, ${y} + dy), im.size[1] - 1)
+        p = im.getpixel((px, py))
+        if best is None or p[0] - p[2] > best[0] - best[2]:
+            best = p
+print("%d %d %d" % best)
+`], { encoding: "utf8" });
+  expect(row.status, row.stderr).toBe(0);
+  return row.stdout.trim().split(" ").map(Number);
+}
+
+function traiceColour(channels) {
+  return channels[0] > 190 && channels[0] > channels[2] + 60;
 }
 
 test.describe("paid iteration", () => {
@@ -98,6 +124,7 @@ test.describe("paid iteration", () => {
       acceptDownloads: true,
     });
     page = await context.newPage();
+    await page.addInitScript(() => { window.showSaveFilePicker = undefined; }); // download path, as without a save dialog
     await page.addInitScript(() => {
       window.__modelDelay = 800;
     });
@@ -116,7 +143,7 @@ test.describe("paid iteration", () => {
 
   async function paidExport(filename) {
     const pending = page.waitForEvent("download", { timeout: 30000 });
-    await page.mouse.click(1206, 28);
+    await page.mouse.click(856, 605);
     let download;
     try {
       download = await pending;
@@ -133,7 +160,7 @@ test.describe("paid iteration", () => {
       ibp: drive.appPoint(480, 520, LANDSCAPE),
       ll: LL,
       it: 31,
-      lm: 211,
+      hang: 3,
       frameCount: FRAME_COUNT,
     });
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
@@ -174,8 +201,8 @@ test.describe("paid iteration", () => {
     await page.mouse.move(30, 760);
     await expect(page.locator("#export-helper")).toHaveText(USES);
     const pausedHelper = await page.locator("#export-helper").textContent();
-    await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Play");
+    await page.mouse.click(216, 610);
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
     await page.waitForFunction(() => {
       const label = document.getElementById("frame-indicator");
       const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -186,8 +213,8 @@ test.describe("paid iteration", () => {
     expect(playingHelper).toBe(USES);
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
-    await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Pause");
+    await page.mouse.click(216, 610);
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
     await expect(page.locator("#export-helper")).toHaveText(USES);
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
 
@@ -208,17 +235,17 @@ test.describe("paid iteration", () => {
     });
     const framePath = "test-clips/t13-v2-3.8.png";
     framePng(secondPath, 3.8, framePath);
-    const landed = pixel(
+    const landed = pixelNear(
       framePath,
       Math.round(spot.x * video.width),
       Math.round(spot.y * video.height)
     );
-    expect(cyanOrWhite(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
+    expect(traiceColour(landed), landed.join(",") + " at " + spot.x + "," + spot.y).toBe(true);
   });
 
   test("T13-copy of v2", async () => {
     const pending = page.waitForEvent("download", { timeout: 3000 });
-    await page.mouse.click(1206, 28);
+    await page.mouse.click(856, 605);
     const download = await pending;
     expect(download.suggestedFilename()).toBe(FILENAME_V2);
     const copyPath = "test-clips/t13-v2-copy.mp4";

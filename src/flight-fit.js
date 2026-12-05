@@ -6,11 +6,12 @@
  * (Magnus) act on it. The flight is integrated with RK4. A locked tripod
  * camera, down the line behind the golfer, is a pinhole.
  *
- * Camera. The lens is fixed, not fitted: a pinhole with a vertical field
- * of view of 70 degrees (about 103 degrees across a 16:9 picture). That
- * stands for a DJI Osmo Action 5 Pro recording 16:9 in its Standard
- * (Dewarp) field of view. DJI publishes only the lens's 155 degree
- * ultra-wide figure, so 70 degrees is this model's stated assumption.
+ * Camera. The lens is fixed, not fitted: a pinhole whose vertical field
+ * of view is the LENS_VERTICAL_FOV camera setting below, 43 degrees by
+ * default (about 70 degrees across a 16:9 picture) until Jim confirms
+ * the value for his cameras. It was 70 degrees vertical, which made a
+ * hooking iron shot need more curve in 4 to 5 s than the sidespin bound
+ * allows (PM, 4 Dec 2026).
  * The camera's height and pitch are fitted inside narrow bounds. The
  * ball's depth is not free: the ball starts on the ground where the
  * Initial Ball Position ray meets it.
@@ -50,15 +51,18 @@
  * starts. No random numbers.
  *
  * The track leads. When the ball was tracked, the physics is fitted to
- * the tracked points only, with the ball back at ground height at Hang
- * Time as a soft condition. A late apex (after the middle of the Hang
- * Time) and a descent steeper than the launch are judged on that flight
- * in the air, not on screen. Up to the last tracked frame the Traice is
- * the physics flight as the camera sees it. After it, the Traice is the
- * same flight plus a correction that grows as a smoothstep, 3s^2 - 2s^3,
- * from nothing at the last tracked frame to the whole gap at Hang Time.
- * So position and slope are continuous at the join, and the Traice
- * reaches the Landing Location exactly on the landing frame.
+ * the tracked points, with the ball back at ground height at Hang Time
+ * as a soft condition. A second fit adds the Landing Location at Hang
+ * Time as a soft condition too; it is kept when it comes down nearer the
+ * Landing Location and its RMS on the track is at most 6 px worse. A
+ * late apex (after the middle of the Hang Time) and a descent steeper
+ * than the launch are judged on that flight in the air, not on screen.
+ * Up to the last tracked frame the Traice is the physics flight as the
+ * camera sees it. After it, the Traice is the same flight plus a
+ * correction that grows as a smoothstep, 3s^2 - 2s^3, from nothing at
+ * the last tracked frame to the whole gap at Hang Time. So position and
+ * slope are continuous at the join, and the Traice reaches the Landing
+ * Location exactly on the landing frame.
  *
  * When nothing usable was tracked, the physics is fitted from the
  * Initial Ball Position to the Landing Location at Hang Time instead,
@@ -66,7 +70,8 @@
  *
  * Outliers in the ball track are dropped first, against a provisional
  * quadratic in time (a RANSAC-style set of three-point fits, then a
- * residual gate). The physics fit uses the points that remain.
+ * residual gate). The physics fit uses the points that remain. A
+ * position the Customer corrected is never dropped.
  *
  * Usable from Node (require) and from a browser script tag
  * (global FlightFitModel).
@@ -98,10 +103,69 @@
   var FOV = 7;
   var DEPTH = 8;
 
-  var LENS_VERTICAL_FOV = 70;
+  // Camera setting: the lens's vertical field of view in degrees, fixed in
+  // the fit. 43 is a default until Jim confirms the value for his cameras
+  // (the Amelia Clips are from a DJI Osmo Action 5 Pro); drop the
+  // confirmed value in here. Was 70 (PM, 4 Dec 2026).
+  var LENS_VERTICAL_FOV = 43;
   var BALL_START_HEIGHT = RADIUS;
   var MIN_TRACK = 4;
-  var GROUND_WEIGHT = 2;
+  // Track mode: the ball is on the ground at Hang Time (PM, 5 Dec 2026,
+  // option A). GROUND_WEIGHT is per square metre against squared picture
+  // pixels, so 0.1 m too high or too low costs as much as about 2 px of
+  // track error: in effect a hard rule. With the landing term below, the
+  // ball on the ground at Hang Time is pictured on the Landing Location, so
+  // the fitted camera tilt always puts the Landing Location on the ground,
+  // below the horizon. It was 2, which let Everglades H10S1 tilt the camera
+  // until the Landing Location sat above the horizon and finish 2.4 m up.
+  var GROUND_WEIGHT = 500;
+  // Track mode: the flight should also come down on the Landing Location
+  // (PM, 4 Dec 2026: within about 10 px), so the blend has next to
+  // nothing left to close. That fit is kept only while it still follows
+  // the track: its RMS may grow by at most TRACK_LAND_SLACK_PX (about half
+  // a ball width at 1080p) over the track-only fit, or stay within
+  // TRACK_RMS_LIMIT_PX in any case, so the line stays on the tracked ball.
+  // Otherwise the track leads and the blend closes the gap.
+  var TRACK_LAND_WEIGHT = 1;
+  var TRACK_LAND_SLACK_PX = 6;
+  var TRACK_RMS_LIMIT_PX = 8;
+  // Hang Time estimate: a near-tie (scores within HANG_TIE_PX) goes to the
+  // Hang Time nearest HANG_PRIOR_SECONDS, the middle of iron and hybrid
+  // hang times (about 3 to 7 s; only some drives hang longer).
+  var HANG_TIE_PX = 1.5;
+  var HANG_PRIOR_SECONDS = 4.5;
+  // Sanity check on every flight before it is shown (PM, 4 Dec 2026, after
+  // Jim's Everglades tee shot showed 0.2 s and a flat line to the landing).
+  // A fit led by a bad or short track can follow the track and leave the
+  // blend to close hundreds of pixels to the Landing Location, or put the
+  // landing a fraction of a second after impact. A flight is sane when:
+  //  - its Hang Time is between HANG_MIN_FAR_SECONDS (a Landing Location
+  //    well down range, at least FAR_LANDING_RISE of the picture height
+  //    above the Initial Ball Position: tee shots and full irons hang 3
+  //    to 7 s) or HANG_MIN_NEAR_SECONDS (a nearer landing, a pitch or a
+  //    chip) and HANG_MAX_SECONDS (longer than the longest drives), checked
+  //    on the estimate only; a Hang Time the Customer typed is theirs;
+  //  - the drawn flight rises above both the Initial Ball Position and the
+  //    Landing Location (APEX_MARGIN of the picture height);
+  //  - the physics flight itself comes down within GAP_LIMIT of the
+  //    picture height of the Landing Location, so the blend is a small
+  //    correction, never a line across the picture;
+  //  - a fit that uses tracked or clicked positions stays within
+  //    TRACK_SANE_RMS of the picture height of them.
+  // A fit that fails is replaced by the landing-only physics fit (Initial
+  // Ball Position, Impact Timing and Landing Location, no track).
+  var HANG_MIN_FAR_SECONDS = 2;
+  var HANG_MIN_NEAR_SECONDS = 1;
+  var HANG_MAX_SECONDS = 8;
+  var FAR_LANDING_RISE = 0.08;
+  var APEX_MARGIN = 0.01;
+  var GAP_LIMIT = 0.05;
+  var TRACK_SANE_RMS = 24 / 1080;
+  // Nelder–Mead runs from this many of the best grid seeds.
+  var GRID_STARTS = 6;
+  // 240 (was 120): with the ground rule in effect hard, the search needs
+  // the longer walk to reach the flight that is on the track and lands.
+  var NM_ITER = 240;
   var FALLBACK_DEPTH = 20;
 
   var BOUNDS = [
@@ -645,7 +709,7 @@
     var shrink = shape.zc1 > shape.zc0 + 0.4 && shape.ppm1 > 0 && shape.ppm1 < shape.ppm0 * 0.9;
     var groundGap = shape.worldY1 - BALL_START_HEIGHT;
     var cost = meanSq;
-    if (spec.mode === "track") cost += GROUND_WEIGHT * groundGap * groundGap;
+    if (spec.mode === "track") cost += GROUND_WEIGHT * groundGap * groundGap + (spec.landWeight || 0) * landErr * landErr;
     else cost += 260 * landErr * landErr;
     cost += 0.1 * Math.pow((p[SPEED] - 55) / 15, 2);
     cost += 0.1 * Math.pow((p[ELEV] - 14) / 6, 2);
@@ -755,7 +819,20 @@
     return scores[best];
   }
 
-  function gridSeeds() {
+  // Camera pitches that put the Initial Ball Position on the ground at
+  // SEED_DEPTHS metres for a camera this high, so the seeds start where the
+  // ball's ray meets the ground for this lens, not past the horizon.
+  var SEED_DEPTHS = [4, 12];
+  function groundPitches(height, ibpPx, picture) {
+    var fy = (picture.height / 2) / Math.tan(rad(LENS_VERTICAL_FOV) / 2);
+    var above = Math.atan((picture.height / 2 - ibpPx.y) / fy);
+    return SEED_DEPTHS.map(function (depth) {
+      var pitch = -deg(Math.atan((height - BALL_START_HEIGHT) / depth) + above);
+      return Math.max(BOUNDS[PITCH][0], Math.min(BOUNDS[PITCH][1], pitch));
+    });
+  }
+
+  function gridSeeds(wide, spec) {
     var speeds = [36, 50, 66];
     var elevs = [8, 13, 19];
     var spins = [3000, 6000];
@@ -771,8 +848,19 @@
       for (j = 0; j < elevs.length; j += 1) {
         for (k = 0; k < spins.length; k += 1) {
           for (h = 0; h < heights.length; h += 1) {
+            if (wide) pitches = groundPitches(heights[h], spec.ibpPx, spec.picture);
             for (q = 0; q < pitches.length; q += 1) {
-              seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+              if (!wide) {
+                seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+                continue;
+              }
+              // With a track, a draw or fade and an aim left or right of the
+              // camera's line are seeded too, so a curving ball is not missed.
+              for (var sd = -1200; sd <= 1200; sd += 1200) {
+                for (var az = -8; az <= 8; az += 8) {
+                  seeds.push([speeds[i], elevs[j], spins[k], sd, az, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+                }
+              }
             }
           }
         }
@@ -789,24 +877,31 @@
     return score;
   }
 
-  function solve(spec) {
-    var seeds = gridSeeds();
-    var best = null;
+  function solve(spec, from) {
+    // The marks fallback keeps the PR #23 search: one grid start, 55
+    // iterations. The wider search is for a fit led by the track.
+    var wide = spec.mode === "track";
+    var seeds = gridSeeds(wide, spec);
+    var rough = [];
     var index;
     for (index = 0; index < seeds.length; index += 1) {
-      var rough = evaluate(seeds[index], spec, OPT_STEPS);
-      if (!best || rough.cost < best.cost) best = rough;
+      rough.push(evaluate(seeds[index], spec, OPT_STEPS));
     }
-    var starts = [best.p];
+    rough.sort(function (left, right) { return left.cost - right.cost; });
+    var best = rough[0];
+    var starts = [];
+    for (index = 0; index < Math.min(wide ? GRID_STARTS : 1, rough.length); index += 1) starts.push(rough[index].p);
     var nudged = best.p.slice();
     nudged[ELEV] = Math.max(BOUNDS[ELEV][0] + 0.5, best.p[ELEV] - 5);
     nudged[BACK] = Math.min(BOUNDS[BACK][1] - 100, best.p[BACK] + 2200);
     nudged[SPEED] = Math.max(BOUNDS[SPEED][0] + 1, best.p[SPEED] - 6);
     starts.push(nudged);
     starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
+    // The landed solve also starts from the track-only solution.
+    if (from) starts.push(from.slice());
     var refined = best;
     for (index = 0; index < starts.length; index += 1) {
-      var run = nelderMead(encode(starts[index]), spec, 55);
+      var run = nelderMead(encode(starts[index]), spec, wide ? NM_ITER : 55);
       if (rank(run) < rank(refined)) refined = run;
     }
     var fine = evaluate(refined.p, spec, 160);
@@ -826,9 +921,20 @@
         t: t,
         x: point.x * width,
         y: point.y * height,
+        corrected: !!point.corrected,
       });
     }
     return samples;
+  }
+
+  // A Customer-corrected position is the position the fit must use for
+  // that frame, so it is never dropped as an outlier.
+  function keepCorrected(gated) {
+    var back = gated.dropped.filter(function (sample) { return sample.corrected; });
+    if (!back.length) return gated;
+    var kept = gated.kept.concat(back).sort(function (left, right) { return left.frame - right.frame; });
+    var dropped = gated.dropped.filter(function (sample) { return !sample.corrected; });
+    return { kept: kept, dropped: dropped };
   }
 
   function profileOf(camera, flight, hang) {
@@ -852,7 +958,7 @@
     return rows;
   }
 
-  function fit(options) {
+  function fitOnce(options, ignoreTrack) {
     var ibp = options.ibp;
     var ll = options.ll;
     var itFrame = options.itFrame;
@@ -865,7 +971,7 @@
     var ibpPx = { x: ibp.x * width, y: ibp.y * height };
     var llPx = { x: ll.x * width, y: ll.y * height };
     var raw = collectSamples(trackList(options.track), itFrame, endFrame, frameRate, width, height);
-    var gated = dropOutliers(raw);
+    var gated = ignoreTrack ? { kept: [], dropped: raw } : keepCorrected(dropOutliers(raw));
     var mode = gated.kept.length >= MIN_TRACK ? "track" : "marks";
     var spec = {
       picture: { width: width, height: height },
@@ -876,6 +982,19 @@
       mode: mode,
     };
     var solved = solve(spec);
+    if (mode === "track") {
+      var landed = solve({
+        picture: spec.picture,
+        ibpPx: ibpPx,
+        llPx: llPx,
+        hang: hang,
+        used: gated.kept,
+        mode: mode,
+        landWeight: TRACK_LAND_WEIGHT,
+      }, solved.p);
+      var follows = landed.rms <= solved.rms + TRACK_LAND_SLACK_PX || landed.rms <= TRACK_RMS_LIMIT_PX;
+      if (landed.landErr < solved.landErr && follows) solved = landed;
+    }
     var camera = cameraOf(solved.p, spec.picture);
     var flight = fly(solved.p, camera, ibpPx, hang, Math.max(160, Math.round(hang / 0.004)));
     var shape = shapeOf(camera, flight, hang) || solved.shape;
@@ -974,6 +1093,144 @@
     });
   }
 
+  // The Hang Times the estimate may give for these marks.
+  function hangRange(ibp, ll) {
+    var far = ibp.y - ll.y >= FAR_LANDING_RISE;
+    return { lo: far ? HANG_MIN_FAR_SECONDS : HANG_MIN_NEAR_SECONDS, hi: HANG_MAX_SECONDS, far: far };
+  }
+
+  // What is wrong with a fitted flight, if anything (see the constants).
+  function problemsOf(result) {
+    var params = result.params;
+    var height = result.pictureSize.height;
+    var points = result.points;
+    var first = points[0];
+    var last = points[points.length - 1];
+    var top = Infinity;
+    var index;
+    for (index = 1; index < points.length - 1; index += 1) top = Math.min(top, points[index].y);
+    var problems = [];
+    if (!(top < Math.min(first.y, last.y) - APEX_MARGIN)) problems.push("no-apex");
+    if (params.blendGapPx > GAP_LIMIT * height) problems.push("lands-off");
+    if (params.trackPointsUsed > 0 && params.rmsPx > TRACK_SANE_RMS * height) problems.push("off-track");
+    return problems;
+  }
+
+  // The flight for these marks, track and Hang Time. The track leads when
+  // it gives a sane flight; otherwise the landing-only fit is used.
+  function fit(options) {
+    var result = fitOnce(options, false);
+    var problems = problemsOf(result);
+    if (!problems.length || result.params.trackedCount === 0) return result;
+    var fallback = fitOnce(options, true);
+    var copy = JSON.parse(JSON.stringify(fallback));
+    copy.params.units = UNITS;
+    copy.params.trackRejected = problems;
+    copy.params.trackedCount = result.params.trackedCount;
+    return deepFreeze(copy);
+  }
+
+  /*
+   * Hang Time estimate (PM, 4 Dec 2026, 8:24 AM ET). The same fit is run
+   * at a coarse set of Hang Times, 0.5 s to 10 s, then in 0.1 s steps
+   * around the best. The estimate is the Hang Time at which the fitted
+   * flight, the one that follows the tracked positions and comes down to
+   * the ground at Hang Time, comes down nearest the Landing Location in
+   * the picture (the gap the blend has to close, plus the track error).
+   * The ball is still in the air on its last tracked frame, so the
+   * estimate is never shorter than that, and it lands before the Clip
+   * ends, so it is never longer than the time left after Impact Timing.
+   * It is an estimate for the Customer to change. Returns the estimate in
+   * tenths of a second and the fit at that Hang Time.
+   */
+  function estimateHang(options) {
+    var cache = {};
+    var floor = 1;
+    var list = trackList(options.track);
+    if (list.length) {
+      var lastFrame = list[list.length - 1].frame;
+      var tick = options.frameRate.denominator / options.frameRate.numerator;
+      floor = Math.max(1, Math.floor((lastFrame - options.itFrame) * tick * 10) + 1);
+    }
+    // A plausible Hang Time for these marks; the track's last frame may
+    // not push the estimate past it (a track stuck on a bright spot).
+    var range = hangRange(options.ibp, options.ll);
+    floor = Math.min(floor, range.hi * 10);
+    floor = Math.max(floor, range.lo * 10);
+    function at(tenths) {
+      if (cache[tenths]) return cache[tenths];
+      var copy = {};
+      Object.keys(options).forEach(function (key) { copy[key] = options[key]; });
+      copy.hang = tenths / 10;
+      var result = fit(copy);
+      var score = result.params.blendGapPx + result.params.rmsPx;
+      cache[tenths] = { tenths: tenths, score: score, flightFit: result, sane: !problemsOf(result).length };
+      return cache[tenths];
+    }
+    // The ball lands before the Clip ends: a longer Hang Time would put
+    // the landing past the last frame.
+    var ceiling = 100;
+    if (options.frameCount) {
+      var spare = (options.frameCount - options.itFrame) * options.frameRate.denominator / options.frameRate.numerator;
+      ceiling = Math.min(100, Math.floor(spare * 10));
+    }
+    ceiling = Math.min(ceiling, range.hi * 10);
+    // A Clip that ends before the shortest plausible Hang Time: the
+    // landing has to be in the Clip, so the end of the Clip wins.
+    if (ceiling < floor) floor = Math.max(1, ceiling);
+    // Many Hang Times can fit a short track about equally well (a nearer,
+    // slower ball or a farther, faster one), and the scores wobble by about
+    // a pixel from one solve to the next. So among the Hang Times scoring
+    // within HANG_TIE_PX of the best, with the line still on the tracked
+    // ball, the one nearest HANG_PRIOR_SECONDS (iron and hybrid shots) is
+    // taken. A clearly better score always wins.
+    // Sane flights that follow the track come first; the landing-only
+    // flights that replaced a rejected track fit come after them (their
+    // scores, with no track to miss, would otherwise always win).
+    function pick(rows) {
+      var sane = rows.filter(function (row) { return row.sane; });
+      if (sane.length) rows = sane;
+      var led = rows.filter(function (row) { return !row.flightFit.params.trackRejected; });
+      if (led.length) rows = led;
+      var top = null;
+      rows.forEach(function (row) {
+        if (!top || row.score < top.score) top = row;
+      });
+      var chosen = top;
+      rows.forEach(function (row) {
+        if (row.score > top.score + HANG_TIE_PX) return;
+        if (row.flightFit.params.rmsPx > TRACK_RMS_LIMIT_PX) return;
+        var off = Math.abs(row.tenths / 10 - HANG_PRIOR_SECONDS);
+        var chosenOff = Math.abs(chosen.tenths / 10 - HANG_PRIOR_SECONDS);
+        var nearer = off < chosenOff - 1e-9 || (Math.abs(off - chosenOff) <= 1e-9 && row.score < chosen.score);
+        if (chosen.flightFit.params.rmsPx > TRACK_RMS_LIMIT_PX || nearer) chosen = row;
+      });
+      return chosen;
+    }
+    var coarse = [];
+    var tenths;
+    for (tenths = Math.ceil(floor / 5) * 5; tenths <= ceiling; tenths += 5) {
+      var row = at(Math.min(ceiling, Math.max(floor, tenths)));
+      if (coarse.indexOf(row) < 0) coarse.push(row);
+    }
+    if (!coarse.length) coarse.push(at(ceiling));
+    var best = pick(coarse);
+    var centre = best.tenths;
+    var near = [];
+    for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) near.push(at(tenths));
+    best = pick(near);
+    // Nothing sane anywhere: the landing-only flight at the prior.
+    if (!best.sane) {
+      var prior = Math.min(ceiling, Math.max(floor, Math.round(HANG_PRIOR_SECONDS * 10)));
+      var copyPrior = {};
+      Object.keys(options).forEach(function (key) { copyPrior[key] = options[key]; });
+      copyPrior.hang = prior / 10;
+      copyPrior.track = null;
+      return { seconds: prior / 10, tenths: prior, flightFit: fitOnce(copyPrior, true) };
+    }
+    return { seconds: best.tenths / 10, tenths: best.tenths, flightFit: best.flightFit };
+  }
+
   /*
    * One flight with given launch and camera, seen frame by frame. For
    * tests that need a known flight: no fitting, no blend.
@@ -1035,6 +1292,11 @@
     RHO: RHO,
     GRAVITY: GRAVITY,
     fit: fit,
+    estimateHang: estimateHang,
+    problemsOf: problemsOf,
+    // The track-led fit without the sanity check, for the blend tests.
+    fitTrackLed: function (options) { return fitOnce(options, false); },
+    hangRange: hangRange,
     simulate: simulate,
     UNITS: UNITS,
     LENS_VERTICAL_FOV: LENS_VERTICAL_FOV,

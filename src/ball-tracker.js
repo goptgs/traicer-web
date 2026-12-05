@@ -13,8 +13,10 @@
  * green grass and the dark club head do not pass that test; a white ball
  * that has moved does.
  *
- * Until two points are found, the search window starts at the seed and
- * grows upward along the launch, a little wider and taller each frame.
+ * Until the first point is found, the search window starts at the seed and
+ * grows upward along the launch, a little wider and taller each frame,
+ * and the moving blob farthest from the seed is taken: the ball outruns
+ * the club head, which is still beside it.
  * After that the next spot is predicted from the last two points, and
  * the window grows with the ball's picture speed and with each missed
  * frame. A few misses in a row end the track.
@@ -49,6 +51,11 @@
     launchSideBase: 0.02,
     launchSidePerFrame: 0.02,
     launchDown: 0.01,
+    launchPeakShare: 0.5,
+    launchAreaShare: 0.2,
+    launchMaxAreaShare: 2.5,
+    launchRiseBalls: 1,
+    launchClearBalls: 2,
     searchRadiusBalls: 4,
     velocityScale: 1.5,
     missGrowth: 0.5,
@@ -57,6 +64,15 @@
     whiteExcess: 18,
     areaFactor: 9,
     missLimit: 3,
+    gateBalls: 3,
+    gateSpeedShare: 0.6,
+    followExcess: 14,
+    followRise: 12,
+    followRisePeak: 18,
+    bodyBalls: 2,
+    // A followed ball does not fade to under this share of its last rise
+    // in one frame; a noise speck near the prediction is far weaker.
+    followPeakShare: 0.15,
   });
 
   function deepFreeze(value) {
@@ -316,7 +332,7 @@
    * same rect for this frame and the two before it. Returns the ball's
    * centre in picture pixels, or null.
    */
-  function locate(current, older1, older2, rect, pred, sigma, blob, above) {
+  function locate(current, older1, older2, rect, pred, sigma, blob, above, launchFrom, gate, lastPeak) {
     if (!current || !older1 || !older2) return null;
     var w = rect.w;
     var h = rect.h;
@@ -325,6 +341,11 @@
     if (older2.width !== w || older2.height !== h) return null;
     var bg = medianOf(current.white);
     var count = w * h;
+    // Following (gated near the prediction), a fainter rise counts: the
+    // far ball is a few blurred pixels against the sky.
+    var excessMin = gate ? DEFAULTS.followExcess : DEFAULTS.whiteExcess;
+    var riseMin = gate ? DEFAULTS.followRise : DEFAULTS.whiteRise;
+    var peakMin = gate ? DEFAULTS.followRisePeak : DEFAULTS.whiteRisePeak;
     var rise = new Float64Array(count);
     var moving = new Uint8Array(count);
     var bright = new Uint8Array(count);
@@ -332,10 +353,10 @@
     for (index = 0; index < count; index += 1) {
       var value = current.white[index];
       var excess = value - bg;
-      if (excess < DEFAULTS.whiteExcess) continue;
+      if (excess < excessMin) continue;
       bright[index] = 1;
       var up = Math.min(value - older1.white[index], value - older2.white[index]);
-      if (up >= DEFAULTS.whiteRise) {
+      if (up >= riseMin) {
         moving[index] = 1;
         rise[index] = up;
       }
@@ -346,6 +367,9 @@
     if (denom <= 0) denom = 1;
     var best = null;
     var bestScore = 0;
+    var bestCx = 0;
+    var bestCy = 0;
+    var bestPeak = 0;
     for (index = 0; index < components.length; index += 1) {
       var cells = components[index];
       var peak = 0;
@@ -364,28 +388,65 @@
         sy += py * r;
         weight += r;
       }
-      if (peak < DEFAULTS.whiteRisePeak || weight <= 0) continue;
+      if (peak < peakMin || weight <= 0) continue;
+      if (gate && lastPeak && peak < DEFAULTS.followPeakShare * lastPeak) continue;
       var cx = sx / weight;
       var cy = sy / weight;
       if (above !== null && cy > above) continue;
       var dx = cx - pred.x;
       var dy = cy - pred.y;
-      score = weight * Math.exp(-(dx * dx + dy * dy) / denom);
+      if (launchFrom) {
+        // Launch: the ball leaves the face faster than the club head
+        // (smash factor about 1.3 to 1.5), so the moving white blob that
+        // is farthest from the Initial Ball Position is the ball. The club
+        // head is still next to it, often bigger and brighter.
+        // Only a blob about as strong and as big as the ball at rest counts:
+        // grass and shaft specks are too small, and the club head, or ball
+        // and club head still joined as one blob, too big.
+        var lx = cx - launchFrom.x;
+        var ly = cy - launchFrom.y;
+        var fromSeed = Math.sqrt(lx * lx + ly * ly);
+        if (peak < DEFAULTS.launchPeakShare * blob.cb) continue;
+        if (cells.length < DEFAULTS.launchAreaShare * Math.PI * blob.rb * blob.rb) continue;
+        if (cells.length > DEFAULTS.launchMaxAreaShare * Math.PI * blob.rb * blob.rb) continue;
+        // A launched ball has risen from where it lay, or left it well
+        // behind; club-head bits still beside the ball's spot are not it.
+        var risen = cy <= launchFrom.y - DEFAULTS.launchRiseBalls * blob.rb;
+        if (!risen && fromSeed < DEFAULTS.launchClearBalls * blob.rb) continue;
+        score = fromSeed;
+      } else {
+        // The ball cannot jump far from where its own motion puts it; a
+        // club head or a golfer's arm crossing the window further off is
+        // not taken.
+        if (gate && dx * dx + dy * dy > gate * gate) continue;
+        // Nearness to the prediction leads; size only breaks ties, so a
+        // big club head or shaft near the ball cannot outweigh it.
+        score = Math.sqrt(weight) * Math.exp(-(dx * dx + dy * dy) / denom);
+      }
       if (score > bestScore) {
         bestScore = score;
         best = cells;
+        bestCx = cx;
+        bestCy = cy;
+        bestPeak = peak;
       }
     }
     if (!best) return null;
     // The leading edge of a moving ball rises in whiteness; its middle may
     // already have been white a frame ago. The centre is taken over the
-    // bright pixels joined to the moving part.
+    // bright pixels joined to the moving part, within a few ball radii of
+    // it, so a bright club shaft or arm that touches it does not drag
+    // the centre away.
     var body = growBright(best, bright, w, h, maxArea) || best;
+    var reach = DEFAULTS.bodyBalls * blob.rb;
     var tw = 0;
     var tx = 0;
     var ty = 0;
     for (index = 0; index < body.length; index += 1) {
       var at = body[index];
+      var bx = rect.x + (at % w) + 0.5 - bestCx;
+      var by = rect.y + Math.floor(at / w) + 0.5 - bestCy;
+      if (bx * bx + by * by > reach * reach) continue;
       var ex = current.white[at] - bg;
       if (ex <= 0) continue;
       tx += (rect.x + (at % w) + 0.5) * ex;
@@ -393,7 +454,7 @@
       tw += ex;
     }
     if (tw <= 0) return null;
-    return { x: tx / tw, y: ty / tw };
+    return { x: tx / tw, y: ty / tw, peak: bestPeak };
   }
 
   function finish(startFrame, seed, points, lastFrame, stopReason) {
@@ -437,6 +498,7 @@
       var points = [];
       var lastFound = startFrame;
       var misses = 0;
+      var lastPeak = 0;
       var older2 = first;
       var older1 = first;
 
@@ -463,6 +525,7 @@
         var pred;
         var sigma;
         var above = null;
+        var gate = null;
         var v = velocity();
         if (!v) {
           var launch = launchWindow(seed, frame - startFrame, picture, blob);
@@ -476,7 +539,7 @@
           var gap = frame - last.frame;
           var speed = Math.sqrt(v.x * v.x + v.y * v.y);
           pred = { x: last.x + v.x * gap, y: last.y + v.y * gap };
-          var radius = DEFAULTS.searchRadiusBalls * blob.rb + DEFAULTS.velocityScale * speed;
+          var radius = DEFAULTS.searchRadiusBalls * blob.rb + DEFAULTS.velocityScale * speed * Math.max(1, gap);
           radius *= 1 + DEFAULTS.missGrowth * misses;
           var centreOff = pred.x < 0 || pred.y < 0 || pred.x >= picture.width || pred.y >= picture.height;
           if (centreOff || windowOutside(pred, radius, picture)) {
@@ -484,6 +547,7 @@
           }
           rect = clampRect(pred.x - radius, pred.y - radius, radius * 2, radius * 2, picture);
           sigma = radius / 2;
+          gate = DEFAULTS.gateBalls * blob.rb * (1 + DEFAULTS.missGrowth * misses) + DEFAULTS.gateSpeedShare * speed * gap;
         }
         if (!rect) return finish(startFrame, seed, points, lastFound, "left-picture");
         return Promise.resolve(read(frame)).then(function (image) {
@@ -491,13 +555,14 @@
             whiteRect(image, rect),
             whiteRect(older1, rect),
             whiteRect(older2, rect),
-            rect, pred, sigma, blob, above
+            rect, pred, sigma, blob, above, v ? null : seed, gate, lastPeak
           );
           older2 = older1;
           older1 = image;
           if (found) {
             points.push({ frame: frame, x: found.x, y: found.y });
             lastFound = frame;
+            lastPeak = found.peak;
             misses = 0;
           } else {
             misses += 1;

@@ -70,6 +70,7 @@
       ctx.drawImage(video, 0, 0, width, height);
       return {
         frame: frame,
+        canvas: canvas,
         width: width,
         height: height,
         rect: function (x, y, w, h) {

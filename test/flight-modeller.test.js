@@ -118,3 +118,80 @@ test("a newer hand-off abandons the older run", async () => {
   assert.equal(first.closed(), true);
 });
 });
+
+describe("flow v2: Tracked Ball Positions and the Hang Time estimate", () => {
+  const Fit = require("../src/flight-fit");
+  const rate = { numerator: 120000, denominator: 1001 };
+  const picture = { width: 1920, height: 1080 };
+  const ibp = { x: 501 / 1920, y: 336 / 1080 };
+  const sim = Fit.simulate({
+    pictureSize: picture, ibp, itFrame: 318, frameRate: rate, seconds: 9,
+    launchSpeed: 45, launchAngle: 20, backspin: 6000, sidespin: 300, direction: 0.7,
+    cameraHeight: 0.8, cameraPitch: -9.6,
+  });
+  const groundFrame = Math.round(sim.groundTime * rate.numerator / rate.denominator);
+  const ll = sim.points[groundFrame];
+  function flowRecord(withHang) {
+    const record = {
+      "Initial Ball Position": ibp,
+      "Impact Timing": { frame: 318 },
+      "Tracked Ball Positions": sim.points.slice(1, 41).map((p) => ({ frame: p.frame, x: p.x, y: p.y, corrected: false })),
+      "Landing Location": { x: ll.x, y: ll.y },
+      Clip: { src: "blob:test", frameRate: rate, frameCount: 2000, pictureSize: picture },
+    };
+    if (withHang) record["Hang Time"] = { seconds: 3, exact: { numerator: 3, denominator: 1 }, estimated: false };
+    return record;
+  }
+
+  test("without Hang Time the Flight Fit estimates it, and the record as fitted carries it, marked estimated", async () => {
+    const seen = [];
+    const off = FlightModeller.onProgress((value) => seen.push(value));
+    FlightModeller.receive(flowRecord(false));
+    const settled = await FlightModeller.whenSettled();
+    off();
+    assert.equal(settled.status, "fitted");
+    const hang = settled.record["Hang Time"];
+    assert.equal(hang.estimated, true);
+    assert.ok(hang.seconds >= 0.1 && hang.seconds <= 10);
+    assert.ok(Math.abs(hang.seconds - sim.groundTime) <= 1.0, `estimate ${hang.seconds} s, flight ${sim.groundTime.toFixed(2)} s`);
+    assert.equal(settled.flightFit.params.hangTime, hang.seconds);
+    assert.equal(settled.record["Tracked Ball Positions"].length, 40);
+    assert.ok(seen.length >= 3 && seen[seen.length - 1] === 100, JSON.stringify(seen));
+    for (let i = 1; i < seen.length; i += 1) assert.ok(seen[i] >= seen[i - 1]);
+  });
+
+  test("with the Customer's Hang Time the fit uses it, not an estimate", async () => {
+    FlightModeller.receive(flowRecord(true));
+    const settled = await FlightModeller.whenSettled();
+    assert.equal(settled.status, "fitted");
+    assert.equal(settled.flightFit.params.hangTime, 3);
+    assert.equal(settled.record["Hang Time"].estimated, false);
+  });
+
+  // PM, 5 Dec 2026: the track is the Flight Modeller's own; with too few
+  // positions it fits the landing-only flight and never asks for the ball.
+  test("fewer than three tracked positions: the landing-only Flight Fit", async () => {
+    const blank = {
+      read() {
+        return Promise.resolve({
+          width: 100, height: 40,
+          rect(x, y, w, h) {
+            const rw = Math.max(1, Math.round(w));
+            const rh = Math.max(1, Math.round(h));
+            return { data: new Uint8ClampedArray(rw * rh * 4).fill(30), width: rw, height: rh };
+          },
+        });
+      },
+      close() {},
+    };
+    FlightModeller.configure({ openReader: () => Promise.resolve(blank) });
+    const record = recordAt(0.2);
+    delete record["Hang Time"];
+    FlightModeller.receive(record);
+    const settled = await FlightModeller.whenSettled();
+    assert.equal(settled.status, "fitted");
+    assert.ok(settled.flightFit);
+    assert.ok(settled.track.points.length < 3);
+    assert.equal(settled.record["Hang Time"].estimated, true);
+  });
+});

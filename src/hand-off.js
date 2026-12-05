@@ -63,24 +63,40 @@
     return sameValue(left, right);
   }
 
+  var MIN_POSITIONS = 3;
+
+  // Ready with Initial Ball Position, Impact Timing and Landing Location
+  // (PM, 4 Dec 2026, 8:24 AM ET). Hang Time goes when it is on the Clip,
+  // marked estimated when it is the Flight Modeller's estimate. Tracked
+  // Ball Positions go when there are at least three; otherwise the Flight
+  // Modeller tracks the ball.
   function handOffRecord(clip, clipRef) {
     if (!clip || !clip.marks || !clipRef || !clipRef.pictureSize) return null;
     var initial = clip.marks["Initial Ball Position"];
     var impact = clip.marks["Impact Timing"];
     var location = clip.marks["Landing Location"];
     if (!initial || !impact || !location) return null;
-    if (!clip.hangTime) return null;
+    var positions = (clip.trackedBallPositions || []).filter(function (item) {
+      return item && item.frame > impact.frame;
+    });
     var record = {};
     record["Initial Ball Position"] = pictureFraction(initial, clipRef.pictureSize);
     record["Impact Timing"] = { frame: impact.frame };
+    if (positions.length >= MIN_POSITIONS) record["Tracked Ball Positions"] = positions.map(function (item) {
+      var at = pictureFraction(item, clipRef.pictureSize);
+      return { frame: item.frame, x: at.x, y: at.y, corrected: !!item.corrected };
+    }).sort(function (left, right) { return left.frame - right.frame; });
     record["Landing Location"] = pictureFraction(location, clipRef.pictureSize);
-    var hang = {};
-    hang.seconds = clip.hangTime.seconds;
-    hang.exact = {
-      numerator: clip.hangTime.exact.numerator,
-      denominator: clip.hangTime.exact.denominator,
-    };
-    record["Hang Time"] = hang;
+    if (clip.hangTime) {
+      var hang = {};
+      hang.seconds = clip.hangTime.seconds;
+      hang.exact = {
+        numerator: clip.hangTime.exact.numerator,
+        denominator: clip.hangTime.exact.denominator,
+      };
+      hang.estimated = !!clip.hangEstimated;
+      record["Hang Time"] = hang;
+    }
     record.Clip = {
       src: clipRef.src,
       frameRate: {
@@ -97,6 +113,7 @@
   }
 
   return {
+    MIN_POSITIONS: MIN_POSITIONS,
     pictureFraction: pictureFraction,
     handOffRecord: handOffRecord,
     sameRecord: sameRecord,

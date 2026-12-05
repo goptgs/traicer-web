@@ -57,7 +57,7 @@ async function marked(page) {
     ibp: IBP,
     ll: LL,
     it: 31,
-    lm: 211,
+    hang: 3,
     frameCount: 240,
   });
 }
@@ -86,18 +86,24 @@ test("the Flight Fit ends at Landing Location and follows the ball on Frame 121"
   expect(settled.flightFit.points[0].y).toBe(settled.record["Initial Ball Position"].y);
 });
 
-test("an empty track fits from the hand-off and keeps one apex", async ({ page }) => {
+// PM, 5 Dec 2026: the track is the Flight Modeller's own. With no ball
+// found it fits the landing-only flight from the marks and Hang Time; the
+// Customer is never asked to click the ball.
+test("an empty track fits the landing-only flight from the marks, with one apex", async ({ page }) => {
   await page.addInitScript(() => {
     window.__forceEmptyTrack = true;
   });
-  await marked(page);
+  await openWithClip(page, CLIP);
+  await drive.placeMarks(page, { ibp: IBP, ll: LL, it: 31, hang: 3, frameCount: 240, waitForTrack: false });
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   expect(settled.status).toBe("fitted");
-  expect(after).toEqual(before);
   expect(settled.track.points).toEqual([]);
-  expect(settled.flightFit.params.trackPointsUsed).toBe(0);
+  expect(await page.evaluate(() => window.FlightModeller.received.length)).toBe(1);
+  expect(after).toEqual(before);
+  await expect(page.locator("#step-instruction")).toHaveText("Drag a mark to move it. The Traice redraws when you let go.");
+  await expect(page.locator("#step-fix")).toHaveCount(0);
   expect(settled.flightFit.params.perspectiveShrink).toBe(true);
   expect(settled.flightFit.params.landingAngle).toBeGreaterThan(0);
   const points = settled.flightFit.points;
@@ -109,7 +115,6 @@ test("an empty track fits from the hand-off and keeps one apex", async ({ page }
   expect(last.x).toBe(settled.record["Landing Location"].x);
   expect(last.y).toBe(settled.record["Landing Location"].y);
   expect(risesThenFalls(points)).toBe(true);
-  expect(after["Landing Location"]).toEqual(before["Landing Location"]);
 });
 
 test("moving Landing Location replaces the Flight Fit on the next generation", async ({ page }) => {
@@ -119,12 +124,8 @@ test("moving Landing Location replaces the Flight Fit on the next generation", a
     x: current.flightFit.points[current.flightFit.points.length - 1].x,
   })));
   expect(first.generation).toBe(1);
-  await page.mouse.click(LL[0], LL[1]);
-  const move = await page.locator("#selection-ui text").filter({ hasText: "Move" }).boundingBox();
-  expect(move).toBeTruthy();
-  await page.mouse.click(move.x + move.width / 2, move.y + move.height / 2);
   const next = drive.appPoint(900, 400, PICTURE);
-  await page.mouse.click(next[0], next[1]);
+  await drive.movePlace(page, LL, next);
   const markedLl = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks["Landing Location"])));
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify({
     generation: current.generation,

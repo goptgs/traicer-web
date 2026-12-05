@@ -2,7 +2,8 @@
  * Proof stills of the Traicer on the editor. Synthetic clips only.
  * The Builder runs the live proof on Jim's Amelia Clip separately.
  *
- * node tools/proof-preview.js --clip <f> --ibp ax,ay --ll ax,ay --it N --lm N --out <dir>
+ * node tools/proof-preview.js --clip <f> --ibp ax,ay --ll ax,ay --it N [--hang S] --out <dir>
+ * Hang Time is the Flight Modeller's estimate unless --hang is given.
  *
  * Writes A-waiting.png, B-paused-mid.png, B-playing.png,
  * C-after-landing.png and states.json.
@@ -47,7 +48,7 @@ async function main() {
   const ibp = pair(required("ibp"));
   const ll = pair(required("ll"));
   const it = Number(required("it"));
-  const lm = Number(required("lm"));
+  const hang = option("hang");
   const out = path.resolve(required("out"));
   const server = await drive.startServer();
   const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -62,7 +63,7 @@ async function main() {
     });
     await drive.openWithClip(page, clip);
     const frameCount = await page.evaluate(() => window.__clipMetadata().frameCount);
-    await drive.placeMarks(page, { ibp: ibp, ll: ll, it: it, lm: lm, frameCount: frameCount });
+    await drive.placeMarks(page, { ibp: ibp, ll: ll, it: it, hang: hang, frameCount: frameCount, waitForTrack: false });
     const waiting = await page.evaluate(() => window.__renderer());
     if (waiting.state !== "waiting") {
       throw new Error("State A was " + waiting.state + " instead of waiting.");
@@ -76,7 +77,8 @@ async function main() {
     }));
 
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
-    const mid = Math.round((it + lm) / 2);
+    const landingFrame = await page.evaluate(() => window.FlightModeller.current.flightFit.endFrame);
+    const mid = Math.round((it + landingFrame) / 2);
     await goToFrame(page, mid, frameCount);
     await page.screenshot({ path: path.join(out, "B-paused-mid.png"), animations: "disabled" });
     const stateB = await page.evaluate(() => ({
@@ -85,7 +87,7 @@ async function main() {
     }));
 
     await goToFrame(page, 1, frameCount);
-    await page.mouse.click(174, 556);
+    await page.mouse.click(216, 610);
     await page.waitForFunction((limit) => {
       const label = document.getElementById("frame-indicator");
       const video = document.getElementById("clip-video");
@@ -102,7 +104,7 @@ async function main() {
     await page.waitForFunction((n) => {
       const label = document.getElementById("frame-indicator");
       const word = document.getElementById("play-state");
-      return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
+      return !!(label && word && label.textContent === "Frame " + n && word.getAttribute("data-state") === "paused");
     }, frameCount, { timeout: 20000 });
     await page.screenshot({ path: path.join(out, "C-after-landing.png"), animations: "disabled" });
     const stateC = await page.evaluate(() => ({
@@ -114,7 +116,7 @@ async function main() {
     const states = {
       clip: path.basename(clip),
       impactTiming: it,
-      landingMoment: lm,
+      landingFrame: landingFrame,
       frameCount: frameCount,
       mid: mid,
       A: Object.assign({ file: "A-waiting.png" }, stateA),

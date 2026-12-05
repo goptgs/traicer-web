@@ -91,58 +91,210 @@
       cursor: pointer;
     }
 
-    #hang-time-input {
+    /*
+      Editor v2 layout (Graphic Designer mockup, 5 Dec 2026, with Jim's
+      change): the header has only the wordmark and the Token balance. The
+      tabs, the picture and the tools are one framed unit; the tools row
+      has only the player, the scrubber, the frame number, Hang Time, Fade
+      off after and Export. The panel on the right is the only place for
+      TrAIcer's words.
+    */
+    #step-title,
+    #step-instruction,
+    #step-note,
+    #hang-time-label,
+    #fade-after-label,
+    #panel-notes,
+    #export-helper,
+    .progress,
+    #step-commit {
       position: absolute;
-      left: 968px;
-      top: 560px;
-      width: 88px;
-      height: 32px;
-      margin: 0;
-      padding: 0 8px;
-      border: 1px solid #16344A;
-      border-radius: 6px;
-      background: #071526;
-      color: #2EE8FF;
-      font-family: Rajdhani, sans-serif;
-      font-size: 18px;
-      font-weight: 700;
+      z-index: 3;
       box-sizing: border-box;
     }
 
-    #hang-time-input:focus {
-      outline: 1px solid #2EE8FF;
+    #step-title { left: 958px; top: 64px; }
+
+    #step-instruction {
+      left: 958px;
+      top: 62px;
+      width: 264px;
+      margin: 0;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 22px;
     }
 
-    #hang-time-unit {
-      position: absolute;
-      left: 1064px;
-      top: 568px;
+    #step-note {
+      left: 958px;
+      top: 116px;
+      width: 264px;
+      margin: 0;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 18px;
+    }
+
+    .progress {
+      left: 958px;
+      width: 264px;
+    }
+
+    #fit-progress { top: 300px; }
+    #export-progress { top: 340px; }
+
+    #panel-notes {
+      left: 958px;
+      top: 390px;
+      width: 264px;
       color: #C9D8E3;
       font-family: Inter, sans-serif;
-      font-size: 14px;
+      font-size: 13px;
+      line-height: 18px;
+    }
+
+    #panel-notes > * {
+      display: block;
+      margin: 0 0 10px 0;
+    }
+
+    #export-reason {
+      padding: 8px 10px;
+      border: 1px solid #FFD60A;
+      border-radius: 8px;
+      background: #0D2438;
+      color: #E8F4FA;
       font-weight: 500;
     }
 
-    #hang-time-down,
-    #hang-time-up {
+    .progress-track {
+      height: 6px;
+      border-radius: 3px;
+      background: #16344A;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 6px;
+      width: 0;
+      background: #2EE8FF;
+    }
+
+    .progress-text {
+      display: block;
+      margin-top: 6px;
+      color: #C9D8E3;
+      font-family: Inter, sans-serif;
+      font-size: 12px;
+    }
+
+    /* Tools row: Hang Time and Fade off after steppers (label above). */
+    #hang-time-label,
+    #fade-after-label {
+      top: 579px;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    #hang-time-label { left: 372px; }
+    #fade-after-label { left: 520px; }
+
+    #step-commit { display: none !important; }
+
+    [hidden] { display: none !important; }
+
+    .step[aria-disabled="false"] { cursor: pointer; }
+
+    #hang-time-input,
+    #fade-after-input {
       position: absolute;
-      top: 560px;
-      width: 32px;
+      z-index: 3;
+      top: 594px;
+      width: 132px;
       height: 32px;
       margin: 0;
-      padding: 0;
+      padding: 0 40px 0 28px;
       border: 1px solid #16344A;
       border-radius: 6px;
-      background: #0D2438;
-      color: #E8F4FA;
+      background: #0A1C2E;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: right;
+      box-sizing: border-box;
+    }
+
+    #hang-time-input { left: 372px; }
+    #fade-after-input { left: 520px; }
+
+    #hang-time-input:focus,
+    #fade-after-input:focus {
+      outline: 1px solid #2EE8FF;
+    }
+
+    #hang-time-unit,
+    #fade-after-unit {
+      position: absolute;
+      z-index: 4;
+      top: 602px;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    #hang-time-unit { left: 466px; }
+    #fade-after-unit { left: 614px; }
+
+    #hang-time-down,
+    #hang-time-up,
+    #fade-after-down,
+    #fade-after-up {
+      position: absolute;
+      z-index: 4;
+      top: 595px;
+      width: 24px;
+      height: 30px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #2EE8FF;
       font-family: Inter, sans-serif;
       font-size: 16px;
+      font-weight: 500;
       line-height: 30px;
       cursor: pointer;
     }
 
-    #hang-time-down { left: 1088px; }
-    #hang-time-up { left: 1128px; }
+    #hang-time-down { left: 374px; }
+    #hang-time-up { left: 478px; }
+    #fade-after-down { left: 522px; }
+    #fade-after-up { left: 626px; }
+
+    #export-helper {
+      left: 792px;
+      top: 625px;
+      width: 128px;
+      margin: 0;
+      text-align: center;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .drag-tab, .drag-ring { cursor: move; }
+    body.dragging-mark, body.dragging-mark * { cursor: none !important; }
 
     #hover-zoom {
       position: absolute;
@@ -192,8 +344,8 @@
         <line x1="640" y1="306" x2="640" y2="278"/>
         <path d="M628,290 L640,274 L652,290"/>
       </g>
-      <text id="message-main" x="640" y="396" text-anchor="middle" font-family="Rajdhani" font-size="36" font-weight="700" fill="#FFFFFF" letter-spacing="0.2">Load up your shot clip(s) to start traicing</text>
-      <text id="message-sub" x="640" y="424" text-anchor="middle" font-family="Inter" font-size="16" font-weight="300" fill="#E8F4FA">It's most optimal to just load videos of your trimmed shot(s)</text>
+      <text id="message-main" x="640" y="396" text-anchor="middle" font-family="Rajdhani" font-size="36" font-weight="700" fill="#FFFFFF" letter-spacing="0.2">Upload your shot clips to start.</text>
+      <text id="message-sub" x="640" y="424" text-anchor="middle" font-family="Inter" font-size="16" font-weight="300" fill="#E8F4FA">Works best with clips trimmed to one shot.</text>
       <g id="upload-visual">
         <rect x="566" y="468" width="148" height="48" rx="8" ry="8" fill="#2EE8FF"/>
         <text id="upload-label" x="640" y="499" text-anchor="middle" font-family="Rajdhani" font-size="18" font-weight="700" fill="#0A1A2C" letter-spacing="0.8">UPLOAD</text>
@@ -205,21 +357,30 @@
     <main id="screen-editor">
       <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
         <rect id="editor-night" x="0" y="0" width="1280" height="800" fill="#071526"/>
-        <rect id="editor-topbar" x="0" y="0" width="1280" height="56" fill="#071526"/>
-        <rect id="editor-topbar-rule" x="0" y="55" width="1280" height="1" fill="#16344A"/>
-        <text id="editor-wordmark" x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+        <rect id="editor-topbar" x="0" y="0" width="1280" height="40" fill="#071526"/>
+        <rect id="editor-topbar-rule" x="0" y="39" width="1280" height="1" fill="#16344A"/>
+        <text id="editor-wordmark" x="36" y="29" font-family="Rajdhani" font-size="24" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+        <rect id="token-pill" x="1122" y="6" width="118" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="14" ry="14"/>
         <g id="thumbnail-column">
-          <rect x="20" y="88" width="116" height="432" fill="#0A1C2E" rx="8" ry="8"/>
-          <rect id="thumbnail-scroll-track" x="126" y="94" width="3" height="420" fill="#16344A" rx="1.5" ry="1.5"/>
-          <rect id="thumbnail-scroll-thumb" x="126" y="94" width="3" height="72" fill="#007A94" rx="1.5" ry="1.5"/>
+          <rect x="20" y="48" width="116" height="604" fill="#0A1C2E" rx="8" ry="8"/>
+          <rect id="thumbnail-scroll-track" x="126" y="54" width="3" height="592" fill="#16344A" rx="1.5" ry="1.5"/>
+          <rect id="thumbnail-scroll-thumb" x="126" y="54" width="3" height="72" fill="#007A94" rx="1.5" ry="1.5"/>
           <g id="thumbnail-tile">
-            <clipPath id="thumbnail-clip"><rect x="26" y="94" width="96" height="54" rx="6" ry="6"/></clipPath>
-            <image href="media/s3_editor_jim_thumbnail.jpg" x="26" y="94" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip)"/>
-            <rect x="26" y="94" width="96" height="54" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
-            <circle id="thumbnail-pip" cx="113" cy="139" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1" display="none"/>
-            <text id="thumbnail-label" x="26" y="164" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
+            <clipPath id="thumbnail-clip"><rect x="26" y="54" width="96" height="54" rx="6" ry="6"/></clipPath>
+            <image href="media/s3_editor_jim_thumbnail.jpg" x="26" y="54" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip)"/>
+            <rect x="26" y="54" width="96" height="54" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+            <circle id="thumbnail-pip" cx="113" cy="99" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1" display="none"/>
+            <g id="thumbnail-ready" display="none" pointer-events="none">
+              <rect x="80" y="58" width="38" height="16" fill="#071526" fill-opacity="0.88" stroke="#2EE8FF" stroke-width="1" rx="4" ry="4"/>
+              <text x="99" y="69.5" text-anchor="middle" font-family="Inter" font-size="10" font-weight="600" fill="#2EE8FF">Ready</text>
+            </g>
+            <text id="thumbnail-label" x="26" y="124" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
           </g>
         </g>
+        <rect id="frame-unit" x="144" y="44" width="784" height="608" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="10" ry="10"/>
+        <!-- Editor v2b: rules under the tabs and over the tools (#16344A). -->
+        <rect id="unit-rule-tabs" x="144" y="85" width="784" height="1" fill="#16344A"/>
+        <rect id="unit-rule-tools" x="144" y="522.5" width="784" height="1" fill="#16344A"/>
         <g id="clip-window">
           <rect x="152" y="88" width="768" height="432" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
           <clipPath id="clip-still-clip"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
@@ -229,66 +390,77 @@
           <g id="place-marks"></g>
           <g id="crosshair" display="none" pointer-events="none"></g>
         </g>
+        <rect id="tools" x="152" y="526" width="768" height="118" fill="#0A1C2E" rx="8" ry="8"/>
         <g id="timeline">
-          <rect x="152" y="530" width="768" height="52" fill="#0A1C2E" rx="8" ry="8"/>
-          <polygon id="timeline-play" role="button" points="169,548 184,556 169,564" fill="#E8F4FA"/>
           <rect id="timeline-track" x="196" y="554" width="712" height="4" fill="#16344A" rx="2" ry="2"/>
           <rect id="play-fill" x="196" y="554" width="0" height="4" fill="#2EE8FF" rx="2" ry="2" display="none"/>
           <g id="moment-ticks"></g>
-          <circle id="timeline-playhead" cx="204" cy="556" r="6" fill="#2EE8FF"/>
+          <circle id="timeline-playhead" cx="204" cy="556" r="6.5" fill="#FFFFFF" stroke="#2EE8FF" stroke-width="2"/>
         </g>
         <g id="frame-step">
-          <g id="step-back" role="button">
-            <rect x="152" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
-            <text x="166" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">‹</text>
+          <g id="step-back" role="button" aria-label="Frame back">
+            <circle cx="176" cy="610" r="16" fill="#0D2438" stroke="#16344A" stroke-width="1"/>
+            <path d="M181,603.5 L170,610 L181,616.5" fill="none" stroke="#E8F4FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </g>
-          <g id="step-forward" role="button">
-            <rect x="186" y="592" width="28" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="6" ry="6"/>
-            <text x="200" y="611" text-anchor="middle" font-family="Inter" font-size="16" font-weight="500" fill="#E8F4FA">›</text>
+          <g id="play-state" role="button" aria-label="Play" data-state="paused">
+            <circle cx="216" cy="610" r="16" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5"/>
+            <path id="play-icon" d="M211,603 L223,610 L211,617 Z" fill="#2EE8FF"/>
+            <g id="pause-icon" display="none">
+              <rect x="211" y="603.5" width="3.2" height="13" fill="#2EE8FF" rx="0.6" ry="0.6"/>
+              <rect x="217.8" y="603.5" width="3.2" height="13" fill="#2EE8FF" rx="0.6" ry="0.6"/>
+            </g>
           </g>
-          <text id="play-state" role="button" x="224" y="611" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA">Pause</text>
-          <text id="frame-indicator" x="920" y="611" text-anchor="end" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3">Frame 1</text>
+          <g id="step-forward" role="button" aria-label="Frame forward">
+            <circle cx="256" cy="610" r="16" fill="#0D2438" stroke="#16344A" stroke-width="1"/>
+            <path d="M251,603.5 L262,610 L251,616.5" fill="none" stroke="#E8F4FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <text id="frame-indicator" x="284" y="614" text-anchor="start" font-family="Inter" font-size="11" font-weight="500" fill="#8AA0B0">Frame 1</text>
         </g>
-        <g id="marks-rail">
-          <rect x="940" y="88" width="300" height="557" fill="#0A1C2E" rx="10" ry="10"/>
-          <rect id="row-highlight" x="950" y="146" width="280" height="54" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6" display="none"/>
-          <text id="marks-title" x="958" y="116" font-family="Rajdhani" font-size="18" font-weight="700" fill="#2EE8FF" text-anchor="start" letter-spacing="0.4">Marks</text>
-          <text id="marks-sub" x="958" y="136" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">By eye on this Clip</text>
-          <g id="mark-initial-ball-position" role="button">
-            <rect x="950" y="146" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="176" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="172" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Initial Ball Position</text>
-            <text id="status-initial-ball-position" x="988" y="190" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="204" width="264" height="1" fill="#16344A"/>
+        <g id="step-header" role="tablist">
+          <g id="step-1" class="step" data-step="1" role="tab" aria-label="Ball at Impact">
+            <rect class="step-tab" x="152" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="172" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="172" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">1</text>
+            <text class="step-label" x="190" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Ball at Impact</text>
           </g>
-          <g id="mark-impact-timing" role="button">
-            <rect x="950" y="204" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="234" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="230" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Impact Timing</text>
-            <text id="status-impact-timing" x="988" y="248" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="262" width="264" height="1" fill="#16344A"/>
+          <g id="step-2" class="step" data-step="2" role="tab" aria-label="Landing Spot">
+            <rect class="step-tab" x="346" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="366" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="366" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">2</text>
+            <text class="step-label" x="384" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Landing Spot</text>
           </g>
-          <g id="mark-landing-location" role="button">
-            <rect x="950" y="262" width="280" height="54" fill="#071526" fill-opacity="0"/>
-            <circle cx="972" cy="292" r="6.5" fill="none" stroke="#007A94" stroke-width="1.5"/>
-            <text x="988" y="288" font-family="Inter" font-size="14" font-weight="500" fill="#FFFFFF" text-anchor="start">Landing Location</text>
-            <text id="status-landing-location" x="988" y="306" font-family="Inter" font-size="12" font-weight="400" fill="#C9D8E3" text-anchor="start">Not marked yet</text>
-            <rect x="958" y="320" width="264" height="1" fill="#16344A"/>
+          <g id="step-3" class="step" data-step="3" role="tab" aria-label="Review &amp; Adjust">
+            <rect class="step-tab" x="540" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="560" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="560" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">3</text>
+            <text class="step-label" x="578" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Review &amp; Adjust</text>
           </g>
-          <g id="hang-time">
-            <rect x="952" y="513" width="276" height="116" fill="#0D2438" rx="8" ry="8"/>
-            <text id="hang-time-title" x="968" y="539" font-family="Rajdhani" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0.3">Hang Time</text>
+          <g id="step-4" class="step" data-step="4" role="tab" aria-label="Export">
+            <rect class="step-tab" x="734" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="754" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="754" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">4</text>
+            <text class="step-label" x="772" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Export</text>
           </g>
         </g>
-        <g id="selection-ui"></g>
-        <g id="message-5a" display="none">
-          <rect x="152" y="628" width="768" height="36" fill="#0D2438" stroke="#FFD60A" stroke-width="1" rx="8" ry="8"/>
-        </g>
+        <rect id="step-panel-bg" x="940" y="48" width="300" height="604" fill="#0A1C2E" rx="10" ry="10"/>
       </svg>
-      <input id="hang-time-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Hang Time" />
-      <span id="hang-time-unit">s</span>
-      <button type="button" id="hang-time-down" aria-label="Hang Time down">▾</button>
-      <button type="button" id="hang-time-up" aria-label="Hang Time up">▴</button>
+      <div id="step-title" hidden></div>
+      <p id="step-instruction"></p>
+      <p id="step-note"></p>
+      <div id="fit-progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-track"><div class="progress-fill"></div></div><span class="progress-text"></span></div>
+      <span id="hang-time-label" hidden>Hang Time</span>
+      <input id="hang-time-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Hang Time" hidden />
+      <span id="hang-time-unit" hidden>s</span>
+      <button type="button" id="hang-time-down" aria-label="Hang Time down" hidden>‹</button>
+      <button type="button" id="hang-time-up" aria-label="Hang Time up" hidden>›</button>
+      <span id="fade-after-label" hidden>Fade off after</span>
+      <input id="fade-after-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Fade off after" hidden />
+      <span id="fade-after-unit" hidden>s</span>
+      <button type="button" id="fade-after-down" aria-label="Fade off after down" hidden>‹</button>
+      <button type="button" id="fade-after-up" aria-label="Fade off after up" hidden>›</button>
+      <div id="export-progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-track"><div class="progress-fill"></div></div><span class="progress-text"></span></div>
+      <div id="panel-notes"></div>
+      <button type="button" id="step-commit"></button>
       <div id="hover-zoom" hidden>
         <canvas id="hover-zoom-canvas" width="168" height="94"></canvas>
         <span id="hover-zoom-h"></span>
@@ -319,6 +491,8 @@
     loadLocalScript("src/renderer.js");
     loadLocalScript("src/cashier.js");
     loadLocalScript("src/export-rules.js");
+    loadLocalScript("src/vendor/mp4box.all.min.js");
+    loadLocalScript("src/vendor/mp4-muxer.js");
     loadLocalScript("src/exporter.js");
     loadLocalScript("src/editor-ui.js");
 

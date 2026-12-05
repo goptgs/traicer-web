@@ -69,24 +69,22 @@ async function paintSamples(page, scale) {
   }, scale);
 }
 
-function expectWhite(pixel) {
-  expect(pixel.r).toBeGreaterThanOrEqual(245);
-  expect(pixel.g).toBeGreaterThanOrEqual(245);
-  expect(pixel.b).toBeGreaterThanOrEqual(245);
-}
+// Flow v2 look (PM, 4 Dec 2026, ruling 58): warm, tapered, soft glow.
+const TraiceStyle = require("../src/style.js");
 
-function expectCyan(pixel) {
-  expect(pixel.b).toBeGreaterThan(200);
-  expect(pixel.g).toBeGreaterThan(180);
-  expect(pixel.r).toBeLessThan(120);
-}
-
-function expectGlow(pixel) {
-  expect(pixel.r).toBeLessThan(60);
-  expect(pixel.g).toBeGreaterThanOrEqual(20);
+// The line itself: warm (red-orange to yellow), bright.
+function expectWarmCore(pixel) {
+  expect(pixel.r).toBeGreaterThanOrEqual(230);
+  expect(pixel.g).toBeGreaterThanOrEqual(90);
   expect(pixel.g).toBeLessThanOrEqual(200);
-  expect(pixel.b).toBeGreaterThanOrEqual(20);
-  expect(pixel.b).toBeLessThanOrEqual(200);
+  expect(pixel.b).toBeLessThanOrEqual(90);
+}
+
+// The glow beside the line: a dim warm colour.
+function expectWarmGlow(pixel) {
+  expect(pixel.r).toBeGreaterThan(pixel.b + 10);
+  expect(pixel.r).toBeGreaterThanOrEqual(pixel.g);
+  expect(pixel.r).toBeLessThan(230);
 }
 
 function expectBlack(pixel) {
@@ -95,30 +93,35 @@ function expectBlack(pixel) {
   expect(pixel.b).toBe(0);
 }
 
-test("svgGroup stacks glow, accent, then core", async ({ page }) => {
+test("svgGroup stacks a blurred glow, then the warm tapered core", async ({ page }) => {
   await openWithClip(page, "test-clips/c1382.mp4");
   const drawn = await page.evaluate((points) => {
     function read(scale) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       const group = window.TraiceStyle.svgGroup(document, points, scale, "traice");
       svg.appendChild(group);
-      const lines = [...group.querySelectorAll("polyline")];
+      const layer = (role) => {
+        const g = group.querySelector("g[data-role=" + role + "]");
+        return {
+          filter: g.getAttribute("filter"),
+          opacity: g.getAttribute("opacity"),
+          lines: [...g.querySelectorAll("line")].map((line) => ({
+            stroke: line.getAttribute("stroke"),
+            width: line.getAttribute("stroke-width"),
+            cap: line.getAttribute("stroke-linecap"),
+            ends: [line.getAttribute("x1"), line.getAttribute("y1"), line.getAttribute("x2"), line.getAttribute("y2")].join(" "),
+          })),
+        };
+      };
       const filter = group.querySelector("filter");
       const blur = group.querySelector("feGaussianBlur");
       return {
         attached: document.documentElement.contains(svg),
         id: group.getAttribute("id"),
         tags: [...group.children].map((node) => node.tagName.toLowerCase()),
-        lines: lines.map((line) => ({
-          stroke: line.getAttribute("stroke"),
-          width: line.getAttribute("stroke-width"),
-          opacity: line.getAttribute("opacity"),
-          cap: line.getAttribute("stroke-linecap"),
-          join: line.getAttribute("stroke-linejoin"),
-          fill: line.getAttribute("fill"),
-          filter: line.getAttribute("filter"),
-          points: line.getAttribute("points"),
-        })),
+        glow: layer("glow"),
+        core: layer("core"),
+        markers: group.querySelectorAll("circle, marker, polyline").length,
         stdDeviation: blur.getAttribute("stdDeviation"),
         colorInterpolation: filter.getAttribute("color-interpolation-filters"),
         filterId: filter.getAttribute("id"),
@@ -140,34 +143,49 @@ test("svgGroup stacks glow, accent, then core", async ({ page }) => {
     };
   }, ARC);
 
+  // Two segments. Along the line warm runs 0 to 1 and near 1 to 0, so
+  // the segments sit at warm 0.25 / 0.75 and near 0.75 / 0.25.
+  const colours = [TraiceStyle.colourAt(0.25), TraiceStyle.colourAt(0.75)];
+  const core1 = [TraiceStyle.widthAt(0.75, 1), TraiceStyle.widthAt(0.25, 1)].map((w) => String(Math.round(w * 1e6) / 1e6));
+  const glow1 = [TraiceStyle.widthAt(0.75, 1), TraiceStyle.widthAt(0.25, 1)].map((w) => String(Math.round(w * 2.6 * 1e6) / 1e6));
+  const core25 = [TraiceStyle.widthAt(0.75, 2.5), TraiceStyle.widthAt(0.25, 2.5)].map((w) => String(Math.round(w * 1e6) / 1e6));
+
   expect(drawn.scale1.attached).toBe(false);
   expect(drawn.scale1.id).toBe("traice");
-  expect(drawn.scale1.tags).toEqual(["defs", "polyline", "polyline", "polyline"]);
-  expect(drawn.scale1.lines.map((line) => line.stroke)).toEqual(["#1AD6F5", "#1AD6F5", "#FFFFFF"]);
-  expect(drawn.scale1.lines.map((line) => line.width)).toEqual(["8", "3.5", "1.5"]);
-  expect(drawn.scale1.lines.map((line) => line.opacity)).toEqual(["0.55", "1", "1"]);
-  expect(drawn.scale1.lines.map((line) => line.filter)).toEqual(["url(#traice-glow)", null, null]);
-  for (const line of drawn.scale1.lines) {
-    expect(line.cap).toBe("round");
-    expect(line.join).toBe("round");
-    expect(line.fill).toBe("none");
-    expect(line.points).toBe(ARC_POINTS);
-  }
-  expect(drawn.scale1.stdDeviation).toBe("2.2");
+  expect(drawn.scale1.tags).toEqual(["defs", "g", "g"]);
+  expect(drawn.scale1.markers).toBe(0);
+  expect(drawn.scale1.glow.filter).toBe("url(#traice-glow)");
+  expect(drawn.scale1.glow.opacity).toBe("0.42");
+  expect(drawn.scale1.core.filter).toBeNull();
+  expect(drawn.scale1.core.opacity).toBe("1");
+  expect(drawn.scale1.core.lines.map((line) => line.stroke)).toEqual(colours);
+  expect(drawn.scale1.glow.lines.map((line) => line.stroke)).toEqual(colours);
+  expect(drawn.scale1.core.lines.map((line) => line.width)).toEqual(core1);
+  expect(drawn.scale1.glow.lines.map((line) => line.width)).toEqual(glow1);
+  expect(drawn.scale1.core.lines.map((line) => line.ends)).toEqual([
+    "100.00 200.00 400.00 100.00",
+    "400.00 100.00 700.00 250.00",
+  ]);
+  for (const line of drawn.scale1.core.lines.concat(drawn.scale1.glow.lines)) expect(line.cap).toBe("round");
+  // Warm: red-orange at impact, toward yellow at the apex; thick near, thin far.
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  expect(rgb(colours[0])[0]).toBe(255);
+  expect(rgb(colours[1])[1]).toBeGreaterThan(rgb(colours[0])[1]);
+  expect(Number(core1[0])).toBeGreaterThan(Number(core1[1]));
+  expect(drawn.scale1.stdDeviation).toBe("2.6");
   expect(drawn.scale1.colorInterpolation).toBe("sRGB");
   expect(drawn.scale1.filterId).toBe("traice-glow");
   expect(drawn.scale1.region).toEqual({ x: "-20%", y: "-20%", width: "140%", height: "140%" });
 
-  expect(drawn.scale25.lines.map((line) => line.width)).toEqual(["20", "8.75", "3.75"]);
-  expect(drawn.scale25.stdDeviation).toBe("5.5");
-  expect(drawn.scale25.lines.map((line) => line.opacity)).toEqual(["0.55", "1", "1"]);
-  expect(drawn.scale25.lines.map((line) => line.stroke)).toEqual(["#1AD6F5", "#1AD6F5", "#FFFFFF"]);
+  expect(drawn.scale25.core.lines.map((line) => line.width)).toEqual(core25);
+  expect(drawn.scale25.stdDeviation).toBe("6.5");
+  expect(drawn.scale25.core.lines.map((line) => line.stroke)).toEqual(colours);
 
   expect(drawn.empty).toEqual({ tag: "g", children: 0, id: "empty" });
   expect(drawn.one).toEqual({ tag: "g", children: 0 });
 });
 
-test("strokeCanvas paints the core, the accent, and the glow", async ({ page }) => {
+test("strokeCanvas paints the warm core and the glow", async ({ page }) => {
   await openWithClip(page, "test-clips/c1382.mp4");
   const scale1 = await paintSamples(page, 1);
   expect(scale1.restored).toEqual({
@@ -178,15 +196,13 @@ test("strokeCanvas paints the core, the accent, and the glow", async ({ page }) 
   });
   expect(scale1.blankAlpha).toBe(0.4);
   expect(scale1.untouched).toEqual([255, 0, 0]);
-  expectWhite(scale1.core);
-  expectCyan(scale1.outer);
-  expectGlow(scale1.glow);
+  expectWarmCore(scale1.core);
+  expectWarmGlow(scale1.glow);
   expectBlack(scale1.clear);
 
   const scale5 = await paintSamples(page, 5);
-  expectWhite(scale5.core);
-  expectCyan(scale5.outer);
-  expectGlow(scale5.glow);
+  expectWarmCore(scale5.core);
+  expectWarmGlow(scale5.glow);
   expectBlack(scale5.clear);
 
   fs.writeFileSync("proof/t07/pixels.json", JSON.stringify({ scale1, scale5 }, null, 2) + "\n");
@@ -199,7 +215,7 @@ test("__clipStyle is the frozen default Style", async ({ page }) => {
     return {
       id: style.id,
       frozen: Object.isFrozen(style),
-      layersFrozen: Object.isFrozen(style.layers) && style.layers.every((layer) => Object.isFrozen(layer)),
+      layersFrozen: ["gradient", "taper", "glow", "core"].every((name) => Object.isFrozen(style[name])),
       referenceFrozen: Object.isFrozen(style.reference),
       same: style === window.TraiceStyle.DEFAULT,
     };
@@ -219,11 +235,11 @@ test("T07-no pick", async ({ page }) => {
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("#screen-a svg text")).toHaveText([
     "TrAIcer",
-    "Load up your shot clip(s) to start traicing",
-    "It's most optimal to just load videos of your trimmed shot(s)",
+    "Upload your shot clips to start.",
+    "Works best with clips trimmed to one shot.",
     "UPLOAD",
   ]);
-  expect(screenAHash()).toBe("9b34d980e0b226469341f96448c35bbbbc3154fdb4eca24812c52d7fd2508b4e");
+  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
 
   await openWithClip(page, "test-clips/c1382.mp4");
   const text = await page.locator("#screen-editor").innerText();
