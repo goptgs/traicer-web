@@ -16,27 +16,10 @@ const LANDSCAPE = { width: 1280, height: 720 };
 const FRAME_COUNT = 240;
 const OPEN_7 = "This Clip has no Traicer yet, so it cannot be Exported.";
 const OPEN_8 = "You have no Token, so this Traicer cannot be Exported.";
-const USES = "Export uses 1 Token.";
-const RECT = {
-  x: "152",
-  y: "628",
-  width: "768",
-  height: "36",
-  rx: "8",
-  ry: "8",
-  fill: "#0D2438",
-  stroke: "#FFD60A",
-  "stroke-width": "1",
-};
-const TEXT_ATTRS = {
-  id: "export-reason-text",
-  x: "166",
-  y: "658",
-  "font-family": "Inter",
-  "font-size": "12",
-  "font-weight": "500",
-  fill: "#E8F4FA",
-};
+const USES = "Uses 1 Token";
+// PM, 5 Dec 2026: the reason is a note in the panel on the right, not a
+// band under the picture.
+const PANEL = { left: 958, right: 1222, top: 48, bottom: 652 };
 
 test.describe.configure({ mode: "serial", timeout: 180000 });
 
@@ -141,36 +124,32 @@ function expectAvailable(look) {
     fill: "#2EE8FF",
     stroke: null,
     strokeWidth: null,
-    text: "Export (1 Token)",
-    textFill: "#0A1A2C",
+    text: "Export",
+    textFill: "#071526",
   });
 }
 
 async function reasonGeometry(page) {
-  return page.locator("#export-reason").evaluate((group) => {
-    function attrs(node) {
-      const out = {};
-      for (const attr of node.attributes) out[attr.name] = attr.value;
-      return out;
-    }
-    const rect = group.querySelector("rect");
+  return page.locator("#export-reason").evaluate((note) => {
+    const box = note.getBoundingClientRect();
     const text = document.getElementById("export-reason-text");
     return {
-      group: attrs(group),
-      rect: attrs(rect),
-      text: attrs(text),
+      inPanel: note.parentElement && note.parentElement.id === "panel-notes",
+      box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+      role: note.getAttribute("role"),
       textValue: text.textContent,
-      childTags: [...group.children].map((child) => child.tagName.toLowerCase()),
     };
   });
 }
 
 function expectGeometry(got, line) {
-  expect(got.group).toEqual({ id: "export-reason" });
-  expect(got.rect).toEqual(RECT);
-  expect(got.text).toEqual(TEXT_ATTRS);
+  expect(got.inPanel).toBe(true);
+  expect(got.role).toBe("status");
+  expect(got.box.left).toBeGreaterThanOrEqual(PANEL.left - 0.5);
+  expect(got.box.right).toBeLessThanOrEqual(PANEL.right + 0.5);
+  expect(got.box.top).toBeGreaterThanOrEqual(PANEL.top);
+  expect(got.box.bottom).toBeLessThanOrEqual(PANEL.bottom);
   expect(got.textValue).toBe(line);
-  expect(got.childTags).toEqual(["rect", "text"]);
 }
 
 async function editorLines(page) {
@@ -180,7 +159,7 @@ async function editorLines(page) {
 
 async function clickExport(page) {
   const started = Date.now();
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   return started;
 }
 
@@ -286,14 +265,11 @@ test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
 
-  // Ball at impact, then a Landing Location: still no Traicer.
+  // Ball at Impact (one click): still no Traicer. The Landing Spot click
+  // makes one, so the line stays only up to here.
   const ibp = drive.appPoint(480, 520, LANDSCAPE);
   await markFrame(page, ibp[0], ibp[1], 40);
-  await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await drive.commitStep(page);
-  await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  const ll = drive.appPoint(768, 295, LANDSCAPE);
-  await page.mouse.click(ll[0], ll[1]);
+  await expect(page.locator("#step-2")).toHaveAttribute("aria-current", "step");
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expect(page.locator("#hang-time-input")).toHaveValue("");
@@ -312,13 +288,13 @@ test("T11-C / U2 no Token keeps Export from happening", async ({ page }) => {
   await page.mouse.move(30, 760);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");
   await expect(page.locator("#token-balance")).toHaveAttribute("fill", "#FFD60A");
-  expectDimmed(await exportLook(page), "Export (1 Token)");
+  expectDimmed(await exportLook(page), "Export");
   await expect(page.locator("#export-reason")).toHaveCount(0);
 
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
   await expect(page.locator("#export-helper")).toHaveCount(0);
-  expectDimmed(await exportLook(page), "Export (1 Token)");
+  expectDimmed(await exportLook(page), "Export");
   await expectNoDownloadSince(page, downloads, started);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");
   await expect(page.locator("#token-balance")).toHaveAttribute("fill", "#FFD60A");
@@ -330,13 +306,12 @@ test("T11-C / U2 no Token keeps Export from happening", async ({ page }) => {
   await page.mouse.click(next[0], next[1]);
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason")).toHaveCount(0);
-  await drive.commitStep(page);
 
   await ready(page);
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason")).toHaveCount(0);
-  expectDimmed(await exportLook(page), "Export (1 Token)");
-  await page.mouse.click(1206, 28);
+  expectDimmed(await exportLook(page), "Export");
+  await page.mouse.click(856, 605);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
   await expect(page.locator("#token-balance")).toHaveText("0 Tokens");
   await expectStoredNothing(page);

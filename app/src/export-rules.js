@@ -34,8 +34,13 @@
 }(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  var USES_TOKEN = "Export uses 1 Token.";
-  var UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+  // Under the Export button (PM, 5 Dec 2026): what the next Export uses.
+  var USES_TOKEN = "Uses 1 Token";
+  var UNCHANGED = "Unchanged: uses no Token";
+  // In the panel, after a save: what that Export used. Both come from the
+  // availability decision the Export ran with (outcomeText(collects)).
+  var EXPORTED_PAID = "Exported. 1 Token used.";
+  var EXPORTED_COPY = "Exported an unchanged copy. No Token used.";
   var NO_TRAICER = "This Clip has no Traicer yet, so it cannot be Exported.";
   var NO_TOKEN = "You have no Token, so this Traicer cannot be Exported.";
   var CLIP_SUFFIX = " CLIP.mp4";
@@ -49,7 +54,7 @@
     var positions = (handOff["Tracked Ball Positions"] || []).map(function (item) {
       return [item.frame, item.x, item.y, !!item.corrected];
     });
-    return JSON.stringify([
+    var key = [
       initial.x,
       initial.y,
       impact.frame,
@@ -61,7 +66,10 @@
       traicer.clip.name,
       traicer.style.id,
       positions,
-    ]);
+    ];
+    // Fade off after changes the Traicer (PM, 5 Dec 2026).
+    if (typeof traicer.fadeAfter === "number") key.push(traicer.fadeAfter);
+    return JSON.stringify(key);
   }
 
   function stemOf(clipName) {
@@ -96,6 +104,10 @@
     return USES_TOKEN;
   }
 
+  function outcomeText(collected) {
+    return collected ? EXPORTED_PAID : EXPORTED_COPY;
+  }
+
   function balanceText(n) {
     if (n === 1) return "1 Token";
     return n + " Tokens";
@@ -128,6 +140,9 @@
   return {
     USES_TOKEN: USES_TOKEN,
     UNCHANGED: UNCHANGED,
+    EXPORTED_PAID: EXPORTED_PAID,
+    EXPORTED_COPY: EXPORTED_COPY,
+    outcomeText: outcomeText,
     NO_TRAICER: NO_TRAICER,
     NO_TOKEN: NO_TOKEN,
     traicerKey: traicerKey,

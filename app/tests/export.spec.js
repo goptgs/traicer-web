@@ -15,8 +15,8 @@ const NAMED = "test-clips/2026.09.26 Test Hole 1 Shot 1 CLIP.mp4";
 const PORTRAIT = "test-clips/portrait-ball.mp4";
 const LANDSCAPE = { width: 1280, height: 720 };
 const PORTRAIT_SIZE = { width: 360, height: 640 };
-const USES = "Export uses 1 Token.";
-const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const USES = "Uses 1 Token";
+const UNCHANGED = "Unchanged: uses no Token";
 const FILENAME = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4";
 
 test.describe.configure({ mode: "serial", timeout: 180000 });
@@ -179,32 +179,28 @@ test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ 
   await page.mouse.move(30, 760);
   const helper = page.locator("#export-helper");
   await expect(helper).toHaveText(USES);
-  const described = await helper.evaluate((node) => ({
-    x: node.getAttribute("x"),
-    y: node.getAttribute("y"),
-    fontFamily: node.getAttribute("font-family"),
-    fontSize: node.getAttribute("font-size"),
-    fontWeight: node.getAttribute("font-weight"),
-    fill: node.getAttribute("fill"),
-  }));
-  expect(described).toEqual({
-    x: "152",
-    y: "658",
-    fontFamily: "Inter",
-    fontSize: "13",
-    fontWeight: "400",
-    fill: "#C9D8E3",
+  // PM, 5 Dec 2026: small text under the Export button.
+  const described = await page.evaluate(() => {
+    const helperBox = document.getElementById("export-helper").getBoundingClientRect();
+    const buttonBox = document.querySelector("#export rect").getBoundingClientRect();
+    const style = getComputedStyle(document.getElementById("export-helper"));
+    return {
+      under: helperBox.top >= buttonBox.bottom - 0.5 && helperBox.top - buttonBox.bottom < 12,
+      centred: Math.abs((helperBox.left + helperBox.right) / 2 - (buttonBox.left + buttonBox.right) / 2) < 1,
+      color: style.color,
+    };
   });
+  expect(described).toEqual({ under: true, centred: true, color: "rgb(138, 160, 176)" });
   const paused = await helper.textContent();
   const frameBefore = await page.locator("#frame-indicator").textContent();
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await page.waitForFunction((start) => {
     const label = document.getElementById("frame-indicator");
     return !!(label && label.textContent !== start);
   }, frameBefore);
   const playing = await helper.textContent();
-  await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await page.mouse.click(216, 610);
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   const pausedAgain = await helper.textContent();
   expect(playing).toBe(paused);
   expect(pausedAgain).toBe(paused);
@@ -225,14 +221,14 @@ test("T10-C1 no Token is collected before an Export", async ({ page }) => {
   await page.mouse.click(drive.frameToX(120, 240), 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 120");
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await page.waitForFunction(() => {
     const label = document.getElementById("frame-indicator");
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
     return frame > 40;
   }, null, { timeout: 20000 });
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   expect(downloads).toEqual([]);
 });
 
@@ -245,7 +241,7 @@ test("T10-D Export one Traicer and collect one Token", async ({ page }) => {
   await ready(page);
   await page.mouse.move(30, 760);
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   let download;
   try {
     download = await downloadPromise;
@@ -311,7 +307,7 @@ test("T10-38 9:16 keeps the Clip's picture shape", async ({ page }) => {
   await ready(page);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   let download;
   try {
     download = await downloadPromise;
@@ -336,7 +332,7 @@ test("T10-Clip unchanged", async ({ page }) => {
   await markLandscape(page);
   await ready(page);
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   try {
     await downloadPromise;
   } catch (err) {
@@ -384,7 +380,7 @@ test("T10-S Chrome: the save dialog opens in the click, then the file is written
   page.on("download", (d) => downloads.push(d));
   await markLandscape(page);
   await ready(page);
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   await page.waitForFunction(() => window.__events.includes("closed"), null, { timeout: 60000 });
   const events = await page.evaluate(() => window.__events);
   expect(events[0]).toBe("picker:" + FILENAME);
@@ -403,7 +399,7 @@ test("T10-S closing the save dialog exports nothing, takes no Token and shows no
   page.on("download", (d) => downloads.push(d));
   await markLandscape(page);
   await ready(page);
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   await page.waitForFunction(() => window.__events.length >= 1);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
@@ -421,7 +417,7 @@ test("T10-E an encoder failure says the Export didn't finish and takes no Token"
   page.on("download", (d) => downloads.push(d));
   await markLandscape(page);
   await ready(page);
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   await expect(page.locator("#export-error")).toHaveText(FAILED, { timeout: 60000 });
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(USES);
@@ -454,47 +450,98 @@ test("T10-E a Clip neither WebCodecs nor the video can decode: a plain line and 
   await markLandscape(page);
   await ready(page);
   await page.evaluate(() => { window.__exporting = true; });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   await expect(page.locator("#export-error")).toHaveText("This browser can't read this Clip's video to export it. No Token was taken.", { timeout: 60000 });
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   expect(downloads).toEqual([]);
 });
 
-// PM, 4 Dec 2026: "Continue to Export" at the end of Watch starts the
-// Export in one click, by the same path as the button at the top right.
-test("T10-W Continue to Export opens the save dialog and Exports in one click", async ({ page }) => {
+// PM, 5 Dec 2026: Review & Adjust has one primary button, Export, at the
+// right end of the tools row ("Uses 1 Token" under it). It starts the
+// Export directly, by the same path as the Export tab.
+async function exportedCount(page, n) {
+  await page.waitForFunction((count) => window.__events.filter((e) => e === "closed").length >= count, n, { timeout: 60000 });
+}
+
+test("T10-W the Review & Adjust Export button opens the save dialog and Exports in one click", async ({ page }) => {
   await stubPicker(page, false);
   const downloads = [];
   page.on("download", (d) => downloads.push(d));
   await markLandscape(page);
   await ready(page);
-  await expect(page.locator("#step-commit")).toHaveText("Continue to Export");
-  await page.locator("#step-commit").click();
-  // Step 4 opens with the Export already running: no stale instruction
-  // to press a button (PM, 4 Dec 2026).
-  await expect(page.locator("#step-title")).toContainText("Export");
+  await expect(page.locator("#step-3")).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#export text")).toHaveText("Export");
+  await expect(page.locator("#export-helper")).toHaveText(USES);
+  await expect(page.locator("#step-commit")).toBeHidden();
+  await page.mouse.click(856, 605);
+  // The Export tab opens with the Export already running.
+  await expect(page.locator("#step-4")).toHaveAttribute("aria-current", "step");
   await expect(page.locator("#step-instruction")).toHaveText("");
-  await page.waitForFunction(() => window.__events.includes("closed"), null, { timeout: 60000 });
+  await exportedCount(page, 1);
   const events = await page.evaluate(() => window.__events);
   expect(events[0]).toBe("picker:" + FILENAME);
   expect(events.filter((e) => e.startsWith("picker:")).length).toBe(1);
   expect(events).toContain("record");
   await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#step-4")).toHaveAttribute("data-checked", "true");
+  await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#export-error")).toHaveCount(0);
   expect(downloads).toEqual([]);
 });
 
-test("T10-W Continue to Export, then closing the save dialog: nothing Exported, no Token", async ({ page }) => {
+test("T10-W the Export tab starts the Export the same way", async ({ page }) => {
+  await stubPicker(page, false);
+  await markLandscape(page);
+  await ready(page);
+  await page.locator("#step-4").click();
+  await exportedCount(page, 1);
+  expect((await page.evaluate(() => window.__events))[0]).toBe("picker:" + FILENAME);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
+});
+
+test("T10-W Export, then closing the save dialog: nothing Exported, no Token", async ({ page }) => {
   await stubPicker(page, true);
   await markLandscape(page);
   await ready(page);
-  await page.locator("#step-commit").click();
+  await page.mouse.click(856, 605);
   await page.waitForFunction(() => window.__events.length >= 1);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-error")).toHaveCount(0);
+  await expect(page.locator("#export-outcome")).toHaveCount(0);
   await expect(page.locator("#export-helper")).toHaveText(USES);
+});
+
+// 5 Dec 2026 (the 08:52 report): the line after an Export and the Token
+// taken come from the same decision. First Export: 1 Token and "1 Token
+// used". The same Traicer again: no Token and "No Token used". A change:
+// 1 Token again.
+test("T10-T the Export line and the Token balance agree: first, unchanged, changed", async ({ page }) => {
+  await stubPicker(page, false);
+  await markLandscape(page);
+  await ready(page);
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await page.mouse.click(856, 605);
+  await exportedCount(page, 1);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
+
+  await page.mouse.click(856, 605);
+  await exportedCount(page, 2);
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#export-outcome")).toHaveText("Exported an unchanged copy. No Token used.");
+  await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
+
+  // A change (Fade off after) makes a new Traicer.
+  await page.locator("#fade-after-input").fill("2.0");
+  await page.locator("#fade-after-input").blur();
+  await expect(page.locator("#export-outcome")).toHaveCount(0);
+  await expect(page.locator("#export-helper")).toHaveText(USES);
+  await page.mouse.click(856, 605);
+  await exportedCount(page, 3);
+  await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
+  await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
 });

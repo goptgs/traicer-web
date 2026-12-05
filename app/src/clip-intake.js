@@ -213,7 +213,7 @@
     };
   }
 
-  function timingFromTrak(bytes, trak) {
+  function timingFromTrak(bytes, trak, movieTimescale) {
     var mdia = findChild(bytes, trak, "mdia");
     if (!mdia) return null;
     var hdlr = findChild(bytes, mdia, "hdlr");
@@ -227,7 +227,101 @@
     if (!stbl) throw fail("not ISO");
     var stts = findChild(bytes, stbl, "stts");
     if (!stts) throw fail("not ISO");
-    return rateFromStts(bytes, stts, mediaHeader(bytes, mdhd));
+    var header = mediaHeader(bytes, mdhd);
+    var timing = rateFromStts(bytes, stts, header);
+    // The Clip as it plays: only the frames inside the edit list's window
+    // (PM, 5 Dec 2026: a trimmed Clip showed 736 samples, 715 frames).
+    var presented = presentedCount(bytes, trak, stbl, stts, header.timescale, movieTimescale);
+    timing.sampleCount = timing.frameCount;
+    if (presented !== null && presented >= 2) timing.frameCount = presented;
+    return timing;
+  }
+
+  function readI32(bytes, offset) {
+    var value = readU32(bytes, offset);
+    return value > 0x7fffffff ? value - 0x100000000 : value;
+  }
+
+  // The first edit with a media time: where presentation starts in the
+  // track and how long it lasts, in the track's own units. null: no list.
+  function editWindow(bytes, trak, mediaScale, movieScale) {
+    var edts = findChild(bytes, trak, "edts");
+    var elst = edts ? findChild(bytes, edts, "elst") : null;
+    if (!elst || elst.payload + 8 > elst.end) return null;
+    var version = bytes[elst.payload];
+    var count = readU32(bytes, elst.payload + 4);
+    var size = version === 1 ? 20 : 12;
+    var index;
+    for (index = 0; index < count; index += 1) {
+      var at = elst.payload + 8 + index * size;
+      if (at + size > elst.end) return null;
+      var duration;
+      var mediaTime;
+      if (version === 1) {
+        duration = Number(readU64(bytes, at));
+        var high = readI32(bytes, at + 8);
+        mediaTime = high * 4294967296 + readU32(bytes, at + 12);
+      } else {
+        duration = readU32(bytes, at);
+        mediaTime = readI32(bytes, at + 4);
+      }
+      if (mediaTime >= 0) {
+        return {
+          start: mediaTime,
+          length: duration > 0 && movieScale ? duration * mediaScale / movieScale : Infinity,
+        };
+      }
+    }
+    return null;
+  }
+
+  // Samples whose presentation starts inside the edit window, as a
+  // browser's <video> and the Exporter present them. null: no edit list.
+  function presentedCount(bytes, trak, stbl, stts, mediaScale, movieScale) {
+    var edit = editWindow(bytes, trak, mediaScale, movieScale);
+    if (!edit) return null;
+    var deltas = [];
+    var entries = readU32(bytes, stts.payload + 4);
+    var index;
+    var k;
+    for (index = 0; index < entries; index += 1) {
+      var at = stts.payload + 8 + index * 8;
+      var n = readU32(bytes, at);
+      var delta = readU32(bytes, at + 4);
+      for (k = 0; k < n; k += 1) deltas.push(delta);
+    }
+    var offsets = null;
+    var ctts = findChild(bytes, stbl, "ctts");
+    if (ctts && ctts.payload + 8 <= ctts.end) {
+      offsets = [];
+      var cEntries = readU32(bytes, ctts.payload + 4);
+      for (index = 0; index < cEntries; index += 1) {
+        var cAt = ctts.payload + 8 + index * 8;
+        if (cAt + 8 > ctts.end) break;
+        var cn = readU32(bytes, cAt);
+        var off = readI32(bytes, cAt + 4);
+        for (k = 0; k < cn; k += 1) offsets.push(off);
+      }
+    }
+    var tolerance = mediaScale / 1e6;
+    var dts = 0;
+    var count = 0;
+    for (index = 0; index < deltas.length; index += 1) {
+      var cts = dts + (offsets && index < offsets.length ? offsets[index] : 0);
+      var shown = cts - edit.start;
+      if (shown >= -tolerance && shown < edit.length - tolerance) count += 1;
+      dts += deltas[index];
+    }
+    return count;
+  }
+
+  function movieTimescaleOf(bytes, moov) {
+    var mvhd = findChild(bytes, moov, "mvhd");
+    if (!mvhd) return 0;
+    var version = bytes[mvhd.payload];
+    var at = version === 1 ? mvhd.payload + 20 : mvhd.payload + 12;
+    if (at + 4 > mvhd.end) return 0;
+    return readU32(bytes, at);
   }
 
   function parseMoov(bytes) {
@@ -241,7 +335,7 @@
       if (list[index].type === "trak") traks.push(list[index]);
     }
     for (index = 0; index < traks.length; index += 1) {
-      var timing = timingFromTrak(bytes, traks[index]);
+      var timing = timingFromTrak(bytes, traks[index], movieTimescaleOf(bytes, moov));
       if (timing) return timing;
     }
     throw fail("no vide track");

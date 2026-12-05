@@ -17,8 +17,8 @@ const LANDSCAPE = { width: 1280, height: 720 };
 const FRAME_COUNT = 240;
 const FILENAME_V1 = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4";
 const FILENAME_V2 = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v2.mp4";
-const USES = "Export uses 1 Token.";
-const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const USES = "Uses 1 Token";
+const UNCHANGED = "Unchanged: uses no Token";
 const LL = drive.appPoint(768, 295, LANDSCAPE);
 const NEXT = drive.appPoint(960, 360, LANDSCAPE);
 
@@ -143,7 +143,7 @@ test.describe("paid iteration", () => {
 
   async function paidExport(filename) {
     const pending = page.waitForEvent("download", { timeout: 30000 });
-    await page.mouse.click(1206, 28);
+    await page.mouse.click(856, 605);
     let download;
     try {
       download = await pending;
@@ -201,8 +201,8 @@ test.describe("paid iteration", () => {
     await page.mouse.move(30, 760);
     await expect(page.locator("#export-helper")).toHaveText(USES);
     const pausedHelper = await page.locator("#export-helper").textContent();
-    await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Play");
+    await page.mouse.click(216, 610);
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
     await page.waitForFunction(() => {
       const label = document.getElementById("frame-indicator");
       const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -213,8 +213,8 @@ test.describe("paid iteration", () => {
     expect(playingHelper).toBe(USES);
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
-    await page.mouse.click(174, 556);
-    await expect(page.locator("#play-state")).toHaveText("Pause");
+    await page.mouse.click(216, 610);
+    await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
     await expect(page.locator("#export-helper")).toHaveText(USES);
     await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
 
@@ -245,7 +245,7 @@ test.describe("paid iteration", () => {
 
   test("T13-copy of v2", async () => {
     const pending = page.waitForEvent("download", { timeout: 3000 });
-    await page.mouse.click(1206, 28);
+    await page.mouse.click(856, 605);
     const download = await pending;
     expect(download.suggestedFilename()).toBe(FILENAME_V2);
     const copyPath = "test-clips/t13-v2-copy.mp4";

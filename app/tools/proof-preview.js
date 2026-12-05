@@ -87,7 +87,7 @@ async function main() {
     }));
 
     await goToFrame(page, 1, frameCount);
-    await page.mouse.click(174, 556);
+    await page.mouse.click(216, 610);
     await page.waitForFunction((limit) => {
       const label = document.getElementById("frame-indicator");
       const video = document.getElementById("clip-video");
@@ -104,7 +104,7 @@ async function main() {
     await page.waitForFunction((n) => {
       const label = document.getElementById("frame-indicator");
       const word = document.getElementById("play-state");
-      return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
+      return !!(label && word && label.textContent === "Frame " + n && word.getAttribute("data-state") === "paused");
     }, frameCount, { timeout: 20000 });
     await page.screenshot({ path: path.join(out, "C-after-landing.png"), animations: "disabled" });
     const stateC = await page.evaluate(() => ({

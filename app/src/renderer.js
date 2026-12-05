@@ -31,6 +31,13 @@
   var ORIGIN_Y = 88;
   var EXAMPLE_TOKENS = 10;
   var CHIP_TEXT = "Working out your Traice\u2026";
+  // Fade off after (PM, 5 Dec 2026): the Traice holds this long after
+  // the landing frame, then fades out over FADE_SECONDS, as (1 - u)^2
+  // (the earlier editor's trailOpacity: hold 1 s, fade 0.5 s).
+  var FADE_AFTER_DEFAULT = 1.0;
+  var FADE_AFTER_MAX = 3;
+  var FADE_SECONDS = 0.5;
+  var activeFade = FADE_AFTER_DEFAULT;
 
   var phase = "none";
   var shownGeneration = 0;
@@ -106,6 +113,19 @@
       x: ORIGIN_X + (pt.x * drawnWidth + offsetX),
       y: ORIGIN_Y + (pt.y * drawnHeight + offsetY),
     };
+  }
+
+  // Opacity of the whole Traice on `frame`: 1 until Fade off after has
+  // passed since the landing frame, then down to 0 over FADE_SECONDS.
+  function fadeOpacity(flightFit, frame, fadeAfter) {
+    if (!flightFit || typeof fadeAfter !== "number" || typeof frame !== "number") return 1;
+    var rate = flightFit.frameRate;
+    if (!rate || !rate.numerator) return 1;
+    var since = (frame - flightFit.endFrame) * rate.denominator / rate.numerator;
+    if (since <= fadeAfter) return 1;
+    var u = (since - fadeAfter) / FADE_SECONDS;
+    if (u >= 1) return 0;
+    return (1 - u) * (1 - u);
   }
 
   function pointsUpTo(flightFit, frame) {
@@ -321,6 +341,8 @@
     var scale = styleApi().scaleFor(drawn.width, drawn.height);
     var group = styleApi().svgGroup(root.document, appPoints, scale, "traice");
     group.setAttribute("pointer-events", "none");
+    var opacity = phase === "ready" && activeFit ? fadeOpacity(activeFit, lastFrame, activeFade) : 1;
+    if (opacity < 1) group.setAttribute("opacity", String(Math.round(opacity * 1000) / 1000));
     var wrap = ensureLayer();
     var old = root.document.getElementById("traice");
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -388,7 +410,7 @@
       rect.setAttribute("fill", "#2EE8FF");
       rect.removeAttribute("stroke");
       rect.removeAttribute("stroke-width");
-      label.setAttribute("fill", "#0A1A2C");
+      label.setAttribute("fill", "#071526");
     } else {
       rect.setAttribute("fill", "#0A1C2E");
       rect.setAttribute("stroke", "#16344A");
@@ -407,12 +429,14 @@
     var wordmark = root.document.getElementById("editor-wordmark");
     var balance = element("text");
     balance.setAttribute("id", "token-balance");
-    balance.setAttribute("x", "1108");
-    balance.setAttribute("y", "35");
-    balance.setAttribute("text-anchor", "end");
+    // Editor v2 mockup: the balance in a pill, top right; Export is the
+    // one primary button, at the right end of the tools row.
+    balance.setAttribute("x", "1181");
+    balance.setAttribute("y", "24.5");
+    balance.setAttribute("text-anchor", "middle");
     balance.setAttribute("font-family", "Inter");
-    balance.setAttribute("font-size", "14");
-    balance.setAttribute("font-weight", "500");
+    balance.setAttribute("font-size", "12");
+    balance.setAttribute("font-weight", "600");
     balance.setAttribute("fill", tokenFill(EXAMPLE_TOKENS));
     balance.textContent = tokenText(EXAMPLE_TOKENS);
     var button = element("g");
@@ -420,23 +444,22 @@
     button.setAttribute("role", "button");
     button.setAttribute("aria-disabled", "true");
     var rect = element("rect");
-    rect.setAttribute("x", "1120");
-    rect.setAttribute("y", "12");
-    rect.setAttribute("width", "140");
-    rect.setAttribute("height", "32");
+    rect.setAttribute("x", "792");
+    rect.setAttribute("y", "588");
+    rect.setAttribute("width", "128");
+    rect.setAttribute("height", "34");
     rect.setAttribute("rx", "6");
     rect.setAttribute("ry", "6");
     rect.setAttribute("fill", "#0A1C2E");
     rect.setAttribute("stroke", "#16344A");
     rect.setAttribute("stroke-width", "1");
     var label = element("text");
-    label.setAttribute("x", "1190");
-    label.setAttribute("y", "33");
+    label.setAttribute("x", "856");
+    label.setAttribute("y", "610");
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("font-family", "Rajdhani");
-    label.setAttribute("font-size", "15");
+    label.setAttribute("font-size", "16");
     label.setAttribute("font-weight", "700");
-    label.setAttribute("letter-spacing", "0.4");
     label.setAttribute("fill", "#C9D8E3");
     label.textContent = "Export";
     button.appendChild(rect);
@@ -445,8 +468,10 @@
       event.preventDefault();
       event.stopPropagation();
     });
-    wordmark.insertAdjacentElement("afterend", button);
-    wordmark.insertAdjacentElement("afterend", balance);
+    var pill = root.document.getElementById("token-pill");
+    var tools = root.document.getElementById("frame-step");
+    (tools || wordmark).insertAdjacentElement("afterend", button);
+    (pill || wordmark).insertAdjacentElement("afterend", balance);
   }
 
   function setNone() {
@@ -490,6 +515,7 @@
       flightFit: flightFit,
       style: activeStyle,
       clip: activeClip,
+      fadeAfter: activeFade,
     });
     paintExport(true);
     removeChip();
@@ -555,6 +581,25 @@
     becomeWaiting(gen, record);
   }
 
+  // Fade off after changes only how the Traice fades: no refit. The
+  // Traicer changes with it (the Export draws the same fade).
+  function setFade(seconds) {
+    var value = Math.max(0, Math.min(FADE_AFTER_MAX, Math.round(Number(seconds) * 10) / 10));
+    if (!(value >= 0) || value === activeFade) return activeFade;
+    activeFade = value;
+    if (currentTraicer) {
+      var next = {};
+      Object.keys(currentTraicer).forEach(function (key) { next[key] = currentTraicer[key]; });
+      next.fadeAfter = activeFade;
+      currentTraicer = deepFreeze(next);
+      paintFrame(lastFrame);
+      emitChange();
+    } else if (attached) {
+      paintFrame(lastFrame);
+    }
+    return activeFade;
+  }
+
   function frameShown(frame) {
     if (!attached) return;
     paintFrame(frame);
@@ -584,6 +629,12 @@
 
   return {
     EXAMPLE_TOKENS: EXAMPLE_TOKENS,
+    FADE_AFTER_DEFAULT: FADE_AFTER_DEFAULT,
+    FADE_AFTER_MAX: FADE_AFTER_MAX,
+    FADE_SECONDS: FADE_SECONDS,
+    fadeOpacity: fadeOpacity,
+    setFade: setFade,
+    fadeAfter: function () { return activeFade; },
     pictureToApp: pictureToApp,
     pointsUpTo: pointsUpTo,
     styledPoints: styledPoints,

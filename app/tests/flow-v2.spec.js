@@ -1,9 +1,11 @@
 /*
- * Test S3-FlowV2, as changed by the PM on 4 Dec 2026, 8:24 AM ET:
- * four steps (1 Ball at impact, 2 Landing, 3 Watch, 4 Export). The
- * Flight Modeller tracks the ball from N+1 and estimates Hang Time; Watch
- * shows the dots, the Hang Time field (estimated until changed) and
- * "Fix the ball track".
+ * Test S3-FlowV2, as changed by the PM on 5 Dec 2026 (9:19 and 9:25 AM
+ * ET): four tabs (Ball at Impact, Landing Spot, Review & Adjust, Export),
+ * one click per mark. The Flight Modeller tracks the ball from N+1 and
+ * estimates Hang Time. Review & Adjust adjusts only Initial Ball Position
+ * and Landing Location (drag), Impact Timing (select the Initial Ball
+ * Position mark, then frame back / forward), Hang Time and Fade off
+ * after; each change makes the Traice again. No "Fix the ball track".
  *
  * The Clip is the Amelia Hole 1 Shot 1 Clip from local-media/ (not in the
  * repo; set FLOWV2_CLIP to another path). Without it the spec is skipped.
@@ -32,6 +34,18 @@ const IT = 318;
 // Clip window is 152,88 and 768×432.
 const IBP = [501, 336];
 const LL = [623, 294];
+// PM, 5 Dec 2026 (9:29 AM ET): the panel copy, exactly. It never mentions the track.
+const REVIEW = "Drag a mark to move it. The Traice redraws when you let go.";
+const REVIEW_NOTE = "To change the impact frame, select the ball mark and step frames with < >. If the flight looks short or long, change Hang Time.";
+
+// Editor v2b: the Export tab stays dimmed (not yet) until an Export starts.
+async function expectExportTabNotYet(page) {
+  const tab = page.locator("#step-4");
+  await expect(tab).toHaveAttribute("data-state", "not-yet");
+  await expect(tab).toHaveAttribute("aria-current", "false");
+  await expect(tab.locator(".step-label")).toHaveAttribute("fill", "#5A7386");
+  await expect(tab.locator(".step-tab")).toHaveAttribute("stroke", "#16344A");
+}
 const STEP1 = "Step to the first frame where the ball has been struck, then click the ball.";
 
 test.describe.configure({ mode: "serial", timeout: 300000 });
@@ -63,25 +77,33 @@ async function ready(page) {
   await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 120000 });
 }
 
-test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", async ({ page }) => {
+test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Amelia Clip", async ({ page }) => {
   const before = sha256(CLIP);
   fs.mkdirSync(PROOF, { recursive: true });
   await drive.openWithClip(page, CLIP);
   const count = await frameCount(page);
 
-  // Editor chrome: four steps, none checked, step 1 on, no Marks panel.
-  await expect(page.locator("#step-header .step-label")).toHaveText(["Ball at impact", "Landing", "Watch", "Export"]);
+  // Editor chrome: four tabs, none checked, step 1 on, no Marks panel.
+  await expect(page.locator("#step-header .step-label")).toHaveText(["Ball at Impact", "Landing Spot", "Review & Adjust", "Export"]);
+  // The panel does not repeat the step name; no Sound toggle.
+  await expect(page.locator("#step-title")).toBeHidden();
+  await expect(page.locator("#sound-toggle")).toHaveCount(0);
+  await expect(page.locator("#step-fix")).toHaveCount(0);
+  // Below the picture: frame back, play/pause, frame forward.
+  const order = await page.evaluate(() => ["step-back", "play-state", "step-forward"].map((id) => document.getElementById(id).getBoundingClientRect().x));
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
   await expect(page.locator('#step-header [data-checked="true"]')).toHaveCount(0);
   await expect(page.locator("#step-1")).toHaveAttribute("aria-current", "step");
   await expect(page.locator("#step-instruction")).toHaveText(STEP1);
   await expect(page.locator("#marks-rail")).toHaveCount(0);
   await expect(page.locator("#mark-impact-timing")).toHaveCount(0);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  await expect(page.locator("#step-commit")).toHaveText("Set ball at impact");
-  await expect(page.locator("#step-commit")).toBeDisabled();
+  await expect(page.locator("#step-commit")).toBeHidden();
+  await expect(page.locator("#thumbnail-ready")).toBeHidden();
 
-  // 1 Ball at impact. One click is the position and the frame. A second
-  // click before commit only moves the mark.
+  // 1 Ball at Impact. One click is the position and the frame, and moves
+  // on to Landing Spot. No confirm.
   await stepTo(page, IT - 2);
   await page.keyboard.press("ArrowRight");
   await page.locator("#step-forward").click();
@@ -89,35 +111,23 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   await page.mouse.move(IBP[0] + 20, IBP[1] + 10);
   await page.mouse.move(IBP[0], IBP[1]);
   await expect(page.locator("#hover-zoom")).toBeVisible();
-  await page.mouse.click(IBP[0] + 6, IBP[1] - 4);
-  await expect(page.locator("#step-commit")).toHaveText(`Set ball at impact (frame ${IT})`);
-  await expect(page.locator("#step-commit")).toBeEnabled();
-  await page.mouse.click(IBP[0], IBP[1]);
-  await expect(page.locator("#step-1")).toHaveAttribute("data-checked", "false");
-  const pending = await page.evaluate(() => JSON.parse(JSON.stringify({ marks: window.MarkingClip.marks, pending: window.MarkingClip.flow.pending })));
-  expect(pending.marks["Impact Timing"]).toBeNull();
-  expect(pending.pending.frame).toBe(IT);
-  expect(Math.abs(pending.pending.ibp.x * 768 + 152 - IBP[0])).toBeLessThan(1);
   await still(page, "1-ball-at-impact.png");
-  await page.locator("#step-commit").click();
+  await page.mouse.click(IBP[0], IBP[1]);
   const marked = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   expect(marked["Impact Timing"]).toEqual({ frame: IT });
   expect(Math.abs(marked["Initial Ball Position"].x * 768 + 152 - IBP[0])).toBeLessThan(1);
   await expect(page.locator("#step-1")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#step-2")).toHaveAttribute("aria-current", "step");
 
-  // 2 Landing. Create Traice only once the Landing Location is set.
+  // 2 Landing Spot. One click is Landing Location, and makes the Traice.
   await expect(page.locator("#step-instruction")).toHaveText("Click where the ball landed.");
-  await expect(page.locator("#step-commit")).toHaveText("Create Traice");
-  await expect(page.locator("#step-commit")).toBeDisabled();
+  await expect(page.locator("#step-commit")).toBeHidden();
   await expect(page.locator("#hang-time-input")).toBeHidden();
-  await page.mouse.click(LL[0], LL[1]);
-  await expect(page.locator("#step-commit")).toBeEnabled();
   expect(await page.evaluate(() => window.MarkingClip.hangTime)).toBeNull();
   await still(page, "2-landing.png");
-  await page.locator("#step-commit").click();
+  await page.mouse.click(LL[0], LL[1]);
 
-  // 3 Watch: progress with a number, then the Traice plays from impact.
+  // 3 Review & Adjust: progress with a number, then the Traice plays from impact.
   await expect(page.locator("#step-2")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#step-3")).toHaveAttribute("aria-current", "step");
   await expect(page.locator("#fit-progress")).toBeVisible();
@@ -152,7 +162,7 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   expect(fit.positions).toBeGreaterThanOrEqual(3);
   // Auto-play from Impact Timing: the Clip is playing, and never ahead of
   // the line nor showing the whole line early.
-  await page.waitForFunction(() => document.getElementById("play-state").textContent === "Play");
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "playing");
   const playing = [];
   for (let i = 0; i < 6; i += 1) {
     playing.push(await page.evaluate(() => ({
@@ -166,11 +176,28 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
     if (row.to !== null) expect(row.to).toBeLessThanOrEqual(Math.min(row.frame, fit.end));
   }
   await page.locator("#play-state").click();
-  await expect(page.locator("#track-dots circle").first()).toBeVisible();
-  expect(await page.locator("#track-dots circle").count()).toBe(fit.positions);
+  await expect(page.locator("#track-dots")).toHaveCount(0);
   await expect(page.locator("#hang-time-label")).toHaveText("Hang Time (estimated)");
   await expect(page.locator("#hang-time-input")).toHaveValue(fit.hang.seconds.toFixed(1));
-  await expect(page.locator("#step-fix")).toHaveText("Fix the ball track");
+  await expect(page.locator("#fade-after-label")).toHaveText("Fade off after");
+  await expect(page.locator("#fade-after-input")).toHaveValue("1.0");
+  await expect(page.locator("#step-instruction")).toHaveText(REVIEW);
+  await expect(page.locator("#step-note")).toHaveText(REVIEW_NOTE);
+  const panelText = await page.evaluate(() => ["step-instruction", "step-note", "panel-notes"].map((id) => (document.getElementById(id) || {}).textContent || "").join(" "));
+  expect(panelText.toLowerCase()).not.toContain("track");
+  await expect(page.locator("#thumbnail-ready")).toBeVisible();
+  await expectExportTabNotYet(page);
+  // Editor v2b: one tools row under the picture: the player, Hang Time,
+  // Fade off after, then the Export button at the right end.
+  const below = await page.evaluate(() => ["play-state", "hang-time-input", "fade-after-input", "export"].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return { x: r.x, top: r.y, bottom: r.bottom };
+  }));
+  for (let i = 1; i < below.length; i += 1) expect(below[i].x).toBeGreaterThan(below[i - 1].x);
+  for (const box of below) {
+    expect(box.top).toBeGreaterThanOrEqual(526);
+    expect(box.bottom).toBeLessThanOrEqual(644);
+  }
 
   // Not drawn on or before the impact frame; drawn to the frame on show.
   await stepTo(page, IT - 1);
@@ -205,7 +232,7 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   // Play at the end of the Clip restarts from Impact Timing.
   await stepTo(page, count);
   await page.locator("#play-state").click();
-  await page.waitForFunction(() => document.getElementById("play-state").textContent === "Play");
+  await page.waitForFunction(() => document.getElementById("play-state").getAttribute("data-state") === "playing");
   await page.waitForTimeout(150);
   const restarted = await frameShown(page);
   await page.locator("#play-state").click();
@@ -229,38 +256,173 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   expect(Math.round(refit.hang.seconds * 10)).toBe(Math.round(fit.hang.seconds * 10) + 1);
   expect(refit.end).toBeGreaterThan(fit.end);
 
-  // Fix the ball track: click the ball, one frame per click, then Done.
-  await page.locator("#step-fix").click();
-  await expect(page.locator("#step-instruction")).toHaveText("Click the ball");
-  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT + 1);
-  const p1 = await page.evaluate((frame) => window.MarkingClip.trackedBallPositions.find((p) => p.frame === frame) || null, IT + 1);
-  const click1 = p1 ? [152 + p1.x * 768, 88 + p1.y * 432] : [IBP[0], IBP[1] - 8];
-  await page.mouse.click(click1[0], click1[1]);
-  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT + 2);
-  const corrected = await page.evaluate((frame) => window.MarkingClip.trackedBallPositions.find((p) => p.frame === frame), IT + 1);
-  expect(corrected.corrected).toBe(true);
-  await expect(page.locator("#step-commit")).toHaveText("Done – ball no longer visible");
-  await expect(page.locator("#step-commit")).toBeEnabled();
-  const gen1 = await page.evaluate(() => window.__renderer().generation);
-  await page.locator("#step-commit").click();
-  await page.waitForFunction((g) => window.__renderer().state === "ready" && window.__renderer().generation > g, gen1, { timeout: 60000 });
-  await page.locator("#play-state").click().catch(() => {});
-  if (await page.evaluate(() => document.getElementById("play-state").textContent === "Play")) await page.locator("#play-state").click();
-  const fixedFit = await page.evaluate(() => {
+  // Drag Landing Location: grabbing it shows the frame it was placed on
+  // and the 2x magnifier; the release makes the Traice again at the same
+  // Hang Time, from the positions already tracked (no tracking).
+  const placedOn = await page.evaluate(() => window.MarkingClip.flow.landingFrame);
+  const llBefore = await page.evaluate(() => ({ ...window.MarkingClip.marks["Landing Location"] }));
+  // Nothing solid on the marked point: a hollow ring and a 1 px cross
+  // with a gap (PM, 5 Dec 2026, 10:11 AM ET).
+  for (const name of ["Initial Ball Position", "Landing Location"]) {
+    const centreClear = await page.evaluate((markName) => {
+      const group = document.querySelector('[data-handle="' + markName + '"]');
+      const ring = group.querySelector("circle.mark-ring");
+      const cx = Number(ring.getAttribute("cx"));
+      const cy = Number(ring.getAttribute("cy"));
+      const solidCircles = [...group.querySelectorAll("circle")].filter((c) => {
+        const r = Number(c.getAttribute("r"));
+        const d = Math.hypot(Number(c.getAttribute("cx")) - cx, Number(c.getAttribute("cy")) - cy);
+        const filled = c.getAttribute("fill") !== "none" && c.getAttribute("fill-opacity") !== "0";
+        return filled && d < r;
+      });
+      const nums = group.querySelector("path.mark-cross").getAttribute("d").match(/-?[\d.]+/g).map(Number);
+      // Endpoints of the four segments: none reaches into the gap.
+      const pts = [];
+      const d = group.querySelector("path.mark-cross").getAttribute("d").split(/(?=[MHV])/);
+      let x = 0;
+      let y = 0;
+      for (const part of d) {
+        const v = part.trim().split(/\s+/);
+        if (v[0] === "M") { x = Number(v[1]); y = Number(v[2]); }
+        if (v[0] === "H") { pts.push([x, y, Number(v[1]), y]); x = Number(v[1]); }
+        if (v[0] === "V") { pts.push([x, y, x, Number(v[1])]); y = Number(v[1]); }
+      }
+      const minGap = Math.min(...pts.map((seg) => Math.min(Math.hypot(seg[0] - cx, seg[1] - cy), Math.hypot(seg[2] - cx, seg[3] - cy))));
+      return { solid: solidCircles.length, segments: pts.length, minGap, numbers: nums.length, hit: (document.elementFromPoint(cx, cy) || {}).id || "" };
+    }, name);
+    expect(centreClear.solid).toBe(0);
+    expect(centreClear.segments).toBe(4);
+    expect(centreClear.minGap).toBeGreaterThanOrEqual(4);
+    // The marked point itself is not a grab target: a click there is a picture click.
+    expect(centreClear.hit).toBe("picture-hit");
+  }
+
+  // The grab handle is a move tab outside the ring, bottom right.
+  const llCentre = await drive.markCentre(page, "Landing Location");
+  const tabBox = await page.locator('[data-handle="Landing Location"] .drag-tab').boundingBox();
+  const tabAt = { x: tabBox.x + tabBox.width / 2, y: tabBox.y + tabBox.height / 2 };
+  expect(tabAt.x - llCentre.x).toBeGreaterThan(22);
+  expect(tabAt.y - llCentre.y).toBeGreaterThan(22);
+  await page.mouse.move(tabAt.x, tabAt.y);
+  await page.mouse.down();
+  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, placedOn);
+  // Pressing opens the 2x lens centred on the mark; the tab rides on its rim.
+  await expect(page.locator("#hover-zoom")).toBeVisible();
+  async function lensCheck() {
+    return page.evaluate(() => {
+      const lens = document.getElementById("hover-zoom").getBoundingClientRect();
+      const tab = document.querySelector("#lens-tab .mark-tab rect:nth-of-type(2)").getBoundingClientRect();
+      return {
+        lens: { x: lens.x + lens.width / 2, y: lens.y + lens.height / 2, r: lens.width / 2 },
+        tab: { x: tab.x, y: tab.y, w: tab.width },
+        pointerDrawn: !!document.querySelector("#lens-tab .lens-pointer"),
+        cursor: getComputedStyle(document.body).cursor,
+      };
+    });
+  }
+  const pressed = await lensCheck();
+  expect(Math.abs(pressed.lens.x - llCentre.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pressed.lens.y - llCentre.y)).toBeLessThanOrEqual(1);
+  // mark_drag.svg: a 148 px lens (r 74); the tab's corner on the rim,
+  // bottom right; the pointer drawn on the tab, the system one hidden.
+  expect(pressed.lens.r).toBeCloseTo(74, 0);
+  expect(Math.abs(Math.hypot(pressed.tab.x - pressed.lens.x, pressed.tab.y - pressed.lens.y) - pressed.lens.r)).toBeLessThanOrEqual(2.5);
+  expect(pressed.tab.x).toBeGreaterThan(pressed.lens.x);
+  expect(pressed.tab.y).toBeGreaterThan(pressed.lens.y);
+  expect(pressed.pointerDrawn).toBe(true);
+  expect(pressed.cursor).toBe("none");
+  // Dragging moves the lens; the mark stays at its centre.
+  for (const step of [[10, 4], [24, 6]]) {
+    await page.mouse.move(tabAt.x + step[0], tabAt.y + step[1], { steps: 3 });
+    const during = await lensCheck();
+    const markNow = await drive.markCentre(page, "Landing Location");
+    expect(Math.abs(markNow.x - (llCentre.x + step[0]))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(markNow.y - (llCentre.y + step[1]))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(during.lens.x - markNow.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(during.lens.y - markNow.y)).toBeLessThanOrEqual(1);
+  }
+  const gen2 = await page.evaluate(() => window.__renderer().generation);
+  const released = Date.now();
+  await page.mouse.up();
+  await expect(page.locator("#hover-zoom")).toBeHidden();
+  await expect(page.locator("#lens-tab")).toHaveCount(0);
+  await page.waitForFunction((g) => window.__renderer().state === "ready" && window.__renderer().generation > g, gen2, { timeout: 60000 });
+  const dragMs = Date.now() - released;
+  const dragged = await page.evaluate(() => {
     const t = window.Renderer.currentTraicer();
-    return { corrected: t.handOff["Tracked Ball Positions"].filter((p) => p.corrected).length, hang: t.handOff["Hang Time"].seconds };
+    return { ll: t.handOff["Landing Location"], it: t.handOff["Impact Timing"].frame, hang: t.handOff["Hang Time"].seconds, positions: t.handOff["Tracked Ball Positions"].length };
   });
-  expect(fixedFit.corrected).toBe(1);
-  expect(fixedFit.hang).toBe(refit.hang.seconds);
+  expect(dragged.ll.x).toBeGreaterThan(llBefore.x);
+  expect(dragged.it).toBe(IT);
+  expect(dragged.hang).toBe(refit.hang.seconds);
+  expect(dragged.positions).toBe(fit.positions);
+  expect(dragMs).toBeLessThan(1500);
+  expect(dragged.ll.x * 768 + 152).toBeCloseTo(llCentre.x + 24, 0);
+  expect(dragged.ll.y * 432 + 88).toBeCloseTo(llCentre.y + 6, 0);
+
+  // With the mark selected, an arrow key moves it 1 source pixel (at 4K,
+  // 0.2 screen pixel) and the Traice is made again; it does not step frames.
+  const picture = await page.evaluate(() => window.__clipMetadata().pictureSize);
+  await expect(page.locator('[data-handle="Landing Location"]')).toHaveAttribute("aria-pressed", "true");
+  const beforeNudge = await page.evaluate(() => ({ ...window.MarkingClip.marks["Landing Location"] }));
+  const frameBeforeNudge = await frameShown(page);
+  const gen4 = await page.evaluate(() => window.__renderer().generation);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  const nudged = await page.evaluate(() => ({ ...window.MarkingClip.marks["Landing Location"] }));
+  const scale = Math.max(768 / picture.width, 432 / picture.height);
+  expect((nudged.x - beforeNudge.x) * 768 / scale).toBeCloseTo(1, 6);
+  expect((nudged.y - beforeNudge.y) * 432 / scale).toBeCloseTo(1, 6);
+  expect(await frameShown(page)).toBe(frameBeforeNudge);
+  await page.waitForFunction((g) => window.__renderer().state === "ready" && window.__renderer().generation > g, gen4, { timeout: 60000 });
+  const afterNudge = await page.evaluate(() => window.Renderer.currentTraicer().handOff["Landing Location"]);
+  expect(afterNudge.x).toBeCloseTo(nudged.x, 9);
+  expect(afterNudge.y).toBeCloseTo(nudged.y, 9);
+
+  // Select the Initial Ball Position mark: frame forward then frame back
+  // move Impact Timing one frame each; the mark stays; the Traice is made
+  // again. With nothing selected the buttons step the Clip.
+  const ibpBefore = await page.evaluate(() => ({ ...window.MarkingClip.marks["Initial Ball Position"] }));
+  await page.locator('[data-handle="Initial Ball Position"] .drag-tab').click();
+  await expect(page.locator('[data-handle="Initial Ball Position"]')).toHaveAttribute("aria-pressed", "true");
+  const gen3 = await page.evaluate(() => window.__renderer().generation);
+  await page.locator("#step-forward").click();
+  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT + 1);
+  expect(await page.evaluate(() => window.MarkingClip.marks["Impact Timing"].frame)).toBe(IT + 1);
+  await page.waitForFunction((g) => window.__renderer().state === "ready" && window.__renderer().generation > g, gen3, { timeout: 60000 });
+  expect(await page.evaluate(() => window.Renderer.currentTraicer().handOff["Impact Timing"].frame)).toBe(IT + 1);
+  await page.locator("#step-back").click();
+  await page.waitForFunction(() => window.Renderer.currentTraicer() && window.Renderer.currentTraicer().handOff["Impact Timing"].frame === 318, null, { timeout: 60000 });
+  expect(await page.evaluate(() => ({ ...window.MarkingClip.marks["Initial Ball Position"] }))).toEqual(ibpBefore);
+  // A click off the marks lets go; the buttons step the Clip again.
+  await page.mouse.click(300, 450);
+  await expect(page.locator('[data-handle="Initial Ball Position"]')).toHaveAttribute("aria-pressed", "false");
+  const shownNow = await frameShown(page);
+  await page.locator("#step-forward").click();
+  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, shownNow + 1);
+  expect(await page.evaluate(() => window.MarkingClip.marks["Impact Timing"].frame)).toBe(IT);
+
+  // Fade off after: live in the preview, kept on the Traicer.
+  await page.locator("#fade-after-up").click();
+  await expect(page.locator("#fade-after-input")).toHaveValue("1.1");
+  expect(await page.evaluate(() => window.Renderer.currentTraicer().fadeAfter)).toBe(1.1);
+  await page.locator("#fade-after-down").click();
+  expect(await page.evaluate(() => window.Renderer.currentTraicer().fadeAfter)).toBe(1);
+  const fixedFit = { dragMs, dragged };
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
-  // 4 Export: "Continue to Export" starts the Export in the same click.
-  await expect(page.locator("#step-commit")).toHaveText("Continue to Export");
-  await expect(page.locator("#export text")).toHaveText("Export (1 Token)");
+  // 4 Export: the one primary button on Review & Adjust starts the Export
+  // in the same click; the Export tab becomes current and shows progress.
+  await expect(page.locator("#step-commit")).toBeHidden();
+  await expect(page.locator("#export text")).toHaveText("Export");
+  await expect(page.locator("#export-helper")).toHaveText("Uses 1 Token");
+  await expectExportTabNotYet(page);
   const download = page.waitForEvent("download", { timeout: 120000 });
-  await page.locator("#step-commit").click();
+  await page.mouse.click(856, 605);
   await expect(page.locator("#step-3")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#step-4")).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#step-4")).toHaveAttribute("data-state", "current");
+  await expect(page.locator("#step-4 .step-tab")).toHaveAttribute("stroke", "#2EE8FF");
   await expect(page.locator("#export-progress")).toBeVisible();
   await expect(page.locator("#export-progress .progress-text")).toHaveText(/Exporting… \d+%/);
   const seenPercent = [];
@@ -285,28 +447,17 @@ test("S3-FlowV2: Ball at impact, Landing, Watch, Export on the Amelia Clip", asy
   expect(sha256(CLIP)).toBe(before);
 });
 
-test("S3-FlowV2: fewer than three tracked positions, the Customer clicks the ball", async ({ page }) => {
+test("S3-FlowV2: fewer than three tracked positions, the landing-only Traice; never asks for the ball", async ({ page }) => {
   await page.addInitScript(() => { window.__forceEmptyTrack = true; });
   await drive.openWithClip(page, CLIP);
   await stepTo(page, IT);
   await page.mouse.click(IBP[0], IBP[1]);
-  await page.locator("#step-commit").click();
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
   await page.mouse.click(LL[0], LL[1]);
-  await page.locator("#step-commit").click();
-  await expect(page.locator("#step-instruction")).toHaveText("Click the ball");
-  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT + 1);
-  await expect(page.locator("#step-commit")).toHaveText("Done – ball no longer visible");
-  await expect(page.locator("#step-commit")).toBeDisabled();
-  const clicks = [[IBP[0] + 1, IBP[1] - 6], [IBP[0] + 2, IBP[1] - 12], [IBP[0] + 3, IBP[1] - 18]];
-  for (let i = 0; i < clicks.length; i += 1) {
-    if (i < 3) await expect(page.locator("#step-commit")).toBeDisabled();
-    await page.mouse.click(clicks[i][0], clicks[i][1]);
-    await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT + 2 + i);
-  }
-  await expect(page.locator("#track-dots circle")).toHaveCount(3);
-  await expect(page.locator("#step-commit")).toBeEnabled();
-  await page.locator("#step-commit").click();
   await ready(page);
+  await expect(page.locator("#step-instruction")).toHaveText(REVIEW);
+  await expect(page.locator("#step-fix")).toHaveCount(0);
+  await expectExportTabNotYet(page);
   const hang = await page.evaluate(() => window.Renderer.currentTraicer().handOff["Hang Time"]);
   expect(hang.estimated).toBe(true);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
@@ -316,20 +467,18 @@ test("S3-FlowV2: going back to a checked step and changing it clears the later s
   await drive.openWithClip(page, CLIP);
   await drive.placeMarks(page, { it: IT, ibp: IBP, ll: LL, frameCount: await frameCount(page), hang: 2.3 });
   await ready(page);
+  // A done tab opens again: Ball at Impact, on the impact frame.
   await page.locator("#step-1").click();
-  await expect(page.locator("#step-commit")).toHaveText(`Set ball at impact (frame ${IT})`);
-  // Unchanged commit keeps the later steps.
-  await page.locator("#step-commit").click();
+  await expect(page.locator("#step-1")).toHaveAttribute("aria-current", "step");
+  await page.waitForFunction((n) => document.getElementById("frame-indicator").textContent === "Frame " + n, IT);
   await expect(page.locator("#step-2")).toHaveAttribute("data-checked", "true");
-  expect(await page.evaluate(() => window.__renderer().state)).toBe("ready");
-  // A new Landing Location withdraws the Traice until Create Traice.
+  // Landing Spot again: one new click makes the Traice again.
+  await page.locator("#step-2").click();
+  await expect(page.locator("#step-2")).toHaveAttribute("aria-current", "step");
   await page.mouse.click(LL[0] + 20, LL[1]);
-  await expect(page.locator("#step-2")).toHaveAttribute("data-checked", "false");
-  await expect(page.locator("#step-3")).toHaveAttribute("data-checked", "false");
-  expect(await page.evaluate(() => window.__renderer().state)).toBe("none");
-  await expect(page.locator("#step-3")).toHaveAttribute("aria-disabled", "true");
-  await page.locator("#step-commit").click();
+  await expect(page.locator("#step-3")).toHaveAttribute("aria-current", "step");
   await ready(page);
+  expect(await page.evaluate(() => window.Renderer.currentTraicer().handOff["Landing Location"].x * 768 + 152)).toBeCloseTo(LL[0] + 20, 0);
   // The Customer's Hang Time stays.
   expect(await page.evaluate(() => window.Renderer.currentTraicer().handOff["Hang Time"].seconds)).toBe(2.3);
 });

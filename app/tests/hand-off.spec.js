@@ -43,27 +43,15 @@ async function dragToFrame(page, n) {
   await expect(page.locator('#frame-indicator')).toHaveText('Frame ' + n);
 }
 
-// Flow v2 (PM, 4 Dec 2026, 8:24 AM ET): 1 Ball at impact, 2 Landing,
-// 3 Watch, 4 Export. Nothing goes to the Flight Modeller until Create
-// Traice. Hang Time is not asked for first; it goes once it is on the
-// Clip (estimated, or the Customer's from the Watch field).
-async function commit(page) {
-  await expect(page.locator('#step-commit')).toBeEnabled();
-  await page.locator('#step-commit').click();
-}
-
+// Flow v2 (PM, 5 Dec 2026): tabs 1 Ball at Impact, 2 Landing Spot,
+// 3 Review & Adjust, 4 Export; one click per mark. The Landing Spot click
+// sends to the Flight Modeller; nothing goes before it. Hang Time is not
+// asked for first; it goes once it is on the Clip (estimated, or the
+// Customer's from the field). The track is the Flight Modeller's own.
 async function ballAtImpact(page, frame, point) {
   if (frame !== 1) await toFrame(page, frame);
   await page.mouse.click(point.x, point.y);
-  await commit(page);
   await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
-}
-
-// Click the ball on three frames after Impact Timing, then Done.
-async function clickBall(page) {
-  await expect(page.locator('#step-instruction')).toHaveText('Click the ball');
-  for (let k = 1; k <= 3; k += 1) await page.mouse.click(IBP.x + 6 * k, IBP.y - 12 * k);
-  await commit(page);
 }
 
 async function received(page) {
@@ -89,15 +77,12 @@ async function sendThree(page) {
   await ballAtImpact(page, 189, IBP);
   expect(await received(page)).toEqual([]);
   await page.mouse.click(LL.x, LL.y);
-  expect(await received(page)).toEqual([]);
-  await commit(page);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
 }
 
-// Through the click fallback to a Traice with an estimated Hang Time.
-async function toWatch(page) {
+// To a Traice with an estimated Hang Time (landing-only: no ball found).
+async function toReview(page) {
   await sendThree(page);
-  await clickBall(page);
   await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
 }
 
@@ -120,7 +105,7 @@ async function assertLaidOut(page) {
         b: rect.bottom,
       });
     };
-    ['step-back', 'step-forward', 'play-state', 'timeline-play', 'frame-indicator', 'message-5a'].forEach((id) => {
+    ['step-back', 'step-forward', 'play-state', 'frame-indicator', 'export'].forEach((id) => {
       consider(document.getElementById(id));
     });
     document.querySelectorAll('#place-marks text').forEach(consider);
@@ -143,7 +128,7 @@ async function assertLaidOut(page) {
   }
 }
 
-test('T05-H1 S3-H4 as replaced: Create Traice sends the three, frames as numbers', async ({ page }) => {
+test('T05-H1 S3-H4 as replaced: the Landing Spot click sends the three, frames as numbers', async ({ page }) => {
   await noTrack(page);
   await openEditor(page);
   await sendThree(page);
@@ -171,7 +156,6 @@ test('T05-H2 frames count from Frame 1', async ({ page }) => {
   await openEditor(page);
   await ballAtImpact(page, 1, IBP);
   await page.mouse.click(LL.x, LL.y);
-  await commit(page);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   const record = (await received(page))[0];
   expect(record['Impact Timing'].frame).toBe(1);
@@ -217,21 +201,19 @@ test('T05-H3 the Clip goes as a reference', async ({ page }) => {
 test('T05-H4 Hang Time goes as the estimate, then as the number the Customer entered, in tenths', async ({ page }) => {
   await noTrack(page);
   await openEditor(page);
-  await toWatch(page);
+  await toReview(page);
   let list = await received(page);
-  // Create Traice, then Done with three clicked positions.
-  expect(list).toHaveLength(2);
-  expect(list[1]['Tracked Ball Positions']).toHaveLength(3);
-  expect(list[1]['Tracked Ball Positions'].map((item) => item.frame)).toEqual([190, 191, 192]);
-  expect(list[1]['Tracked Ball Positions'].every((item) => item.corrected === true)).toBe(true);
+  // One send, on the Landing Spot click; no positions clicked by the Customer.
+  expect(list).toHaveLength(1);
+  expect(Object.hasOwn(list[0], 'Tracked Ball Positions')).toBe(false);
   const estimate = await page.evaluate(() => ({ hang: window.MarkingClip.hangTime, estimated: window.MarkingClip.hangEstimated }));
   expect(estimate.estimated).toBe(true);
   await expect(page.locator('#hang-time-label')).toHaveText('Hang Time (estimated)');
   await expect(page.locator('#hang-time-input')).toHaveValue(estimate.hang.seconds.toFixed(1));
   await enterHang(page, 2.4);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 3);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 2);
   const check = await page.evaluate(() => {
-    const record = window.FlightModeller.received[2];
+    const record = window.FlightModeller.received[1];
     return {
       hang: record['Hang Time'],
       clip: window.MarkingClip.hangTime,
@@ -247,84 +229,76 @@ test('T05-H4 Hang Time goes as the estimate, then as the number the Customer ent
   await expect(page.locator('#hang-time-label')).toHaveText('Hang Time');
 });
 
-test('T05-U9 Create Traice waits for the Landing Location; nothing is sent before it', async ({ page }) => {
+test('T05-U9 the Traice waits for the Landing Location; nothing is sent before it', async ({ page }) => {
   await noTrack(page);
   await openEditor(page);
-  await expect(page.locator('#step-commit')).toBeDisabled();
+  await expect(page.locator('#step-commit')).toBeHidden();
   await toFrame(page, 189);
-  await expect(page.locator('#step-commit')).toBeDisabled();
   await page.mouse.click(IBP.x, IBP.y);
-  await commit(page);
-  await expect(page.locator('#step-commit')).toHaveText('Create Traice');
-  await expect(page.locator('#step-commit')).toBeDisabled();
+  await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('#step-commit')).toBeHidden();
   await expect(page.locator('#hang-time-input')).toBeHidden();
   expect(await received(page)).toEqual([]);
   await page.screenshot({ path: 'proof/t05/u9-no-landing-location.png' });
   writeJson('u9-received.json', []);
   await page.mouse.click(LL.x, LL.y);
-  expect(await received(page)).toEqual([]);
-  await expect(page.locator('#step-commit')).toBeEnabled();
-  await commit(page);
   await page.waitForFunction(() => window.FlightModeller.received.length === 1);
+  await expect(page.locator('#step-3')).toHaveAttribute('aria-current', 'step');
 });
 
-test('T05-R4 each change sends once again, on Create Traice or a Hang Time change', async ({ page }) => {
+test('T05-R4 each change sends once again, on a Landing Spot click, a drag or a Hang Time change', async ({ page }) => {
   await noTrack(page);
   await openEditor(page);
-  await toWatch(page);
-  expect(await received(page)).toHaveLength(2);
+  await toReview(page);
+  expect(await received(page)).toHaveLength(1);
   await enterHang(page, 2.6);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 3);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 2);
   let list = await received(page);
-  expect(list).toHaveLength(3);
-  expect(list[2]['Hang Time'].seconds).toBe(2.6);
-  expect(list[2]['Hang Time'].exact).toEqual({ numerator: 13, denominator: 5 });
-  // A new Ball at impact: nothing is sent until Create Traice.
+  expect(list).toHaveLength(2);
+  expect(list[1]['Hang Time'].seconds).toBe(2.6);
+  expect(list[1]['Hang Time'].exact).toEqual({ numerator: 13, denominator: 5 });
+  // A new Ball at Impact: nothing is sent until the Landing Spot click.
   await page.locator('#step-1').click();
   await toFrame(page, 201);
   await page.mouse.click(IBP2.x, IBP2.y);
-  await commit(page);
-  expect(await received(page)).toHaveLength(3);
-  await commit(page);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 4);
+  await expect(page.locator('#step-2')).toHaveAttribute('aria-current', 'step');
+  expect(await received(page)).toHaveLength(2);
+  await page.mouse.click(LL.x, LL.y);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 3);
   list = await received(page);
-  expect(list[3]['Impact Timing']).toEqual({ frame: 201 });
-  expect(list[3]['Initial Ball Position'].y).toBeCloseTo(296 / 432, 3);
-  expect(list[3]['Hang Time'].seconds).toBe(2.6);
-  expect(Object.hasOwn(list[3], 'Tracked Ball Positions')).toBe(false);
-  await clickBall(page);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 5);
+  expect(list[2]['Impact Timing']).toEqual({ frame: 201 });
+  expect(list[2]['Initial Ball Position'].y).toBeCloseTo(296 / 432, 3);
+  expect(list[2]['Hang Time'].seconds).toBe(2.6);
+  expect(Object.hasOwn(list[2], 'Tracked Ball Positions')).toBe(false);
   await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
   await page.locator('#step-2').click();
   await page.mouse.click(LL2.x, LL2.y);
-  expect(await received(page)).toHaveLength(5);
-  await commit(page);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 6);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 4);
   list = await received(page);
-  expect(list[5]['Landing Location'].x).toBeCloseTo(498 / 768, 3);
+  expect(list).toHaveLength(4);
+  expect(list[3]['Landing Location'].x).toBeCloseTo(498 / 768, 3);
   writeJson('move-resent.json', list);
 });
 
-test('T05-R7 a new Landing Location withdraws the Traice, not what was sent; Create Traice sends again', async ({ page }) => {
+test('T05-R7 a new Landing Location withdraws the Traice, not what was sent, and sends the new one', async ({ page }) => {
+  await page.addInitScript(() => { window.__modelDelay = 1500; });
   await noTrack(page);
   await openEditor(page);
-  await toWatch(page);
+  await toReview(page);
   const snapshot = await received(page);
   await page.locator('#step-2').click();
   await page.mouse.click(LL2.x, LL2.y);
-  expect(await received(page)).toEqual(snapshot);
+  expect((await received(page)).slice(0, snapshot.length)).toEqual(snapshot);
   expect(await page.evaluate(() => window.__renderer().state)).not.toBe('ready');
-  await expect(page.locator('#step-3')).toHaveAttribute('data-checked', 'false');
   await page.screenshot({ path: 'proof/t05/landing-withdrawn.png' });
   writeJson('landing-withdrawn.json', snapshot);
-  await page.mouse.click(LL.x, LL.y);
-  await commit(page);
   await page.waitForFunction((n) => window.FlightModeller.received.length > n, snapshot.length);
   const list = await received(page);
   const last = list[list.length - 1];
-  expect(last['Landing Location']).toEqual(snapshot[1]['Landing Location']);
-  expect(last['Initial Ball Position']).toEqual(snapshot[1]['Initial Ball Position']);
-  expect(last['Tracked Ball Positions']).toEqual(snapshot[1]['Tracked Ball Positions']);
+  expect(last['Landing Location'].x).toBeCloseTo(498 / 768, 3);
+  expect(last['Initial Ball Position']).toEqual(snapshot[0]['Initial Ball Position']);
+  expect(last['Impact Timing']).toEqual(snapshot[0]['Impact Timing']);
+  await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
 });
 
 test('T05-U10 Landing remains Customer-marked', async ({ page }) => {
@@ -333,15 +307,14 @@ test('T05-U10 Landing remains Customer-marked', async ({ page }) => {
   await ballAtImpact(page, 189, IBP);
   await page.mouse.click(LL.x, LL.y);
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
-  const cx = Number(await page.locator('#place-marks [data-mark="Landing Location"] circle').first().getAttribute('cx'));
-  const cy = Number(await page.locator('#place-marks [data-mark="Landing Location"] circle').first().getAttribute('cy'));
+  const grab = page.locator('#place-marks [data-handle="Landing Location"] circle.mark-ring');
+  const cx = Number(await grab.getAttribute('cx'));
+  const cy = Number(await grab.getAttribute('cy'));
   expect(Math.abs(cx - LL.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(cy - LL.y)).toBeLessThanOrEqual(1);
-  await commit(page);
-  await clickBall(page);
   await page.waitForFunction(() => window.__renderer().state === 'ready', null, { timeout: 60000 });
   await enterHang(page, 2.4);
-  await page.waitForFunction(() => window.FlightModeller.received.length >= 3);
+  await page.waitForFunction(() => window.FlightModeller.received.length >= 2);
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   expect(after['Initial Ball Position']).toEqual(before['Initial Ball Position']);
   expect(after['Impact Timing']).toEqual(before['Impact Timing']);
@@ -350,7 +323,7 @@ test('T05-U10 Landing remains Customer-marked', async ({ page }) => {
   expect(after['Landing Moment']).toBeUndefined();
   await expect(page.locator('#hang-time-input')).toHaveValue('2.4');
   const frozen = await page.evaluate(() => {
-    const record = window.FlightModeller.received[2];
+    const record = window.FlightModeller.received[1];
     const levels = [record, record['Hang Time'], record['Hang Time'].exact, record.Clip, record.Clip.frameRate, record.Clip.pictureSize, record['Landing Location']];
     try {
       record['Hang Time'].seconds = 9;
@@ -384,13 +357,14 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
     cookie: document.cookie,
     text: document.getElementById('screen-editor').innerText
       .replace(/TrAIcer/g, '')
-      .replace(/Export uses 1 Token\./g, '')
-      .replace(/Exported\. Another copy of this Traicer, unchanged, does not use a Token\./g, '')
+      .replace(/Uses 1 Token/g, '')
+      .replace(/Unchanged: uses no Token/g, '').replace(/Exported\. 1 Token used\./g, '').replace(/Exported an unchanged copy\. No Token used\./g, '')
       .replace(/10 Tokens/g, '')
       .replace(/\bExport\b/g, '')
       .replace(/Working out your Traice\u2026/g, '')
       .replace(/Making your Traice\u2026 \d+%/g, '')
-      .replace(/Watch your Traice\./g, ''),
+      .replace(/Drag a mark to move it\. The Traice redraws when you let go\./g, '')
+      .replace(/To change the impact frame, select the ball mark and step frames with < >\. If the flight looks short or long, change Hang Time\./g, ''),
     ids: [...document.querySelectorAll('[id]')].map((node) => node.id),
   }));
   expect(storage.local).toEqual([]);

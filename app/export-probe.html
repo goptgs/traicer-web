@@ -13,6 +13,12 @@
                     this page is itself opened as file:// in a Chrome started
                     with allow-file-access-from-files.
     &decoder=element|webcodecs   force one way of reading frames (optional)
+    &hwencoder=slow  hold each output of a non-software encoder 400 ms
+                    (about 2.5 fps), as a hardware encoder starved by screen
+                    recording; the Export should change to the software
+                    encoder (see "encoder switches" in the stats line).
+    &hwencoder=off   prefer-hardware is unavailable: the software or
+                    no-preference encoder from the start.
     &hold=1         with tools/export-probe-server.js: the page's load event
                     waits until the Export is done, so chrome dump-dom
                     prints the finished stats. See the README.
@@ -132,6 +138,8 @@
         stateNode.textContent = "exporting 0%";
         var options = { onProgress: function (p) { stateNode.textContent = "exporting " + p + "%"; } };
         if (forced) options.decoder = forced;
+        var hw = query.get("hwencoder");
+        if (hw === "slow" || hw === "off") options.hwEncoder = hw;
         var exportStart = performance.now();
         return Exporter.record(traicer, options).then(function (blob) {
           var stats = Exporter.stats();

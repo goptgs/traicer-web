@@ -106,8 +106,8 @@ function expectAvailable(look) {
     fill: "#2EE8FF",
     stroke: null,
     strokeWidth: null,
-    text: "Export (1 Token)",
-    textFill: "#0A1A2C",
+    text: "Export",
+    textFill: "#071526",
   });
 }
 
@@ -287,7 +287,7 @@ test("T08-progressive the Traice follows the playhead", async ({ page }) => {
   await marked(page);
   await whenReady(page);
   await goToFrame(page, 1);
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   const samples = [];
   let index;
   for (index = 0; index < 10; index += 1) {
@@ -316,11 +316,11 @@ test("T08-C the complete Traice stays after landing", async ({ page }) => {
   await marked(page);
   await whenReady(page);
   await goToFrame(page, 1);
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await page.waitForFunction((n) => {
     const label = document.getElementById("frame-indicator");
     const word = document.getElementById("play-state");
-    return !!(label && word && label.textContent === "Frame " + n && word.textContent === "Pause");
+    return !!(label && word && label.textContent === "Frame " + n && word.getAttribute("data-state") === "paused");
   }, FRAME_COUNT, { timeout: 20000 });
   const landed = await page.evaluate(() => {
     const fit = window.FlightModeller.current.flightFit;
@@ -426,7 +426,7 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   await whenReady(page);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await goToFrame(page, 1);
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await page.waitForFunction((limit) => {
     const label = document.getElementById("frame-indicator");
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -434,7 +434,7 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
   }, 40, { timeout: 20000 });
   expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await page.evaluate(() => window.__frameReady);
   const next = drive.appPoint(900, 400, PICTURE);
   await drive.movePlace(page, LL, next);

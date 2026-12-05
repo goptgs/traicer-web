@@ -8,21 +8,19 @@ const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("../test/make-
 const EDITOR_TEXT = [
   "TrAIcer",
   "10 Tokens",
-  "Export",
+  "Ready",
   "Thumbnail",
-  "‹",
-  "›",
-  "Pause",
-  "Sound on",
   "Frame 1",
+  "Export",
   "1",
-  "Ball at impact",
+  "Ball at Impact",
   "2",
-  "Landing",
+  "Landing Spot",
   "3",
-  "Watch",
+  "Review & Adjust",
   "4",
   "Export",
+  "Drag to move",
 ];
 
 const IBP = { x: 501, y: 336 };
@@ -177,23 +175,17 @@ function gcdNum(left, right) {
   return a;
 }
 
-async function commitStep(page) {
-  await expect(page.locator("#step-commit")).toBeEnabled();
-  await page.locator("#step-commit").click();
-}
-
-// Flow v2 (PM, 4 Dec 2026, 8:24 AM ET): Ball at impact on a frame, then
-// Landing, then Create Traice. Hang Time is not asked for first.
+// Flow v2 (PM, 5 Dec 2026): one click on Ball at Impact, then one on
+// Landing Spot, which makes the Traice. Hang Time is not asked for first.
 async function ballAtImpact(page, frame, count) {
   await goToFrame(page, frame, count);
   await page.mouse.click(IBP.x, IBP.y);
-  await commitStep(page);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
 }
 
 async function createTraice(page, frame, count) {
   await ballAtImpact(page, frame, count);
   await page.mouse.click(LL.x, LL.y);
-  await commitStep(page);
 }
 
 test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ page }) => {
@@ -381,9 +373,9 @@ test("T02a-T166 frame count and rate come from the Clip", async ({ page }) => {
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240");
   await page.mouse.click(196, 556);
   await page.evaluate(() => window.__frameReady);
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 240", { timeout: 20000 });
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   await createTraice(page, 31, 240);
   await page.waitForFunction(() => window.FlightModeller.received.length >= 1);
   expect(await page.evaluate(() => Object.hasOwn(window.FlightModeller.received[0], "Hang Time"))).toBe(false);
@@ -631,10 +623,12 @@ test("T02a-E216 the Clip is not modified", async ({ page }) => {
   const before = crypto.createHash("sha256").update(fs.readFileSync(clipPath("c1382.mp4"))).digest("hex");
   const bodies = [];
   page.on("request", (request) => bodies.push(request.postData()));
+  // The Landing Spot click plays the flight; this test plays it itself.
+  await page.addInitScript(() => { window.__noAutoplay = true; });
   await openWithClip(page, clipPath("c1382.mp4"));
   await createTraice(page, 189, 1382);
   await page.evaluate(() => window.FlightModeller.whenSettled());
-  await page.mouse.click(174, 556);
+  await page.mouse.click(216, 610);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 1382", { timeout: 30000 });
   const after = crypto.createHash("sha256").update(fs.readFileSync(clipPath("c1382.mp4"))).digest("hex");
   expect(after).toBe(before);
@@ -684,9 +678,8 @@ test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) 
   const markingTime = await page.evaluate(() => window.__markingTime());
   expect(markingTime.started).toBe(true);
   expect(markingTime.milliseconds).toBeLessThan(300);
-  await page.mouse.click(LL.x, LL.y);
   expect(await page.evaluate(() => window.FlightModeller.received)).toHaveLength(0);
-  await commitStep(page);
+  await page.mouse.click(LL.x, LL.y);
   await page.waitForFunction(() => window.FlightModeller.received.length === 1);
   const received = await page.evaluate(() => window.FlightModeller.received);
   expect(received).toHaveLength(1);

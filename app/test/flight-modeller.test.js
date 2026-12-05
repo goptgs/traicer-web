@@ -168,7 +168,9 @@ describe("flow v2: Tracked Ball Positions and the Hang Time estimate", () => {
     assert.equal(settled.record["Hang Time"].estimated, false);
   });
 
-  test("fewer than three tracked positions: needs-ball, no Flight Fit", async () => {
+  // PM, 5 Dec 2026: the track is the Flight Modeller's own; with too few
+  // positions it fits the landing-only flight and never asks for the ball.
+  test("fewer than three tracked positions: the landing-only Flight Fit", async () => {
     const blank = {
       read() {
         return Promise.resolve({
@@ -187,8 +189,9 @@ describe("flow v2: Tracked Ball Positions and the Hang Time estimate", () => {
     delete record["Hang Time"];
     FlightModeller.receive(record);
     const settled = await FlightModeller.whenSettled();
-    assert.equal(settled.status, "needs-ball");
-    assert.equal(settled.flightFit, null);
+    assert.equal(settled.status, "fitted");
+    assert.ok(settled.flightFit);
     assert.ok(settled.track.points.length < 3);
+    assert.equal(settled.record["Hang Time"].estimated, true);
   });
 });

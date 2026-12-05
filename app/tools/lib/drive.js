@@ -68,13 +68,6 @@ async function goToFrame(page, frame, frameCount) {
   await page.evaluate(() => window.__frameReady);
 }
 
-async function commitStep(page) {
-  await page.waitForFunction(() => {
-    const button = document.getElementById("step-commit");
-    return !!(button && !button.hidden && !button.disabled);
-  });
-  await page.locator("#step-commit").click();
-}
 
 // marks.hang: a test shortcut for a Hang Time the Customer has already
 // adjusted, so the first Flight Fit uses it and no estimate is made.
@@ -90,30 +83,20 @@ async function setHang(page, seconds) {
   await input.blur();
 }
 
-// Click the ball on frames after Impact Timing, one frame per click
-// (auto-step), until Done is enabled, then Done.
-async function clickBall(page, points) {
-  for (const point of points) {
-    await page.mouse.click(point[0], point[1]);
-  }
-  await commitStep(page);
-}
-
 /*
- * Flow v2: 1 Ball at impact (frame it, click ibp, commit), 2 Landing
- * (click ll, Create Traice), 3 Watch. A test that names a Hang Time has
- * it put on the Clip before Create Traice, as if the Customer had entered
- * it, so the first Flight Fit uses it and no estimate is made. When the
- * track finds fewer than three positions, the ball is clicked on three
- * frames (marks.clicks, or points between ibp and ll).
+ * Flow v2 tabs (PM, 5 Dec 2026): one click per mark. Ball at Impact
+ * (frame it, click ibp: on to Landing Spot), Landing Spot (click ll: on
+ * to Review & Adjust, which makes the Traice). A test that names a Hang
+ * Time has it put on the Clip before the landing click, as if the
+ * Customer had entered it, so the first Flight Fit uses it and no
+ * estimate is made. The track is the Flight Modeller's own: with too few
+ * positions it fits the landing-only flight.
  */
 async function placeMarks(page, marks) {
   const hang = await hangSeconds(page, marks);
   await goToFrame(page, marks.it, marks.frameCount);
   await page.mouse.click(marks.ibp[0], marks.ibp[1]);
-  await commitStep(page);
   await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
-  await page.mouse.click(marks.ll[0], marks.ll[1]);
   if (!marks.autoplay) await page.evaluate(() => { window.__noAutoplay = true; });
   if (hang != null) {
     await page.evaluate((h) => {
@@ -121,29 +104,43 @@ async function placeMarks(page, marks) {
       window.MarkingClip.hangEstimated = false;
     }, hang);
   }
-  await commitStep(page);
+  await page.mouse.click(marks.ll[0], marks.ll[1]);
   await page.waitForFunction(() => {
     const status = window.FlightModeller.current.status;
-    return status === "tracking" || status === "fitted" || status === "failed" || status === "needs-ball";
+    return status === "tracking" || status === "fitted" || status === "failed";
   });
   if (marks.waitForTrack === false) return;
-  const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((c) => c.status));
-  if (settled === "needs-ball" || settled === "failed") {
-    const clicks = marks.clicks || [1, 2, 3].map((k) => [
-      marks.ibp[0] + (marks.ll[0] - marks.ibp[0]) * k / 12,
-      marks.ibp[1] - 12 * k,
-    ]);
-    await clickBall(page, clicks);
-  }
+  await page.evaluate(() => window.FlightModeller.whenSettled().then((c) => c.status));
 }
 
-// Re-traice with a new Landing Location: back to the Landing step, click
-// the new spot, Create Traice. (from is where the mark was; unused.)
+// Re-traice with a new Landing Location: back to the Landing Spot tab
+// and one click on the new spot. (from is where the mark was; unused.)
 async function movePlace(page, from, to) {
   await page.locator("#step-2").click();
   await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
   await page.mouse.click(to[0], to[1]);
-  await commitStep(page);
+  await page.waitForFunction(() => window.MarkingClip.flow.step === 3);
+}
+
+// Review & Adjust: drag a mark (by its name) by its move tab, with real
+// mouse moves, so that the mark lands on `to` (editor coordinates). The
+// mark moves with the pointer by the same amount; the Traice is made again
+// on release.
+async function markCentre(page, name) {
+  const ring = page.locator('[data-handle="' + name + '"] circle.mark-ring');
+  return { x: Number(await ring.getAttribute("cx")), y: Number(await ring.getAttribute("cy")) };
+}
+
+async function dragMark(page, name, to) {
+  const centre = await markCentre(page, name);
+  const tab = await page.locator('[data-handle="' + name + '"] .drag-tab').boundingBox();
+  const press = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  const end = { x: press.x + to[0] - centre.x, y: press.y + to[1] - centre.y };
+  await page.mouse.move((press.x + end.x) / 2, (press.y + end.y) / 2, { steps: 4 });
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await page.mouse.up();
 }
 
 module.exports = {
@@ -153,8 +150,8 @@ module.exports = {
   placeMarks,
   setHang,
   goToFrame,
-  commitStep,
-  clickBall,
+  dragMark,
+  markCentre,
   movePlace,
   frameToX,
 };

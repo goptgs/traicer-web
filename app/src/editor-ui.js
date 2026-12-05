@@ -22,6 +22,8 @@
   // Last Export for this page load: { key, n, filename, blob }.
   // The Blob stays in memory only. A reload drops it with the Clip.
   var lastExport = null;
+  // What the last saved Export used: { collected }, from its decision.
+  var lastOutcome = null;
   var exporting = false;
   var exportPercent = 0;
   var exportWired = false;
@@ -108,15 +110,18 @@
     return node;
   }
 
+  // Play/pause shows the standard icon for what a click does: play while
+  // paused, pause while playing. data-state says which.
   function paintTransport() {
-    var word = $("play-state");
-    if (paused()) {
-      word.textContent = "Pause";
-      word.setAttribute("fill", "#E8F4FA");
+    var button = $("play-state");
+    var isPaused = paused();
+    button.setAttribute("data-state", isPaused ? "paused" : "playing");
+    button.setAttribute("aria-label", isPaused ? "Play" : "Pause");
+    show($("play-icon"), isPaused);
+    show($("pause-icon"), !isPaused);
+    if (isPaused) {
       show($("play-fill"), false);
     } else {
-      word.textContent = "Play";
-      word.setAttribute("fill", "#2EE8FF");
       if (state.playing) {
         var width = Math.max(0, frameToX(state.frame) - 196);
         $("play-fill").setAttribute("width", String(width));
@@ -127,15 +132,6 @@
     }
     $("frame-indicator").textContent = "Frame " + state.frame;
     $("timeline-playhead").setAttribute("cx", String(frameToX(state.frame)));
-  }
-
-  function paintSound() {
-    var toggle = $("sound-toggle");
-    if (!toggle) return;
-    var muted = !!(state && state.video && state.video.muted);
-    var label = muted ? "Sound off" : "Sound on";
-    toggle.textContent = label;
-    toggle.setAttribute("aria-label", label);
   }
 
   function boxesIntersect(a, b) {
@@ -215,17 +211,9 @@
       { x: 20, y: 88, w: 116, h: 432 },
       { x: 152, y: 530, w: 768, h: 52 },
       { x: 940, y: 88, w: 300, h: 557 },
-      { x: 152, y: 592, w: 28, h: 28 },
-      { x: 186, y: 592, w: 28, h: 28 },
-      { x: 224, y: 596, w: 48, h: 18 },
+      { x: 152, y: 592, w: 96, h: 28 },
       { x: 760, y: 596, w: 160, h: 18 }
     ];
-    if ($("message-5a").getAttribute("display") !== "none") {
-      list.push({ x: 152, y: 628, w: 768, h: 36 });
-    }
-    if ($("export-reason")) {
-      list.push({ x: 152, y: 628, w: 768, h: 36 });
-    }
     list.forEach(function (item) {
       item.x2 = item.x + item.w;
       item.y2 = item.y + item.h;
@@ -234,36 +222,41 @@
   }
 
   /*
-   * Flow v2 (PM, 4 Dec 2026; scope change 8:24 AM ET). Four steps, each
-   * with one instruction line and one primary button:
-   *   1 Ball at impact  one click is Initial Ball Position and Impact
-   *                     Timing; "Set ball at impact (frame N)" commits both.
-   *   2 Landing         click the Landing Location; "Create Traice".
-   *   3 Watch           the Flight Modeller tracks the ball from N+1 and
+   * Flow v2, tabs (PM, 5 Dec 2026). Four tabs; a done tab can be opened
+   * again to redo it. One click per mark, no confirm:
+   *   1 Ball at Impact  the click is Initial Ball Position and Impact
+   *                     Timing (the frame on show); on to Landing Spot.
+   *   2 Landing Spot    the click is Landing Location; on to Review &
+   *                     Adjust, which makes the Traice.
+   *   3 Review & Adjust the Flight Modeller tracks the ball from N+1 and
    *                     estimates Hang Time; the Traice plays from impact.
-   *                     Hang Time can be changed; "Fix the ball track"
-   *                     lets the Customer click the ball, one frame per click.
+   *                     It adjusts only Initial Ball Position and Landing
+   *                     Location (drag, position only), Impact Timing
+   *                     (select the Initial Ball Position mark, then frame
+   *                     back / forward), Hang Time and Fade off after. Each
+   *                     change fits the Traice again at the same Hang Time
+   *                     from the positions already tracked. The track is
+   *                     the Flight Modeller's own: no "Fix the ball track".
    *   4 Export          "Continue to Export" on Watch starts the Export,
    *                     the same as the #export control at the top right;
    *                     the step shows its progress, with no instruction.
-   * The step, which steps are checked, and the pending impact click are
-   * kept on the Clip (clip.flow), not on the page.
+   * The step, which steps are checked, and the frame Landing Location
+   * was placed on are kept on the Clip (clip.flow), not on the page. The
+   * panel right of the picture is the only place for instructions and
+   * notes; below the picture are only the player and the two inputs.
    */
-  var STEPS = ["Ball at impact", "Landing", "Watch", "Export"];
-  var STEP_X = [250, 440, 590, 720];
+  var STEPS = ["Ball at Impact", "Landing Spot", "Review & Adjust", "Export"];
   var COPY = {
     impact: "Step to the first frame where the ball has been struck, then click the ball.",
     landing: "Click where the ball landed.",
-    watch: "Watch your Traice.",
-    clickBall: "Click the ball",
+    // Review & Adjust, exactly as the PM gave it (5 Dec 2026).
+    watch: "Drag a mark to move it. The Traice redraws when you let go.",
+    watchNote: "To change the impact frame, select the ball mark and step frames with < >. If the flight looks short or long, change Hang Time.",
+    failed: "This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.",
     // The Export is already running when step 4 opens (PM, 4 Dec 2026):
     // no instruction; the "Exporting… N%" bar says what is happening.
     exportStep: "",
-    setImpact: "Set ball at impact",
-    create: "Create Traice",
     toExport: "Continue to Export",
-    done: "Done \u2013 ball no longer visible",
-    fix: "Fix the ball track",
     hang: "Hang Time",
     hangEstimated: "Hang Time (estimated)",
     making: "Making your Traice\u2026 ",
@@ -298,7 +291,6 @@
     var step = flow().step;
     if (step === 1) return "impact";
     if (step === 2) return "landing";
-    if (step === 3 && flow().fixing) return "ball";
     return null;
   }
 
@@ -318,16 +310,51 @@
       var current = f.step === n;
       group.setAttribute("data-checked", checked ? "true" : "false");
       group.setAttribute("aria-current", current ? "step" : "false");
-      group.setAttribute("aria-disabled", checked || current ? "false" : "true");
+      var open = checked || current || (n === 4 && exportOpen());
+      group.setAttribute("aria-disabled", open ? "false" : "true");
+      group.setAttribute("aria-selected", current ? "true" : "false");
+      group.setAttribute("data-state", current ? "current" : (checked ? "done" : "not-yet"));
+      var tab = group.querySelector(".step-tab");
       var circle = group.querySelector("circle");
       var mark = group.querySelector(".step-mark");
       var label = group.querySelector(".step-label");
-      circle.setAttribute("fill", checked ? "#2EE8FF" : (current ? "#0D2438" : "none"));
-      circle.setAttribute("stroke", checked || current ? "#2EE8FF" : "#16344A");
-      mark.textContent = checked ? "\u2713" : String(n);
-      mark.setAttribute("fill", checked ? "#0A1A2C" : (current ? "#2EE8FF" : "#C9D8E3"));
-      label.setAttribute("fill", current ? "#FFFFFF" : "#C9D8E3");
+      // The mockup's three states: current (Ice), done (tick), not yet.
+      if (current) {
+        tab.setAttribute("fill", "#0D2438");
+        tab.setAttribute("fill-opacity", "1");
+        tab.setAttribute("stroke", "#2EE8FF");
+        tab.setAttribute("stroke-width", "2");
+        circle.setAttribute("fill", "#2EE8FF");
+        circle.setAttribute("stroke", "none");
+        mark.setAttribute("fill", "#071526");
+        label.setAttribute("fill", "#FFFFFF");
+        label.setAttribute("font-weight", "600");
+      } else if (checked) {
+        tab.setAttribute("fill-opacity", "0");
+        tab.setAttribute("stroke", "#16344A");
+        tab.setAttribute("stroke-width", "1");
+        circle.setAttribute("fill", "#007A94");
+        circle.setAttribute("stroke", "none");
+        mark.setAttribute("fill", "#FFFFFF");
+        label.setAttribute("fill", "#E8F4FA");
+        label.setAttribute("font-weight", "500");
+      } else {
+        tab.setAttribute("fill-opacity", "0");
+        tab.setAttribute("stroke", "#16344A");
+        tab.setAttribute("stroke-width", "1");
+        circle.setAttribute("fill", "#0A1C2E");
+        circle.setAttribute("stroke", "#16344A");
+        mark.setAttribute("fill", "#5A7386");
+        label.setAttribute("fill", "#5A7386");
+        label.setAttribute("font-weight", "400");
+      }
+      mark.textContent = checked && !current ? "\u2713" : String(n);
     });
+  }
+
+  // The Export tab opens once there is a Traice to Export.
+  function exportOpen() {
+    return !!(window.Renderer && window.Renderer.state() === "ready");
   }
 
   function setPanelText(id, text) {
@@ -357,32 +384,23 @@
     var f = flow();
     var step = f.step;
     var commit = $("step-commit");
-    setPanelText("step-title", step + "  " + STEPS[step - 1]);
+    // The tab says which step this is; the panel does not repeat it.
     var instruction;
     var label = null;
     var enabled = false;
     if (step === 1) {
       instruction = COPY.impact;
-      label = f.pending ? COPY.setImpact + " (frame " + f.pending.frame + ")" : COPY.setImpact;
-      enabled = !!f.pending;
     } else if (step === 2) {
       instruction = COPY.landing;
-      label = COPY.create;
-      enabled = !!markRecord("Landing Location");
     } else if (step === 3) {
-      if (f.fixing) {
-        instruction = COPY.clickBall;
-        label = COPY.done;
-        enabled = positions().length >= MIN_POSITIONS;
-      } else {
-        instruction = COPY.watch;
-        label = COPY.toExport;
-        enabled = window.Renderer.state() === "ready";
-      }
+      // One primary button, Export, in the tools row (PM, 5 Dec 2026).
+      instruction = state.fitFailed ? COPY.failed : COPY.watch;
     } else {
       instruction = COPY.exportStep;
     }
     setPanelText("step-instruction", instruction);
+    setPanelText("step-note", step === 3 && !state.fitFailed ? COPY.watchNote : "");
+    show($("panel-graphic"), step === 3 && !state.fitFailed);
     if (label === null) {
       commit.hidden = true;
     } else {
@@ -393,75 +411,176 @@
     var current = window.FlightModeller.current;
     var busy = modellerBusy();
     paintProgress("fit-progress", COPY.making, busy ? Math.round(current.progress || 0) : null);
-    var showHang = step === 3 && !!state.clip.hangTime;
-    ["hang-time-label", "hang-time-input", "hang-time-unit", "hang-time-down", "hang-time-up"].forEach(function (id) {
+    var showHang = (step === 3 || step === 4) && !!state.clip.hangTime;
+    ["hang-time-label", "hang-time-input", "hang-time-unit", "hang-time-down", "hang-time-up",
+      "fade-after-label", "fade-after-input", "fade-after-unit", "fade-after-down", "fade-after-up"].forEach(function (id) {
       hidden(id, !showHang);
     });
+    paintFade();
     setPanelText("hang-time-label", state.clip.hangEstimated ? COPY.hangEstimated : COPY.hang);
-    var fix = $("step-fix");
-    fix.hidden = !(step === 3 && !f.fixing && !busy && (window.Renderer.state() === "ready" || positions().length));
     paintProgress("export-progress", COPY.exporting, exporting ? exportPercent : null);
   }
 
-  function paintMark(host, name, x, y, obstacles) {
+  // handle: a mark to drag (Review & Adjust), with the move icon.
+  /*
+   * Marks (PM, 5 Dec 2026, 10:11 AM ET; mark_drag.svg): a thin ring with
+   * a hollow centre and a 1 px crosshair with a gap at the point, each on a
+   * white under-stroke. Nothing solid ever sits on the marked point. The
+   * grab handle is a small move tab outside the ring at its bottom right;
+   * the ring itself can be grabbed too. Sizes and strokes are the
+   * mark_drag.svg values. Landing Location is red #FF5C76; Initial Ball
+   * Position is the same design in Ice #2EE8FF.
+   */
+  var MARK_RING = 22;
+  var RING_UNDER = 2.95;
+  var RING_STROKE = 1.75;
+  var CROSS_GAP = 4.5;
+  var CROSS_OUT = 17.5;
+  var CROSS_UNDER = 2.2;
+  var TAB_SIZE = 22;
+  var TAB_AT = 14.46;            // tab top-left from the mark, resting
+  var LENS_R = 74;
+  var LENS = 2 * LENS_R;
+  var LENS_TAB_AT = 51.23;       // tab top-left from the lens centre, dragging
+
+  function hollowCross(cx, cy) {
+    return [
+      "M", cx - CROSS_OUT, cy, "H", cx - CROSS_GAP,
+      "M", cx + CROSS_GAP, cy, "H", cx + CROSS_OUT,
+      "M", cx, cy - CROSS_OUT, "V", cy - CROSS_GAP,
+      "M", cx, cy + CROSS_GAP, "V", cy + CROSS_OUT
+    ].join(" ");
+  }
+
+  function strokeHollowCross(context, cx, cy, tone) {
+    var segs = [[-CROSS_OUT, 0, -CROSS_GAP, 0], [CROSS_GAP, 0, CROSS_OUT, 0], [0, -CROSS_OUT, 0, -CROSS_GAP], [0, CROSS_GAP, 0, CROSS_OUT]];
+    context.save();
+    context.lineCap = "butt";
+    [["#FFFFFF", CROSS_UNDER], [tone, 1]].forEach(function (pass) {
+      context.strokeStyle = pass[0];
+      context.lineWidth = pass[1];
+      context.beginPath();
+      segs.forEach(function (seg) {
+        context.moveTo(cx + seg[0], cy + seg[1]);
+        context.lineTo(cx + seg[2], cy + seg[3]);
+      });
+      context.stroke();
+    });
+    context.restore();
+  }
+
+  function strokeLensRim(context, cx, cy, tone) {
+    context.save();
+    [["#FFFFFF", 3], [tone, 1.6]].forEach(function (pass) {
+      context.strokeStyle = pass[0];
+      context.lineWidth = pass[1];
+      context.beginPath();
+      context.arc(cx, cy, LENS_R - 1.5, 0, Math.PI * 2);
+      context.stroke();
+    });
+    context.restore();
+  }
+
+  function markTone(name) {
+    return name === "Landing Location" ? "#FF5C76" : "#2EE8FF";
+  }
+
+  // The move tab (mark_drag.svg), top-left corner at (x, y).
+  function moveTab(x, y, tone) {
+    var tab = el("g", { "class": "mark-tab" });
+    var c = { x: x + TAB_SIZE / 2, y: y + TAB_SIZE / 2 };
+    tab.appendChild(el("rect", { x: x + 1, y: y + 1.5, width: TAB_SIZE, height: TAB_SIZE, rx: 5, ry: 5, fill: "#000000", opacity: "0.28" }));
+    tab.appendChild(el("rect", { x: x, y: y, width: TAB_SIZE, height: TAB_SIZE, rx: 5, ry: 5, fill: "#FFFFFF", stroke: tone, "stroke-width": "1.4" }));
+    tab.appendChild(el("path", { d: ["M", c.x, c.y - 5.43, "V", c.y + 5.42, "M", c.x - 5.43, c.y, "H", c.x + 5.42].join(" "), fill: "none", stroke: tone, "stroke-width": "1.2", "stroke-linecap": "round" }));
+    [["M", c.x, c.y - 6.4, "l 2.43 2.43 h -4.86 z"], ["M", c.x, c.y + 6.4, "l 2.43 -2.43 h -4.86 z"],
+      ["M", c.x - 6.4, c.y, "l 2.43 2.43 v -4.86 z"], ["M", c.x + 6.4, c.y, "l -2.43 2.43 v -4.86 z"]].forEach(function (d) {
+      tab.appendChild(el("path", { d: d.join(" "), fill: tone }));
+    });
+    return tab;
+  }
+
+  function paintMark(host, name, x, y, obstacles, handle) {
     var cx = CLIP_X + x * CLIP_W;
     var cy = CLIP_Y + y * CLIP_H;
-    var ring = { x: cx - 11, y: cy - 11, w: 22, h: 22 };
+    var r = MARK_RING;
+    var ring = { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
     ring.x2 = ring.x + ring.w;
     ring.y2 = ring.y + ring.h;
     obstacles.push(ring);
+    var tone = markTone(name);
     var group = el("g", { "data-mark": name, "pointer-events": "none" });
-    group.appendChild(el("circle", { cx: cx, cy: cy, r: 11, fill: "none", stroke: "#2EE8FF", "stroke-width": "2" }));
-    group.appendChild(el("circle", { cx: cx, cy: cy, r: "2.5", fill: "#2EE8FF" }));
+    var selected = handle && state.selected === name;
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "#FFFFFF", "stroke-width": String(RING_UNDER) }));
+    group.appendChild(el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: tone, "stroke-width": String(RING_STROKE), "class": "mark-ring" }));
+    group.appendChild(el("path", { d: hollowCross(cx, cy), fill: "none", stroke: "#FFFFFF", "stroke-width": String(CROSS_UNDER), "stroke-linecap": "butt" }));
+    group.appendChild(el("path", { d: hollowCross(cx, cy), fill: "none", stroke: tone, "stroke-width": "1", "stroke-linecap": "butt", "class": "mark-cross" }));
+    if (handle) {
+      var lifted = !!(state.drag && state.drag.name === name);
+      group.setAttribute("class", "drag-handle");
+      group.setAttribute("data-handle", name);
+      group.setAttribute("role", "button");
+      group.setAttribute("aria-label", "Move " + name);
+      group.setAttribute("aria-pressed", selected ? "true" : "false");
+      // The ring is a grab target (its stroke only; the centre stays clear).
+      var grabRing = el("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: "#071526", "stroke-opacity": "0", "stroke-width": "10", "pointer-events": "stroke", "class": "drag-ring" });
+      grabRing.addEventListener("pointerdown", function (event) { beginDrag(name, event); });
+      group.appendChild(grabRing);
+      // While dragged the tab rides on the magnifier's rim (#lens-tab).
+      if (!lifted) {
+        var tab = moveTab(cx + TAB_AT, cy + TAB_AT, tone);
+        var grabTab = el("rect", { x: cx + TAB_AT - 2, y: cy + TAB_AT - 2, width: TAB_SIZE + 4, height: TAB_SIZE + 4, fill: "#071526", "fill-opacity": "0", "pointer-events": "all", "class": "drag-tab" });
+        grabTab.addEventListener("pointerdown", function (event) { beginDrag(name, event); });
+        tab.appendChild(grabTab);
+        group.appendChild(tab);
+      }
+      host.appendChild(group);
+      return;
+    }
     var label = el("text", {
-      x: cx + 19, y: cy + 4, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#FFFFFF"
+      x: cx + r + 8, y: cy + 4, "font-family": "Inter", "font-size": "12", "font-weight": "500", fill: "#FFFFFF"
     });
     label.textContent = name;
     group.appendChild(label);
     host.appendChild(group);
     var width = label.getComputedTextLength();
-    var moved = nudge({ x: cx + 19, y: cy + 4 - 12, w: width, h: 14 }, obstacles);
+    var moved = nudge({ x: cx + r + 8, y: cy + 4 - 12, w: width, h: 14 }, obstacles);
     label.setAttribute("x", String(moved.x));
     obstacles.push(moved);
   }
 
-  // Step 1 shows Initial Ball Position (the pending click, else the mark).
-  // Step 2 shows Landing Location. Watch shows the Tracked Ball Positions
-  // as small dots; the Traice itself has no markers.
+  // Step 1 shows Initial Ball Position. Step 2 shows Landing Location.
+  // Review & Adjust shows both as handles to drag; the Traice itself has
+  // no markers.
+  function markAt(name) {
+    if (state.drag && state.drag.name === name && state.drag.value) return state.drag.value;
+    return markRecord(name);
+  }
+
   function paintPlaceMarks() {
     var host = $("place-marks");
     while (host.firstChild) host.removeChild(host.firstChild);
     var obstacles = fixedObstacles();
     var f = flow();
     if (f.step === 1) {
-      var ibp = f.pending ? f.pending.ibp : markRecord("Initial Ball Position");
+      var ibp = markRecord("Initial Ball Position");
       if (ibp) paintMark(host, "Initial Ball Position", ibp.x, ibp.y, obstacles);
     } else if (f.step === 2) {
       var ll = markRecord("Landing Location");
       if (ll) paintMark(host, "Landing Location", ll.x, ll.y, obstacles);
     } else if (f.step === 3) {
-      var dots = el("g", { id: "track-dots", "pointer-events": "none" });
-      positions().forEach(function (item) {
-        var cx = CLIP_X + item.x * CLIP_W;
-        var cy = CLIP_Y + item.y * CLIP_H;
-        var on = item.frame === state.frame;
-        dots.appendChild(el("circle", {
-          cx: cx, cy: cy, r: on ? 4 : 2.5,
-          fill: item.corrected ? "#FFFFFF" : "#2EE8FF",
-          stroke: on ? "#FFFFFF" : "#071526",
-          "stroke-width": on ? "1.5" : "0.75",
-          "data-frame": String(item.frame),
-          "data-corrected": item.corrected ? "true" : "false"
-        }));
+      ["Initial Ball Position", "Landing Location"].forEach(function (name) {
+        var at = markAt(name);
+        if (at) paintMark(host, name, at.x, at.y, obstacles, true);
       });
-      host.appendChild(dots);
+      // No track dots: the track is the Flight Modeller's own (PM, 5 Dec
+      // 2026); the mockup shows only the Traice and the two handles.
     }
   }
 
   function paintTicks() {
     var host = $("moment-ticks");
     while (host.firstChild) host.removeChild(host.firstChild);
-    var frame = flow().step === 1 && flow().pending ? flow().pending.frame : impactFrame();
+    var frame = impactFrame();
     if (!frame) return;
     var x = frameToX(frame);
     var group = el("g", { "data-mark": "Impact Timing", "pointer-events": "none" });
@@ -475,20 +594,26 @@
 
   function goStep(n) {
     var f = flow();
-    if (n === 1 && !f.pending && markRecord("Initial Ball Position") && markRecord("Impact Timing")) {
-      f.pending = { ibp: markRecord("Initial Ball Position"), frame: impactFrame() };
-    }
-    if (n !== 1) f.pending = null;
-    if (n !== 3) f.fixing = false;
+    if (n !== 3) state.selected = null;
     f.step = n;
     render();
   }
 
+  // A done tab opens again, to redo its step. Review & Adjust makes the
+  // Traice when there is none.
   function onHeader(n) {
     var f = flow();
     if (exporting) return;
+    // The Export tab starts the Export, as the Export button does.
+    if (n === 4 && f.step !== 4 && exportOpen()) {
+      exportFromReview();
+      return;
+    }
     if (f.step === n || !f.checked[n - 1]) return;
     goStep(n);
+    if (n === 1 && impactFrame()) showFrame(impactFrame());
+    if (n === 2 && f.landingFrame) showFrame(f.landingFrame);
+    if (n === 3 && !state.lastSent && !modellerBusy()) send(true);
   }
 
   function uncheckFrom(n) {
@@ -536,6 +661,7 @@
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) return;
     flow().autoplay = !!autoplay;
+    state.fitFailed = false;
     state.lastSent = window.FlightModeller.receive(record);
     state.sentGen = window.FlightModeller.current.generation;
     window.Renderer.handOffChanged(record);
@@ -544,28 +670,20 @@
 
   function onModeller(current) {
     if (!state || !state.sentGen || current.generation !== state.sentGen) return;
-    if (current.status === "needs-ball" || current.status === "failed") {
-      if (current.track && positions().length < MIN_POSITIONS) storeTrack(current.track.points);
+    // The track is the Flight Modeller's own (PM, 5 Dec 2026): with too
+    // few positions it fits landing-only. Only a fit that throws fails;
+    // the panel says what the Customer can change.
+    if (current.status === "failed") {
       state.sentGen = 0;
+      state.fitFailed = true;
       window.Renderer.handOffChanged(null);
-      var f = flow();
-      f.fixing = true;
-      f.autoplay = false;
-      var list = positions();
-      var next = list.length ? list[list.length - 1].frame + 1 : impactFrame() + 1;
-      // Tracking has finished. Asking for the ball never interrupts Play:
-      // while the Clip plays, the frame to click waits for the Customer.
-      if (state.playing || state.scrubbing) {
-        f.fixFrom = next;
-        render();
-      } else {
-        f.fixFrom = null;
-        showFrame(next);
-      }
+      flow().autoplay = false;
+      render();
       return;
     }
     if (current.status === "fitted") {
       var record = current.record;
+      state.fitFailed = false;
       if (positions().length < MIN_POSITIONS && record["Tracked Ball Positions"]) {
         storeTrack(record["Tracked Ball Positions"]);
       }
@@ -598,45 +716,7 @@
   function onCommit() {
     if (!state || exporting) return;
     var f = flow();
-    if (f.step === 1) {
-      if (!f.pending) return;
-      var before = markRecord("Initial Ball Position");
-      var changed = !before || before.x !== f.pending.ibp.x || before.y !== f.pending.ibp.y || impactFrame() !== f.pending.frame;
-      if (changed) {
-        window.MarkingAssistant.markInitialBallPosition(state.clip, { x: f.pending.ibp.x, y: f.pending.ibp.y });
-        window.MarkingAssistant.markImpactTiming(state.clip, f.pending.frame);
-        window.MarkingAssistant.clearTrackedBallPositions(state.clip);
-        dropEstimate();
-        uncheckFrom(2);
-        withdraw();
-      }
-      if (!state.markingTime.started) window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
-      f.checked[0] = true;
-      goStep(2);
-      return;
-    }
-    if (f.step === 2) {
-      if (!markRecord("Landing Location")) return;
-      f.checked[1] = true;
-      f.step = 3;
-      f.fixing = false;
-      if (window.Renderer.state() === "ready" && state.lastSent) {
-        render();
-        return;
-      }
-      send(true);
-      return;
-    }
     if (f.step === 3) {
-      if (f.fixing) {
-        if (positions().length < MIN_POSITIONS) return;
-        f.fixing = false;
-        dropEstimate();
-        uncheckFrom(3);
-        withdraw();
-        send(true);
-        return;
-      }
       if (window.Renderer.state() !== "ready") return;
       f.checked[2] = true;
       goStep(4);
@@ -646,51 +726,51 @@
     }
   }
 
-  function onFix() {
-    if (!state || flow().step !== 3 || exporting) return;
-    flow().fixing = true;
-    flow().fixFrom = null;
-    flow().autoplay = false;
-    showFrame(impactFrame() + 1);
-  }
-
   function onPicture(point) {
     var where = placing();
-    if (!where) return;
-    if (where === "ball" && state.playing) {
-      // A click while the Clip plays only stops it, on the frame to click.
-      var from = flow().fixFrom;
-      flow().fixFrom = null;
-      showFrame(from || state.frame);
+    if (!where) {
+      // Review & Adjust: a click off the marks lets go of the selected one.
+      if (state.selected) {
+        state.selected = null;
+        render();
+      }
       return;
     }
     if (state.playing) showFrame(state.frame);
     var value = { x: (point.x - CLIP_X) / CLIP_W, y: (point.y - CLIP_Y) / CLIP_H };
     var f = flow();
     if (where === "impact") {
-      // Clicking again before commit only moves the mark.
-      f.pending = { ibp: value, frame: state.frame };
-      render();
+      // One click: Initial Ball Position and Impact Timing (this frame),
+      // then straight on to Landing Spot. A new impact tracks again.
+      var before = markRecord("Initial Ball Position");
+      var changed = !before || before.x !== value.x || before.y !== value.y || impactFrame() !== state.frame;
+      window.MarkingAssistant.markInitialBallPosition(state.clip, value);
+      window.MarkingAssistant.markImpactTiming(state.clip, state.frame);
+      if (changed) {
+        window.MarkingAssistant.clearTrackedBallPositions(state.clip);
+        dropEstimate();
+        uncheckFrom(3);
+        withdraw();
+      }
+      if (!state.markingTime.started) window.MarkingTime.noteFirstMark(state.markingTime, performance.now());
+      f.checked[0] = true;
+      goStep(2);
+      if (f.landingFrame) showFrame(f.landingFrame);
       return;
     }
     if (where === "landing") {
+      // One click: Landing Location, then on to Review & Adjust, which
+      // makes the Traice (from the positions already tracked, if any).
       window.MarkingAssistant.markLandingLocation(state.clip, value);
-      if (f.checked[1] || state.lastSent) {
-        dropEstimate();
-        uncheckFrom(2);
-        withdraw();
-      }
-      render();
-      return;
+      f.landingFrame = state.frame;
+      dropEstimate();
+      uncheckFrom(3);
+      withdraw();
+      f.checked[1] = true;
+      f.step = 3;
+      state.selected = null;
+      send(true);
     }
-    var frame = state.frame;
-    var it = impactFrame();
-    if (!it || frame <= it) return;
-    window.MarkingAssistant.setTrackedBallPosition(state.clip, frame, value, true);
-    f.fixFrom = null;
-    uncheckFrom(3);
-    // Auto-step: each click advances one frame.
-    showFrame(frame + 1);
   }
 
   function paintHang() {
@@ -709,7 +789,11 @@
     paintPlaceMarks();
     paintTicks();
     show($("thumbnail-pip"), !!(markRecord("Initial Ball Position") || markRecord("Landing Location")));
-    if (!state.pointer || state.scrubbing) paintHint(null);
+    // Ready: this Clip has a Traice (Review & Adjust or later).
+    show($("thumbnail-ready"), window.Renderer.state() === "ready" && flow().step >= 3);
+    if (state.drag && state.drag.value) {
+      paintZoom({ x: CLIP_X + state.drag.value.x * CLIP_W, y: CLIP_Y + state.drag.value.y * CLIP_H }, 2);
+    } else if (!state.pointer || state.scrubbing) paintHint(null);
     else paintHint(state.pointer);
     if (window.Renderer) window.Renderer.frameShown(state.frame);
     paintHelper();
@@ -743,16 +827,23 @@
     };
   }
 
+  function show2(node, visible) {
+    if (node) node.style.display = visible ? "" : "none";
+  }
+
   function hideZoom() {
     var bubble = $("hover-zoom");
     if (bubble) bubble.hidden = true;
+    var tab = $("lens-tab");
+    if (tab) tab.remove();
   }
 
-  function paintZoom(point) {
+  // mag: 4 while placing; 2 while a mark is dragged (PM, 5 Dec 2026).
+  function paintZoom(point, mag) {
     var bubble = $("hover-zoom");
     if (!bubble) return;
     var mouse = !state.pointerType || state.pointerType === "mouse";
-    var placingNow = !!placing() && point && mouse;
+    var placingNow = (!!placing() || !!state.drag) && point && (mouse || !!state.drag);
     var picture = state.metadata && state.metadata.pictureSize;
     var source = state.video || $("clip-still");
     if (!placingNow || !picture || !source || !picture.width || !picture.height) {
@@ -767,52 +858,120 @@
     var aspect = picture.width / picture.height;
     var bw;
     var bh;
-    if (aspect >= 1) {
+    if (mag) {
+      // Dragging: a round 2x magnifier centred on the mark (mockup).
+      bw = LENS;
+      bh = LENS;
+    } else if (aspect >= 1) {
       bw = 168;
       bh = Math.max(1, Math.round(168 / aspect));
     } else {
       bh = 168;
       bw = Math.max(1, Math.round(168 * aspect));
     }
-    var mag = 4;
-    var sw = bw / mag;
-    var sh = bh / mag;
+    // While placing: 4 picture pixels per bubble pixel, as before. A drag
+    // asks for a magnification of what is on screen.
+    var sw = mag ? bw / (mag * Math.max(CLIP_W / picture.width, CLIP_H / picture.height)) : bw / 4;
+    var sh = sw * bh / bw;
     if (sw > picture.width) sw = picture.width;
     if (sh > picture.height) sh = picture.height;
     var sx = pixel.x - sw / 2;
     var sy = pixel.y - sh / 2;
-    if (sx < 0) sx = 0;
-    if (sy < 0) sy = 0;
-    if (sx + sw > picture.width) sx = picture.width - sw;
-    if (sy + sh > picture.height) sy = picture.height - sh;
+    if (!mag) {
+      if (sx < 0) sx = 0;
+      if (sy < 0) sy = 0;
+      if (sx + sw > picture.width) sx = picture.width - sw;
+      if (sy + sh > picture.height) sy = picture.height - sh;
+    }
     var canvas = $("hover-zoom-canvas");
     canvas.width = bw;
     canvas.height = bh;
     var context = canvas.getContext("2d");
     context.imageSmoothingEnabled = false;
     try {
-      context.drawImage(source, sx, sy, sw, sh, 0, 0, bw, bh);
+      // A drag keeps the mark at the lens centre, even at the picture's
+      // edge: only the part of the source inside the picture is drawn.
+      var x0 = Math.max(0, sx);
+      var y0 = Math.max(0, sy);
+      var x1 = Math.min(picture.width, sx + sw);
+      var y1 = Math.min(picture.height, sy + sh);
+      context.fillStyle = "#071526";
+      context.fillRect(0, 0, bw, bh);
+      if (x1 > x0 && y1 > y0) {
+        context.drawImage(source, x0, y0, x1 - x0, y1 - y0,
+          (x0 - sx) * bw / sw, (y0 - sy) * bh / sh, (x1 - x0) * bw / sw, (y1 - y0) * bh / sh);
+      }
     } catch (err) {
       bubble.hidden = true;
       return;
     }
+    // The same hollow crosshair as the marks, on the point (PM, 5 Dec
+    // 2026): a ring and a 1 px cross with a gap; nothing on the point.
+    var dragTone = state.drag ? markTone(state.drag.name) : markTone(placing() === "landing" ? "Landing Location" : "Initial Ball Position");
+    strokeHollowCross(context, (pixel.x - sx) * bw / sw, (pixel.y - sy) * bh / sh, dragTone);
+    if (mag) strokeLensRim(context, bw / 2, bh / 2, dragTone);
     bubble.style.width = bw + "px";
     bubble.style.height = bh + "px";
     var left = point.x - bw - 18;
     var top = point.y - bh - 18;
     if (left < 8) left = point.x + 18;
     if (top < 8) top = point.y + 18;
-    if (left + bw > 1272) left = 1272 - bw;
-    if (top + bh > 792) top = 792 - bh;
+    if (mag) {
+      left = point.x - bw / 2;
+      top = point.y - bh / 2;
+    }
+    bubble.style.borderRadius = mag ? "50%" : "";
+    // The lens: rim drawn on the canvas, shadow offset as in mark_drag.svg.
+    bubble.style.borderWidth = mag ? "0" : "";
+    bubble.style.background = mag ? "transparent" : "";
+    bubble.style.boxShadow = mag ? "2px 5px 0 2px rgba(0, 0, 0, 0.4)" : "";
+    show2($("hover-zoom-h"), false);
+    show2($("hover-zoom-v"), false);
+    bubble.style.borderColor = "";
+    if (!mag) {
+      if (left + bw > 1272) left = 1272 - bw;
+      if (top + bh > 792) top = 792 - bh;
+    }
     bubble.style.left = left + "px";
     bubble.style.top = top + "px";
     bubble.hidden = false;
+    paintLensTab(mag ? point : null);
+  }
+
+  // While a mark is dragged its move tab rides on the lens rim, bottom
+  // right, with the arrow pointer drawn on the tab (mark_drag.svg). The
+  // system pointer is hidden during the drag: the mark moves with it by
+  // the same amount, so it never jumps, and nothing covers the lens.
+  function paintLensTab(centre) {
+    var holder = $("lens-tab");
+    if (!centre || !state.drag) {
+      if (holder) holder.remove();
+      return;
+    }
+    var size = 48;
+    if (!holder) {
+      holder = el("svg", { id: "lens-tab", width: String(size), height: String(size) });
+      holder.style.position = "absolute";
+      holder.style.zIndex = "5";
+      holder.style.pointerEvents = "none";
+      holder.style.overflow = "visible";
+      $("screen-editor").appendChild(holder);
+    }
+    while (holder.firstChild) holder.removeChild(holder.firstChild);
+    var tone = markTone(state.drag.name);
+    holder.appendChild(moveTab(0, 0, tone));
+    var arrow = "M 15 13 l 0,18.5 5.2,-4.2 3.4,7.6 3.4,-1.5 -3.4,-7.6 6.6,-0.2 z";
+    holder.appendChild(el("path", { d: arrow, fill: "#071526", stroke: "#071526", "stroke-width": "2.4", "stroke-linejoin": "round", opacity: "0.35" }));
+    holder.appendChild(el("path", { d: arrow, fill: "#FFFFFF", stroke: "#071526", "stroke-width": "1.2", "stroke-linejoin": "round", "class": "lens-pointer" }));
+    holder.style.left = (centre.x + LENS_TAB_AT) + "px";
+    holder.style.top = (centre.y + LENS_TAB_AT) + "px";
   }
 
   function paintHint(pointer) {
     var cross = $("crosshair");
     var old = $("place-hint");
     if (old) old.remove();
+    if (state && state.drag) return;
     if (!placing() || !pointer) {
       show(cross, false);
       hideZoom();
@@ -986,7 +1145,57 @@
   }
 
   function stepBy(delta) {
+    if (state.selected === "Initial Ball Position" && flow().step === 3 && !exporting) {
+      nudgeImpact(delta);
+      return;
+    }
     showFrame(state.targetFrame + delta);
+  }
+
+  /*
+   * Review & Adjust (PM, 5 Dec 2026, 9:25 AM ET): with the Initial Ball
+   * Position mark selected, frame back and frame forward move Impact
+   * Timing by one frame. The mark stays where it is; the picture shows
+   * the new impact frame; the Traice is made again after the presses
+   * stop (REFIT_DEBOUNCE), from the positions already tracked (those on
+   * or before the new impact frame are left out). No tracking.
+   */
+  function nudgeImpact(delta) {
+    var it = impactFrame();
+    if (!it) return;
+    var next = it + delta;
+    if (next < 1 || next >= state.frameCount) return;
+    window.MarkingAssistant.markImpactTiming(state.clip, next);
+    var keep = positions().filter(function (item) { return item.frame > next; });
+    window.MarkingAssistant.clearTrackedBallPositions(state.clip);
+    keep.forEach(function (item) {
+      window.MarkingAssistant.setTrackedBallPosition(state.clip, item.frame, { x: item.x, y: item.y }, !!item.corrected);
+    });
+    showFrame(next);
+    scheduleRefit();
+  }
+
+  /*
+   * Review & Adjust: with a mark selected, each arrow key moves it by one
+   * pixel of the source picture (at 4K, a fifth of a screen pixel), and
+   * the Traice is made again once the presses stop (debounced).
+   */
+  function nudgeMark(name, dx, dy) {
+    var mark = markRecord(name);
+    var picture = state.metadata && state.metadata.pictureSize;
+    if (!mark || !picture || !picture.width || !picture.height) return;
+    var scale = Math.max(CLIP_W / picture.width, CLIP_H / picture.height);
+    var next = {
+      x: Math.min(1, Math.max(0, mark.x + dx * scale / CLIP_W)),
+      y: Math.min(1, Math.max(0, mark.y + dy * scale / CLIP_H)),
+    };
+    if (name === "Initial Ball Position") {
+      window.MarkingAssistant.markInitialBallPosition(state.clip, next);
+    } else {
+      window.MarkingAssistant.markLandingLocation(state.clip, next);
+    }
+    uncheckFrom(4);
+    scheduleRefit();
   }
 
   function watchPlay(now, metadata) {
@@ -1023,7 +1232,6 @@
         // muted instead, and show Sound off so one click brings it back.
         if (!err || err.name !== "NotAllowedError" || video.muted || state.video !== video || !state.playing) return;
         video.muted = true;
-        paintSound();
         var retry = video.play();
         if (retry && retry.catch) retry.catch(function () {});
       });
@@ -1121,12 +1329,12 @@
   function attachVideo() {
     var video = document.createElement("video");
     video.setAttribute("id", "clip-video");
-    // The editor player plays with sound (F101, PM 4 Dec 2026); the
-    // Sound toggle mutes it.
+    // The editor player plays with sound (F101, PM 4 Dec 2026). There is
+    // no Sound toggle (PM, 5 Dec 2026): when the browser refused sound,
+    // the Customer's own Play turns it back on.
     video.muted = false;
     video.loop = false;
     video.removeAttribute("loop");
-    video.addEventListener("volumechange", paintSound);
     video.setAttribute("playsinline", "");
     video.setAttribute("preload", "auto");
     video.style.position = "absolute";
@@ -1182,17 +1390,19 @@
     return true;
   }
 
-  // A changed Hang Time refits and redraws the Traice.
-  function scheduleHang() {
+  // A changed Hang Time or Impact Timing refits and redraws the Traice,
+  // once the typing or the presses stop.
+  function scheduleRefit() {
     if (state.hangTimer) clearTimeout(state.hangTimer);
     uncheckFrom(3);
     render();
     state.hangTimer = setTimeout(function () {
       state.hangTimer = null;
-      if (!state || flow().fixing || flow().step !== 3) return;
+      if (!state || flow().step !== 3) return;
       send(false);
     }, HANG_DEBOUNCE);
   }
+  var scheduleHang = scheduleRefit;
 
   function stepHang(direction) {
     var tenths = state.clip.hangTime ? Math.round(state.clip.hangTime.seconds * 10) : 0;
@@ -1208,6 +1418,136 @@
     scheduleHang();
   }
 
+  /*
+   * Fade off after (PM, 5 Dec 2026): how long the Traice stays after
+   * Landing Location before it fades. 1.0 s at first, 0 to 3 s. It is
+   * kept on the Clip and changes the preview at once, and the Export.
+   */
+  function fadeSeconds() {
+    var value = state.clip.fadeAfter;
+    return typeof value === "number" ? value : window.Renderer.FADE_AFTER_DEFAULT;
+  }
+
+  function setFadeSeconds(seconds) {
+    var tenths = Math.round(Number(seconds) * 10);
+    if (!Number.isFinite(tenths)) return false;
+    if (tenths < 0) tenths = 0;
+    if (tenths > window.Renderer.FADE_AFTER_MAX * 10) tenths = window.Renderer.FADE_AFTER_MAX * 10;
+    state.clip.fadeAfter = tenths / 10;
+    window.Renderer.setFade(state.clip.fadeAfter);
+    return true;
+  }
+
+  function paintFade() {
+    var input = $("fade-after-input");
+    if (!input || document.activeElement === input) return;
+    var text = fadeSeconds().toFixed(1);
+    if (input.value !== text) input.value = text;
+  }
+
+  function bindFade() {
+    var input = $("fade-after-input");
+    input.addEventListener("input", function () {
+      var trimmed = input.value.trim();
+      if (/^\d+(\.\d+)?$/.test(trimmed)) setFadeSeconds(Number(trimmed));
+    });
+    input.addEventListener("change", function () {
+      input.value = fadeSeconds().toFixed(1);
+    });
+    function stepFade(direction) {
+      setFadeSeconds(fadeSeconds() + direction / 10);
+      input.value = fadeSeconds().toFixed(1);
+    }
+    $("fade-after-up").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepFade(1);
+    });
+    $("fade-after-down").addEventListener("click", function (event) {
+      event.stopPropagation();
+      stepFade(-1);
+    });
+  }
+
+  /*
+   * Review & Adjust: drag a mark (PM, 5 Dec 2026). Grabbing it shows the
+   * frame it was placed on and a 2x magnifier on it; letting go moves the
+   * mark (its position only; Impact Timing changes only on Ball at
+   * Impact) and makes the Traice again at the same Hang Time, from the
+   * Tracked Ball Positions already found (about 50 ms, no tracking).
+   */
+  function dragFrame(name) {
+    if (name === "Initial Ball Position") return impactFrame();
+    return flow().landingFrame || state.frame;
+  }
+
+  function clampToPicture(point) {
+    return {
+      x: Math.min(CLIP_X + CLIP_W, Math.max(CLIP_X, point.x)),
+      y: Math.min(CLIP_Y + CLIP_H, Math.max(CLIP_Y, point.y)),
+    };
+  }
+
+  function beginDrag(name, event) {
+    if (!state || exporting || flow().step !== 3) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var start = markRecord(name);
+    if (!start) return;
+    if (state.playing) showFrame(state.frame);
+    state.selected = name;
+    state.drag = { name: name, value: { x: start.x, y: start.y }, moved: false };
+    // The mark moves with the pointer by the same amount (the press point's
+    // offset from the mark is kept), so it never jumps and stays at the
+    // lens centre. The pointer is hidden; the tab on the rim shows it.
+    var press = svgPoint(event);
+    var startAt = { x: CLIP_X + start.x * CLIP_W, y: CLIP_Y + start.y * CLIP_H };
+    document.body.classList.add("dragging-mark");
+    var frame = dragFrame(name);
+    if (frame) showFrame(frame);
+    function at() {
+      var value = state.drag.value;
+      return { x: CLIP_X + value.x * CLIP_W, y: CLIP_Y + value.y * CLIP_H };
+    }
+    function paintDrag() {
+      paintPlaceMarks();
+      paintZoom(at(), 2);
+    }
+    function move(next) {
+      if (!state || !state.drag) return;
+      var pointer = svgPoint(next);
+      var point = clampToPicture({ x: startAt.x + pointer.x - press.x, y: startAt.y + pointer.y - press.y });
+      state.drag.value = { x: (point.x - CLIP_X) / CLIP_W, y: (point.y - CLIP_Y) / CLIP_H };
+      state.drag.moved = true;
+      paintDrag();
+    }
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("dragging-mark");
+      if (!state || !state.drag) return;
+      var drag = state.drag;
+      state.drag = null;
+      hideZoom();
+      if (!drag.moved || (drag.value.x === start.x && drag.value.y === start.y)) {
+        render();
+        return;
+      }
+      if (name === "Initial Ball Position") {
+        window.MarkingAssistant.markInitialBallPosition(state.clip, drag.value);
+      } else {
+        window.MarkingAssistant.markLandingLocation(state.clip, drag.value);
+      }
+      uncheckFrom(4);
+      withdraw();
+      send(false);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    paintDrag();
+  }
+
   function bind() {
     STEPS.forEach(function (name, index) {
       $("step-" + (index + 1)).addEventListener("click", function (event) {
@@ -1218,10 +1558,6 @@
     $("step-commit").addEventListener("click", function (event) {
       event.stopPropagation();
       onCommit();
-    });
-    $("step-fix").addEventListener("click", function (event) {
-      event.stopPropagation();
-      onFix();
     });
     var hangInput = $("hang-time-input");
     hangInput.addEventListener("input", function () {
@@ -1250,18 +1586,12 @@
     });
     $("play-state").addEventListener("click", function (event) {
       event.stopPropagation();
+      // A Play the Customer clicks may have sound, even after the browser
+      // refused it for an automatic one.
+      if (state && state.video && state.video.muted && !state.playing) state.video.muted = false;
       togglePlay();
     });
-    $("sound-toggle").addEventListener("click", function (event) {
-      event.stopPropagation();
-      if (!state || !state.video) return;
-      state.video.muted = !state.video.muted;
-      paintSound();
-    });
-    $("timeline-play").addEventListener("click", function (event) {
-      event.stopPropagation();
-      togglePlay();
-    });
+    bindFade();
     $("picture-hit").addEventListener("pointermove", function (event) {
       state.pointerType = event.pointerType;
       // While the timeline is dragged the picture shows frames only, as on
@@ -1306,20 +1636,30 @@
     $("timeline-track").addEventListener("pointerdown", beginScrub);
     $("timeline-playhead").addEventListener("pointerdown", beginScrub);
     $("timeline").addEventListener("pointerdown", function (event) {
-      if (event.target === $("timeline-play") || event.target === $("timeline-playhead") || event.target === $("timeline-track")) return;
+      if (event.target === $("timeline-playhead") || event.target === $("timeline-track")) return;
       if (event.target.closest && event.target.closest("#moment-ticks")) return;
       var point = svgPoint(event);
       if (point.x >= 196) beginScrub(event);
     });
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     document.addEventListener("keydown", function (event) {
       if (!state) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      var arrow = ARROWS[event.key];
+      if (!arrow) return;
       var target = event.target;
       var tag = target && target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (target && target.isContentEditable) return;
+      // A selected mark: the arrows move it 1 source pixel (PM, 5 Dec 2026,
+      // 10:11 AM ET); they do not step frames.
+      if (state.selected && flow().step === 3 && !exporting && !state.drag) {
+        event.preventDefault();
+        nudgeMark(state.selected, arrow[0], arrow[1]);
+        return;
+      }
+      if (arrow[1] !== 0) return;
       event.preventDefault();
-      stepBy(event.key === "ArrowLeft" ? -1 : 1);
+      stepBy(arrow[0]);
     });
     document.addEventListener("visibilitychange", function () {
       if (!state) return;
@@ -1387,9 +1727,8 @@
     if (node && node.parentNode) node.parentNode.removeChild(node);
   }
 
-  // The reason bar uses the same band as the 5a message. While that
-  // message or the place hint is showing, the bar is taken down and
-  // put back when the band is free, if the reason is still current.
+  // The reason is a note in the panel (PM, 5 Dec 2026: nothing under
+  // the picture but the player and the inputs).
   function paintReason() {
     if (!window.ExportRules || !window.Renderer) return;
     clearExportReasonIfStale();
@@ -1398,33 +1737,14 @@
       removeExportReason();
       return;
     }
-    var node = $("export-reason");
+    var node = panelNote("export-reason", "p", "export-outcome");
+    if (!node) return;
+    node.setAttribute("role", "status");
     var label = $("export-reason-text");
-    if (!node) {
-      var svg = $("screen-editor").querySelector("svg");
-      node = el("g", { id: "export-reason" });
-      node.appendChild(el("rect", {
-        x: "152",
-        y: "628",
-        width: "768",
-        height: "36",
-        rx: "8",
-        ry: "8",
-        fill: "#0D2438",
-        stroke: "#FFD60A",
-        "stroke-width": "1",
-      }));
-      label = el("text", {
-        id: "export-reason-text",
-        x: "166",
-        y: "658",
-        "font-family": "Inter",
-        "font-size": "12",
-        "font-weight": "500",
-        fill: "#E8F4FA",
-      });
+    if (!label) {
+      label = document.createElement("span");
+      label.id = "export-reason-text";
       node.appendChild(label);
-      svg.appendChild(node);
     }
     if (label.textContent !== text) label.textContent = text;
   }
@@ -1441,13 +1761,14 @@
     if (!rect || !label) return;
     // One Export of one Traicer: the label names the Token only when one
     // would be collected. An unchanged copy (C2) does not claim one.
-    var text = decision.reason !== "no-traicer" && decision.collects ? "Export (1 Token)" : "Export";
+    // The button says Export; what it uses is the line under it.
+    var text = "Export";
     if (label.textContent !== text) label.textContent = text;
     if (ready) {
       rect.setAttribute("fill", "#2EE8FF");
       rect.removeAttribute("stroke");
       rect.removeAttribute("stroke-width");
-      label.setAttribute("fill", "#0A1A2C");
+      label.setAttribute("fill", "#071526");
     } else {
       rect.setAttribute("fill", "#0A1C2E");
       rect.setAttribute("stroke", "#16344A");
@@ -1457,11 +1778,24 @@
   }
 
   function helperBlocked() {
-    if ($("place-hint")) return true;
-    var message = $("message-5a");
-    return !!(message && message.getAttribute("display") !== "none");
+    return !!$("place-hint");
   }
 
+  // The panel's note area: the Export's reason, helper and error lines.
+  function panelNote(id, tag, before) {
+    var host = $("panel-notes");
+    var node = $(id);
+    if (!node && host) {
+      node = document.createElement(tag || "p");
+      node.id = id;
+      var anchor = before ? $(before) : null;
+      if (anchor && anchor.parentNode === host) host.insertBefore(node, anchor); else host.appendChild(node);
+    }
+    return node;
+  }
+
+  // Under the Export button: what the next Export uses (the Token rule).
+  // The line after a save, in the panel, says what that Export used.
   function paintHelper() {
     if (!window.ExportRules || !window.Renderer) return;
     paintReason();
@@ -1469,26 +1803,29 @@
       traicer: window.Renderer.currentTraicer(),
       lastExport: lastExport,
     });
-    if (helperBlocked() || exportReason) text = null;
+    if (exportReason) text = null;
     var node = $("export-helper");
     if (!text) {
       if (node && node.parentNode) node.parentNode.removeChild(node);
-      return;
+    } else {
+      if (!node) {
+        node = document.createElement("p");
+        node.id = "export-helper";
+        var host = $("screen-editor");
+        if (host) host.appendChild(node);
+      }
+      if (node.textContent !== text) node.textContent = text;
     }
-    var svg = $("screen-editor").querySelector("svg");
-    if (!node) {
-      node = el("text", {
-        x: "152",
-        y: "658",
-        "font-family": "Inter",
-        "font-size": "13",
-        "font-weight": "400",
-        fill: "#C9D8E3",
-      });
-      node.setAttribute("id", "export-helper");
-      svg.appendChild(node);
+    var outcome = lastOutcome && lastExport && window.Renderer.currentTraicer()
+      && lastExport.key === window.ExportRules.traicerKey(window.Renderer.currentTraicer())
+      ? window.ExportRules.outcomeText(lastOutcome.collected) : null;
+    var line = $("export-outcome");
+    if (!outcome) {
+      if (line && line.parentNode) line.parentNode.removeChild(line);
+    } else {
+      line = panelNote("export-outcome", "p", "export-error");
+      if (line && line.textContent !== outcome) line.textContent = outcome;
     }
-    if (node.textContent !== text) node.textContent = text;
   }
 
   // Where window.showSaveFilePicker exists (Chrome, Edge), the save dialog
@@ -1534,6 +1871,20 @@
   function onExportClick(event) {
     event.preventDefault();
     event.stopPropagation();
+    exportFromReview();
+  }
+
+  // Export (the button in the tools row, or the Export tab): from Review
+  // & Adjust it checks that step and opens Export, then starts it, inside
+  // this click (for the save dialog).
+  function exportFromReview() {
+    if (!state || exporting) return;
+    var f = flow();
+    if (f.step === 3 && window.Renderer.state() === "ready" && currentAvailability().available) {
+      f.checked[2] = true;
+      state.selected = null;
+      goStep(4);
+    }
     startExport();
   }
 
@@ -1557,6 +1908,8 @@
       chooseSave(copy.filename).then(function (save) {
         return save(copy.blob);
       }).then(function () {
+        // The same decision: this copy collected nothing.
+        lastOutcome = { collected: decision.collects };
         exported();
       }, function (reason) {
         if (reason !== "save-cancelled") {
@@ -1596,7 +1949,9 @@
     }).then(function (blob) {
       // Only a Traicer that was saved collects its Token.
       lastExport = { key: key, n: n, filename: downloadName, blob: blob };
-      cashier.collect();
+      // The same decision collects the Token and words the line after it.
+      if (decision.collects) cashier.collect();
+      lastOutcome = { collected: decision.collects };
       paintBalance();
       paintHelper();
       exporting = false;
@@ -1619,7 +1974,7 @@
     });
   }
 
-  // A failed Export says so in one plain line where the helper goes; no
+  // A failed Export says so in one plain line in the panel; no
   // file is saved and no Token is collected.
   var EXPORT_ERROR = {
     "webcodecs-unsupported": "This browser can't export a Traicer. No Token was taken. Use a current Chrome, Edge or Safari.",
@@ -1631,21 +1986,9 @@
     if (node && node.parentNode) node.parentNode.removeChild(node);
   }
   function showExportError(reason) {
-    var svg = $("screen-editor") && $("screen-editor").querySelector("svg");
-    if (!svg) return;
-    var node = $("export-error");
-    if (!node) {
-      node = el("text", {
-        x: "152",
-        y: "676",
-        "font-family": "Inter",
-        "font-size": "13",
-        "font-weight": "400",
-        fill: "#C9D8E3",
-      });
-      node.setAttribute("id", "export-error");
-      svg.appendChild(node);
-    }
+    var node = panelNote("export-error", "p");
+    if (!node) return;
+    node.setAttribute("role", "alert");
     node.textContent = EXPORT_ERROR[reason] || EXPORT_FAILED;
   }
 
@@ -1655,7 +1998,7 @@
     var f = flow();
     f.checked[2] = true;
     f.checked[3] = true;
-    f.fixing = false;
+    state.selected = null;
     f.step = 4;
     paintHelper();
     render();
@@ -1733,7 +2076,7 @@
     }
     buildCrosshair();
     state.video = attachVideo();
-    paintSound();
+    window.Renderer.setFade(state.clip.fadeAfter);
     var picture = state.metadata && state.metadata.pictureSize;
     window.Renderer.attach({
       overlay: $("editor-overlay"),

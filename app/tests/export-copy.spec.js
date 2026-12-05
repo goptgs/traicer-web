@@ -15,8 +15,8 @@ const NAMED = "test-clips/2026.09.26 Test Hole 1 Shot 1 CLIP.mp4";
 const LANDSCAPE = { width: 1280, height: 720 };
 const FRAME_COUNT = 240;
 const FILENAME = "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4";
-const USES = "Export uses 1 Token.";
-const UNCHANGED = "Exported. Another copy of this Traicer, unchanged, does not use a Token.";
+const USES = "Uses 1 Token";
+const UNCHANGED = "Unchanged: uses no Token";
 const OPEN_8 = "You have no Token, so this Traicer cannot be Exported.";
 const LL = drive.appPoint(768, 295, LANDSCAPE);
 
@@ -98,7 +98,7 @@ function expectAvailable(look) {
     stroke: null,
     strokeWidth: null,
     text: "Export",
-    textFill: "#0A1A2C",
+    textFill: "#071526",
   });
 }
 
@@ -108,14 +108,14 @@ function expectDimmed(look) {
     fill: "#0A1C2E",
     stroke: "#16344A",
     strokeWidth: "1",
-    text: "Export (1 Token)",
+    text: "Export",
     textFill: "#C9D8E3",
   });
 }
 
 async function paidExport(page, logs) {
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   try {
     return await downloadPromise;
   } catch (err) {
@@ -126,7 +126,7 @@ async function paidExport(page, logs) {
 async function freeCopy(page) {
   const downloadPromise = page.waitForEvent("download", { timeout: 3000 });
   const started = Date.now();
-  await page.mouse.click(1206, 28);
+  await page.mouse.click(856, 605);
   const download = await downloadPromise;
   return { download, elapsed: Date.now() - started };
 }
@@ -294,7 +294,7 @@ test.describe("free at zero", () => {
     await expect(page.locator("#token-balance")).toHaveAttribute("fill", "#FFD60A");
 
     const started = Date.now();
-    await page.mouse.click(1206, 28);
+    await page.mouse.click(856, 605);
     await expect(page.locator("#export-reason-text")).toHaveText(OPEN_8);
     await expect(page.locator("#export-helper")).toHaveCount(0);
     expectDimmed(await exportLook(page));
@@ -325,12 +325,12 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
 
   await page.mouse.click(drive.frameToX(20, FRAME_COUNT), 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 20");
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   const pausedHelper = await page.locator("#export-helper").textContent();
   expect(pausedHelper).toBe(UNCHANGED);
 
-  await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Play");
+  await page.mouse.click(216, 610);
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
   await page.waitForFunction(() => {
     const label = document.getElementById("frame-indicator");
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
@@ -346,14 +346,14 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
   const copyPath = "test-clips/t12-play-copy.mp4";
   await copy.download.saveAs(copyPath);
   expect(sha256(copyPath)).toBe(firstSha);
-  await expect(page.locator("#play-state")).toHaveText("Play");
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-reason")).toHaveCount(0);
   expect(await pageText(page)).not.toContain("This used 1 Token");
 
-  await page.mouse.click(174, 556);
-  await expect(page.locator("#play-state")).toHaveText("Pause");
+  await page.mouse.click(216, 610);
+  await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expectStoredNothing(page);
