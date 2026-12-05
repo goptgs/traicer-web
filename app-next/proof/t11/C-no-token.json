@@ -1,0 +1,43 @@
+{
+  "line": "You have no Token, so this Traicer cannot be Exported.",
+  "balance": "0 Tokens",
+  "geometry": {
+    "group": {
+      "id": "export-reason"
+    },
+    "rect": {
+      "x": "152",
+      "y": "628",
+      "width": "768",
+      "height": "36",
+      "rx": "8",
+      "ry": "8",
+      "fill": "#0D2438",
+      "stroke": "#FFD60A",
+      "stroke-width": "1"
+    },
+    "text": {
+      "id": "export-reason-text",
+      "x": "166",
+      "y": "658",
+      "font-family": "Inter",
+      "font-size": "12",
+      "font-weight": "500",
+      "fill": "#E8F4FA"
+    },
+    "textValue": "You have no Token, so this Traicer cannot be Exported.",
+    "childTags": [
+      "rect",
+      "text"
+    ]
+  },
+  "fixtureSha256": "32f920880f518b031f54ca992d48e4e2742fe8bea97d04e30df93a5e6b4739c9",
+  "full": {
+    "width": 1280,
+    "height": 800
+  },
+  "band": {
+    "width": 800,
+    "height": 100
+  }
+}

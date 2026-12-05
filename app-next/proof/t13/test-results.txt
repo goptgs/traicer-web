@@ -1,0 +1,30 @@
+node --test test/*.test.js
+# tests 70
+# suites 2
+# pass 70
+# fail 0
+# duration_ms 34920.350053
+
+node --test test/
+# This Node (v22.23.5) runs the directory as one test. test/index.js then runs
+# the same files, each in its own process. The inner run is the 70 above.
+# tests 1
+# pass 1
+# fail 0
+# duration_ms 2430.410724
+
+npx playwright test
+103 tests
+101 passed (8.5m)
+1 failed: tests/style.spec.js T07-no pick
+  git diff cursor/t-06b-flight-fit-f475 -- index.html
+  fatal: bad revision 'cursor/t-06b-flight-fit-f475'
+  That ref was not in this clone. index.html was not changed on this ticket.
+1 did not run: the next test in that serial file (proof swatch)
+
+After git fetch origin cursor/t-06b-flight-fit-f475:
+npx playwright test tests/style.spec.js -g "T07-no pick|proof swatch"
+2 passed (4.9s)
+
+T-13 checks in that full run: T13-C3, T13-copy of v2, T13-Clip unchanged, T13-e2e tool.
+The e2e tool exited 0. proof/t13/e2e/summary.json has every check true.

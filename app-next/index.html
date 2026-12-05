@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1280">
+  <title>TrAIcer</title>
+  <style>
+    @font-face {
+      font-family: "Rajdhani";
+      font-style: normal;
+      font-weight: 700;
+      font-display: block;
+      src: url("fonts/Rajdhani-Bold.ttf") format("truetype");
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: block;
+      src: url("fonts/Inter-Variable.ttf") format("truetype");
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: #071526;
+      overflow: hidden;
+    }
+
+    #screen-a {
+      position: relative;
+      width: 1280px;
+      height: 800px;
+      background: #071526;
+      overflow: hidden;
+    }
+
+    #screen-a > svg {
+      display: block;
+      width: 1280px;
+      height: 800px;
+    }
+
+    svg text {
+      text-rendering: geometricPrecision;
+    }
+
+    /*
+      T-02a: activating it opens the browser's own file chooser for one Clip.
+    */
+    #upload {
+      position: absolute;
+      left: 566px;
+      top: 468px;
+      width: 148px;
+      height: 48px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      appearance: none;
+      cursor: pointer;
+      font-size: 0;
+      line-height: 0;
+      color: transparent;
+    }
+
+    #upload:focus,
+    #upload:focus-visible {
+      outline: none;
+    }
+
+    #screen-editor {
+      position: relative;
+      width: 1280px;
+      height: 800px;
+      background: #071526;
+      overflow: hidden;
+    }
+
+    #screen-editor > svg {
+      display: block;
+      width: 1280px;
+      height: 800px;
+    }
+
+    #export[aria-disabled="false"] {
+      cursor: pointer;
+    }
+
+    /*
+      Editor v2 layout (Graphic Designer mockup, 5 Dec 2026, with Jim's
+      change): the header has only the wordmark and the Token balance. The
+      tabs, the picture and the tools are one framed unit; the tools row
+      has only the player, the scrubber, the frame number, Hang Time, Fade
+      off after and Export. The panel on the right is the only place for
+      TrAIcer's words.
+    */
+    #step-title,
+    #step-instruction,
+    #step-note,
+    #hang-time-label,
+    #fade-after-label,
+    #panel-notes,
+    #export-helper,
+    .progress,
+    #step-commit {
+      position: absolute;
+      z-index: 3;
+      box-sizing: border-box;
+    }
+
+    #step-title { left: 958px; top: 64px; }
+
+    #step-instruction {
+      left: 958px;
+      top: 62px;
+      width: 264px;
+      margin: 0;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 22px;
+    }
+
+    #step-note {
+      left: 958px;
+      top: 116px;
+      width: 264px;
+      margin: 0;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 18px;
+    }
+
+    .progress {
+      left: 958px;
+      width: 264px;
+    }
+
+    #fit-progress { top: 300px; }
+    #export-progress { top: 340px; }
+
+    #panel-notes {
+      left: 958px;
+      top: 390px;
+      width: 264px;
+      color: #C9D8E3;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      line-height: 18px;
+    }
+
+    #panel-notes > * {
+      display: block;
+      margin: 0 0 10px 0;
+    }
+
+    #export-reason {
+      padding: 8px 10px;
+      border: 1px solid #FFD60A;
+      border-radius: 8px;
+      background: #0D2438;
+      color: #E8F4FA;
+      font-weight: 500;
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 3px;
+      background: #16344A;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 6px;
+      width: 0;
+      background: #2EE8FF;
+    }
+
+    .progress-text {
+      display: block;
+      margin-top: 6px;
+      color: #C9D8E3;
+      font-family: Inter, sans-serif;
+      font-size: 12px;
+    }
+
+    /* Tools row: Hang Time and Fade off after steppers (label above). */
+    #hang-time-label,
+    #fade-after-label {
+      top: 579px;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    #hang-time-label { left: 372px; }
+    #fade-after-label { left: 520px; }
+
+    #step-commit { display: none !important; }
+
+    [hidden] { display: none !important; }
+
+    .step[aria-disabled="false"] { cursor: pointer; }
+
+    #hang-time-input,
+    #fade-after-input {
+      position: absolute;
+      z-index: 3;
+      top: 594px;
+      width: 132px;
+      height: 32px;
+      margin: 0;
+      padding: 0 40px 0 28px;
+      border: 1px solid #16344A;
+      border-radius: 6px;
+      background: #0A1C2E;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: right;
+      box-sizing: border-box;
+    }
+
+    #hang-time-input { left: 372px; }
+    #fade-after-input { left: 520px; }
+
+    #hang-time-input:focus,
+    #fade-after-input:focus {
+      outline: 1px solid #2EE8FF;
+    }
+
+    #hang-time-unit,
+    #fade-after-unit {
+      position: absolute;
+      z-index: 4;
+      top: 602px;
+      color: #FFFFFF;
+      font-family: Inter, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    #hang-time-unit { left: 466px; }
+    #fade-after-unit { left: 614px; }
+
+    #hang-time-down,
+    #hang-time-up,
+    #fade-after-down,
+    #fade-after-up {
+      position: absolute;
+      z-index: 4;
+      top: 595px;
+      width: 24px;
+      height: 30px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #2EE8FF;
+      font-family: Inter, sans-serif;
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 30px;
+      cursor: pointer;
+    }
+
+    #hang-time-down { left: 374px; }
+    #hang-time-up { left: 478px; }
+    #fade-after-down { left: 522px; }
+    #fade-after-up { left: 626px; }
+
+    /* Story 4: the rail's remove (x) shows on the tile under the pointer,
+       and always on a Clip that could not be brought in. */
+    .rail-tile { cursor: pointer; }
+    .rail-tile[aria-current="true"] { cursor: default; }
+    .tile-remove { opacity: 0; cursor: pointer; }
+    .rail-tile:hover .tile-remove,
+    .tile-remove.tile-remove-shown { opacity: 1; }
+    #clip-add { cursor: pointer; }
+    #export-all { cursor: pointer; }
+    #export-all[aria-disabled="true"] { cursor: default; }
+
+    #export-all-helper {
+      position: absolute;
+      z-index: 3;
+      box-sizing: border-box;
+      left: 660px;
+      top: 625px;
+      width: 124px;
+      margin: 0;
+      text-align: center;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .export-all-row { margin: 0 0 10px 0; }
+    .export-all-name {
+      display: block;
+      margin-bottom: 4px;
+      color: #E8F4FA;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #export-helper {
+      left: 792px;
+      top: 625px;
+      width: 128px;
+      margin: 0;
+      text-align: center;
+      color: #8AA0B0;
+      font-family: Inter, sans-serif;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .drag-tab, .drag-ring { cursor: move; }
+    body.dragging-mark, body.dragging-mark * { cursor: none !important; }
+
+    #hover-zoom {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      border: 1px solid #2EE8FF;
+      box-sizing: border-box;
+      overflow: hidden;
+      background: #071526;
+    }
+
+    #hover-zoom canvas {
+      display: block;
+    }
+
+    #hover-zoom-h,
+    #hover-zoom-v {
+      position: absolute;
+      background: #2EE8FF;
+    }
+
+    #hover-zoom-h {
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+    }
+
+    #hover-zoom-v {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+    }
+  </style>
+</head>
+<body>
+  <main id="screen-a">
+    <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+      <rect id="night" x="0" y="0" width="1280" height="800" fill="#071526"/>
+      <rect id="topbar" x="0" y="0" width="1280" height="56" fill="#071526"/>
+      <rect id="topbar-rule" x="0" y="55" width="1280" height="1" fill="#16344A"/>
+      <text id="wordmark" x="36" y="36" font-family="Rajdhani" font-size="26" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+      <rect id="hand-in-target" x="120" y="138" width="1040" height="500" rx="16" ry="16" fill="rgba(46,232,255,0.04)" stroke="#1AD6F5" stroke-width="1.75" stroke-dasharray="10 9" pointer-events="none"/>
+      <g id="upload-icon" fill="none" stroke="#2EE8FF" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M618,306 L618,318 L662,318 L662,306"/>
+        <line x1="640" y1="306" x2="640" y2="278"/>
+        <path d="M628,290 L640,274 L652,290"/>
+      </g>
+      <text id="message-main" x="640" y="396" text-anchor="middle" font-family="Rajdhani" font-size="36" font-weight="700" fill="#FFFFFF" letter-spacing="0.2">Upload your shot clips to start.</text>
+      <text id="message-sub" x="640" y="424" text-anchor="middle" font-family="Inter" font-size="16" font-weight="300" fill="#E8F4FA">Works best with clips trimmed to one shot.</text>
+      <g id="upload-visual">
+        <rect x="566" y="468" width="148" height="48" rx="8" ry="8" fill="#2EE8FF"/>
+        <text id="upload-label" x="640" y="499" text-anchor="middle" font-family="Rajdhani" font-size="18" font-weight="700" fill="#0A1A2C" letter-spacing="0.8">UPLOAD</text>
+      </g>
+    </svg>
+    <button type="button" id="upload" aria-label="UPLOAD"></button>
+  </main>
+  <template id="editor-template">
+    <main id="screen-editor">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+        <rect id="editor-night" x="0" y="0" width="1280" height="800" fill="#071526"/>
+        <rect id="editor-topbar" x="0" y="0" width="1280" height="40" fill="#071526"/>
+        <rect id="editor-topbar-rule" x="0" y="39" width="1280" height="1" fill="#16344A"/>
+        <text id="editor-wordmark" x="36" y="29" font-family="Rajdhani" font-size="24" font-weight="700" letter-spacing="0.04em"><tspan fill="#FFFFFF">Tr</tspan><tspan fill="#2EE8FF">AI</tspan><tspan fill="#FFFFFF">cer</tspan></text>
+        <rect id="token-pill" x="1122" y="6" width="118" height="28" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="14" ry="14"/>
+        <g id="thumbnail-column">
+          <rect x="20" y="48" width="116" height="604" fill="#0A1C2E" rx="8" ry="8"/>
+          <rect id="thumbnail-scroll-track" x="126" y="54" width="3" height="592" fill="#16344A" rx="1.5" ry="1.5"/>
+          <rect id="thumbnail-scroll-thumb" x="126" y="54" width="3" height="72" fill="#007A94" rx="1.5" ry="1.5"/>
+          <g id="thumbnail-tile">
+            <clipPath id="thumbnail-clip"><rect x="26" y="54" width="96" height="54" rx="6" ry="6"/></clipPath>
+            <image href="media/s3_editor_jim_thumbnail.jpg" x="26" y="54" width="96" height="54" preserveAspectRatio="xMidYMid slice" clip-path="url(#thumbnail-clip)"/>
+            <rect x="26" y="54" width="96" height="54" fill="none" stroke="#2EE8FF" stroke-width="1.5" rx="6" ry="6"/>
+            <circle id="thumbnail-pip" cx="113" cy="99" r="3.5" fill="#2EE8FF" stroke="#071526" stroke-width="1" display="none"/>
+            <g id="thumbnail-ready" display="none" pointer-events="none">
+              <rect x="80" y="58" width="38" height="16" fill="#071526" fill-opacity="0.88" stroke="#2EE8FF" stroke-width="1" rx="4" ry="4"/>
+              <text x="99" y="69.5" text-anchor="middle" font-family="Inter" font-size="10" font-weight="600" fill="#2EE8FF">Ready</text>
+            </g>
+            <text id="thumbnail-label" x="26" y="124" font-family="Inter" font-size="12" font-weight="500" fill="#E8F4FA" text-anchor="start">Thumbnail</text>
+          </g>
+        </g>
+        <rect id="frame-unit" x="144" y="44" width="784" height="608" fill="#0A1C2E" stroke="#16344A" stroke-width="1" rx="10" ry="10"/>
+        <!-- Editor v2b: rules under the tabs and over the tools (#16344A). -->
+        <rect id="unit-rule-tabs" x="144" y="85" width="784" height="1" fill="#16344A"/>
+        <rect id="unit-rule-tools" x="144" y="522.5" width="784" height="1" fill="#16344A"/>
+        <g id="clip-window">
+          <rect x="152" y="88" width="768" height="432" fill="#071526" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+          <clipPath id="clip-still-clip"><rect x="152" y="88" width="768" height="432" rx="8" ry="8"/></clipPath>
+          <image id="clip-still" href="media/s3_editor_jim_clip_still_880x495.jpg" x="152" y="88" width="768" height="432" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-still-clip)"/>
+          <g id="clip-video-slot"></g>
+          <rect id="picture-hit" x="152" y="88" width="768" height="432" fill="#071526" fill-opacity="0"/>
+          <g id="place-marks"></g>
+          <g id="crosshair" display="none" pointer-events="none"></g>
+        </g>
+        <rect id="tools" x="152" y="526" width="768" height="118" fill="#0A1C2E" rx="8" ry="8"/>
+        <g id="timeline">
+          <rect id="timeline-track" x="196" y="554" width="712" height="4" fill="#16344A" rx="2" ry="2"/>
+          <rect id="play-fill" x="196" y="554" width="0" height="4" fill="#2EE8FF" rx="2" ry="2" display="none"/>
+          <g id="moment-ticks"></g>
+          <circle id="timeline-playhead" cx="204" cy="556" r="6.5" fill="#FFFFFF" stroke="#2EE8FF" stroke-width="2"/>
+        </g>
+        <g id="frame-step">
+          <g id="step-back" role="button" aria-label="Frame back">
+            <circle cx="176" cy="610" r="16" fill="#0D2438" stroke="#16344A" stroke-width="1"/>
+            <path d="M181,603.5 L170,610 L181,616.5" fill="none" stroke="#E8F4FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g id="play-state" role="button" aria-label="Play" data-state="paused">
+            <circle cx="216" cy="610" r="16" fill="#0D2438" stroke="#2EE8FF" stroke-width="1.5"/>
+            <path id="play-icon" d="M211,603 L223,610 L211,617 Z" fill="#2EE8FF"/>
+            <g id="pause-icon" display="none">
+              <rect x="211" y="603.5" width="3.2" height="13" fill="#2EE8FF" rx="0.6" ry="0.6"/>
+              <rect x="217.8" y="603.5" width="3.2" height="13" fill="#2EE8FF" rx="0.6" ry="0.6"/>
+            </g>
+          </g>
+          <g id="step-forward" role="button" aria-label="Frame forward">
+            <circle cx="256" cy="610" r="16" fill="#0D2438" stroke="#16344A" stroke-width="1"/>
+            <path d="M251,603.5 L262,610 L251,616.5" fill="none" stroke="#E8F4FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <text id="frame-indicator" x="284" y="614" text-anchor="start" font-family="Inter" font-size="11" font-weight="500" fill="#8AA0B0">Frame 1</text>
+        </g>
+        <g id="step-header" role="tablist">
+          <g id="step-1" class="step" data-step="1" role="tab" aria-label="Ball at Impact">
+            <rect class="step-tab" x="152" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="172" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="172" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">1</text>
+            <text class="step-label" x="190" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Ball at Impact</text>
+          </g>
+          <g id="step-2" class="step" data-step="2" role="tab" aria-label="Landing Spot">
+            <rect class="step-tab" x="346" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="366" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="366" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">2</text>
+            <text class="step-label" x="384" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Landing Spot</text>
+          </g>
+          <g id="step-3" class="step" data-step="3" role="tab" aria-label="Review &amp; Adjust">
+            <rect class="step-tab" x="540" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="560" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="560" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">3</text>
+            <text class="step-label" x="578" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Review &amp; Adjust</text>
+          </g>
+          <g id="step-4" class="step" data-step="4" role="tab" aria-label="Export">
+            <rect class="step-tab" x="734" y="50" width="186" height="32" fill="#071526" fill-opacity="0" stroke="#16344A" stroke-width="1" rx="8" ry="8"/>
+            <circle cx="754" cy="66" r="11" fill="#0A1C2E" stroke="#16344A" stroke-width="1"/>
+            <text class="step-mark" x="754" y="70.2" text-anchor="middle" font-family="Rajdhani" font-size="13" font-weight="700" fill="#5A7386">4</text>
+            <text class="step-label" x="772" y="70.5" font-family="Inter" font-size="13" font-weight="400" fill="#5A7386">Export</text>
+          </g>
+        </g>
+        <rect id="step-panel-bg" x="940" y="48" width="300" height="604" fill="#0A1C2E" rx="10" ry="10"/>
+      </svg>
+      <div id="step-title" hidden></div>
+      <p id="step-instruction"></p>
+      <p id="step-note"></p>
+      <div id="fit-progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-track"><div class="progress-fill"></div></div><span class="progress-text"></span></div>
+      <span id="hang-time-label" hidden>Hang Time</span>
+      <input id="hang-time-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Hang Time" hidden />
+      <span id="hang-time-unit" hidden>s</span>
+      <button type="button" id="hang-time-down" aria-label="Hang Time down" hidden>‹</button>
+      <button type="button" id="hang-time-up" aria-label="Hang Time up" hidden>›</button>
+      <span id="fade-after-label" hidden>Fade off after</span>
+      <input id="fade-after-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Fade off after" hidden />
+      <span id="fade-after-unit" hidden>s</span>
+      <button type="button" id="fade-after-down" aria-label="Fade off after down" hidden>‹</button>
+      <button type="button" id="fade-after-up" aria-label="Fade off after up" hidden>›</button>
+      <div id="export-progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-track"><div class="progress-fill"></div></div><span class="progress-text"></span></div>
+      <div id="panel-notes"></div>
+      <button type="button" id="step-commit"></button>
+      <div id="hover-zoom" hidden>
+        <canvas id="hover-zoom-canvas" width="168" height="94"></canvas>
+        <span id="hover-zoom-h"></span>
+        <span id="hover-zoom-v"></span>
+      </div>
+    </main>
+  </template>
+  <script>
+    function loadLocalScript(url) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, false);
+      xhr.send(null);
+      if (xhr.status !== 200) {
+        throw new Error("Could not load " + url);
+      }
+      (0, eval)(xhr.responseText);
+    }
+    loadLocalScript("src/marking-assistant.js");
+    loadLocalScript("src/hand-off.js");
+    loadLocalScript("src/frame-reader.js");
+    loadLocalScript("src/ball-tracker.js");
+    loadLocalScript("src/flight-fit.js");
+    loadLocalScript("src/style.js");
+    loadLocalScript("src/flight-modeller.js");
+    loadLocalScript("src/marking-time.js");
+    loadLocalScript("src/clip-intake.js");
+    loadLocalScript("src/playback-copy.js");
+    loadLocalScript("src/renderer.js");
+    loadLocalScript("src/cashier.js");
+    loadLocalScript("src/export-rules.js");
+    loadLocalScript("src/vendor/mp4box.all.min.js");
+    loadLocalScript("src/vendor/mp4-muxer.js");
+    loadLocalScript("src/exporter.js");
+    loadLocalScript("src/editor-ui.js");
+
+    var clipFile = document.createElement("input");
+    clipFile.type = "file";
+    clipFile.id = "clip-file";
+    clipFile.accept = "video/*";
+    // Story 4 (PM, 5 Dec 2026, 3:45 PM ET): several Clips at once.
+    clipFile.multiple = true;
+    clipFile.hidden = true;
+    document.body.appendChild(clipFile);
+
+    var intakeGeneration = 0;
+    var prepareSeq = 0;
+    var intakeQueue = [];
+    var intakeRun = null;
+    var UNREADABLE_LINE = "This Clip can't be read. Try another video file.";
+
+    function removeUnreadable() {
+      var line = document.getElementById("clip-unreadable");
+      if (line && line.parentNode) line.parentNode.removeChild(line);
+    }
+
+    function showUnreadable() {
+      removeUnreadable();
+      var svg = document.querySelector("#screen-a > svg");
+      if (!svg) return;
+      var line = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      line.setAttribute("id", "clip-unreadable");
+      line.setAttribute("x", "640");
+      line.setAttribute("y", "540");
+      line.setAttribute("text-anchor", "middle");
+      line.setAttribute("font-family", "Inter");
+      line.setAttribute("font-size", "12");
+      line.setAttribute("font-weight", "400");
+      line.setAttribute("fill", "#C9D8E3");
+      line.textContent = UNREADABLE_LINE;
+      svg.appendChild(line);
+    }
+
+    function editorOpen() {
+      return !!document.getElementById("screen-editor");
+    }
+
+    // The first Clip that passes the check opens the editor and is
+    // selected (OPEN 13 closed): the "no Clip selected" state never shows.
+    function openEditor(ready) {
+      var fragment = document.getElementById("editor-template").content.cloneNode(true);
+      fragment.querySelector("#thumbnail-tile image").setAttribute("href", ready.thumbnailUrl);
+      document.body.appendChild(fragment);
+      document.getElementById("screen-a").hidden = true;
+      window.startMarkingEditor(ready.clipSource);
+    }
+
+    function arrived(job, ready) {
+      if (!editorOpen()) {
+        openEditor(ready);
+        job.batch.failed.forEach(function (failed) {
+          window.TraicerClips.addFailed(failed.name, failed.reason);
+        });
+        job.batch.failed = [];
+        return;
+      }
+      // Adding never interrupts the Clip being worked.
+      window.TraicerClips.add(ready);
+    }
+
+    function failed(job, reason) {
+      console.info("Clip not ready:", reason);
+      if (editorOpen()) {
+        window.TraicerClips.addFailed(job.file.name, reason);
+        return;
+      }
+      job.batch.failed.push({ name: job.file.name, reason: reason });
+    }
+
+    // One Clip at a time: each is checked, its Metadata read and its
+    // Thumbnail made, then the next.
+    function runIntake() {
+      if (intakeRun) return;
+      var job = intakeQueue.shift();
+      if (!job) return;
+      prepareSeq += 1;
+      var run = { job: job };
+      intakeRun = run;
+      function done() {
+        job.batch.left -= 1;
+        if (job.batch.left === 0 && !editorOpen() && job.batch.generation === intakeGeneration) showUnreadable();
+        intakeRun = null;
+        runIntake();
+      }
+      window.ClipIntake.prepare(job.file, prepareSeq).then(function (ready) {
+        if (intakeRun !== run) {
+          URL.revokeObjectURL(ready.clipSource.src);
+          URL.revokeObjectURL(ready.thumbnailUrl);
+          return;
+        }
+        if (job.batch.generation !== intakeGeneration) {
+          URL.revokeObjectURL(ready.clipSource.src);
+          URL.revokeObjectURL(ready.thumbnailUrl);
+        } else {
+          arrived(job, ready);
+        }
+        done();
+      }, function (reason) {
+        if (intakeRun !== run) return;
+        if (job.batch.generation === intakeGeneration) failed(job, reason);
+        done();
+      });
+    }
+
+    window.TraicerIntake = {
+      pick: function () {
+        clipFile.value = "";
+        clipFile.click();
+      }
+    };
+
+    document.getElementById("upload").addEventListener("click", function () {
+      clipFile.value = "";
+      clipFile.click();
+    });
+    clipFile.addEventListener("change", function () {
+      var files = Array.prototype.slice.call(clipFile.files || []);
+      if (!files.length) return;
+      removeUnreadable();
+      if (!editorOpen()) {
+        // A new choice on Screen A replaces one still being read.
+        intakeGeneration += 1;
+        intakeQueue = [];
+        intakeRun = null;
+      }
+      var batch = { generation: intakeGeneration, left: files.length, failed: [] };
+      files.forEach(function (file) {
+        intakeQueue.push({ file: file, batch: batch });
+      });
+      runIntake();
+    });
+  </script>
+</body>
+</html>

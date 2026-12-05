@@ -1,0 +1,11 @@
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.netlify
+media/clip.mp4
+media/*.mp4
+test-clips/
+local-media/
+proof-live/

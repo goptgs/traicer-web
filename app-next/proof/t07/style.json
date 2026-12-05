@@ -1,0 +1,61 @@
+{
+  "style": {
+    "id": "default",
+    "reference": {
+      "width": 768,
+      "height": 432
+    },
+    "lineCap": "round",
+    "lineJoin": "round",
+    "layers": [
+      {
+        "role": "glow",
+        "colour": "#1AD6F5",
+        "width": 8,
+        "opacity": 0.55,
+        "blur": 2.2
+      },
+      {
+        "role": "outer",
+        "colour": "#1AD6F5",
+        "width": 3.5,
+        "opacity": 1
+      },
+      {
+        "role": "inner",
+        "colour": "#FFFFFF",
+        "width": 1.5,
+        "opacity": 1
+      }
+    ]
+  },
+  "pointsPx": [
+    [
+      100,
+      200
+    ],
+    [
+      400,
+      100
+    ],
+    [
+      700,
+      250
+    ]
+  ],
+  "panels": [
+    "Canvas scale 1 on Frame 1",
+    "Canvas scale 5, cropped to 768×432 around the line",
+    "SVG on Frame 1"
+  ],
+  "crop": {
+    "x": 1616,
+    "y": 284,
+    "width": 768,
+    "height": 432
+  },
+  "frame": {
+    "width": 1280,
+    "height": 720
+  }
+}

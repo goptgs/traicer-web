@@ -1,0 +1,76 @@
+===== step-4b.app.svg
+[product-ui-marking-flow-4b]
+  rect x=0 y=0 width=1280.0 height=800.0 fill=#071526 rx=10 ry=10
+  []
+    [proposed-thumbnail-column-4b]
+      rect x=20 y=88 width=116.0 height=432.0 fill=#0A1C2E rx=8 ry=8
+      rect x=126 y=94 width=3.0 height=420.0 fill=#16344A rx=1.5 ry=1.5
+      rect x=126 y=94 width=3.0 height=72.0 fill=#007A94 rx=1.5 ry=1.5
+      [proposed-thumbnail-4b]
+        rect x=26 y=94 width=96.0 height=54.0 fill=none stroke=#2EE8FF stroke-width=1.5 rx=6 ry=6
+        text x=26 y=164 font-size=12 font-weight=500 fill=#E8F4FA  "Thumbnail"
+        circle cx=113 cy=139 r=3.5 fill=#2EE8FF stroke=#071526 stroke-width=1
+    [clip-in-front-of-customer-4b]
+      rect x=152 y=88 width=768.0 height=432.0 fill=#071526 stroke=#16344A stroke-width=1 rx=8 ry=8
+      [clip-stand-in-4b]
+      []
+        [proposed-place-mark-initial-ball-position-4b]
+          circle cx=501.1 cy=336.3 r=11 fill=none stroke=#2EE8FF stroke-width=2
+          circle cx=501.1 cy=336.3 r=2.5 fill=#2EE8FF
+          text x=520.1 y=340.3 font-size=12 font-weight=500 fill=#FFFFFF  "Initial Ball Position"
+        [proposed-place-mark-landing-location-4b]
+          circle cx=623.3 cy=294 r=11 fill=none stroke=#2EE8FF stroke-width=2
+          circle cx=623.3 cy=294 r=2.5 fill=#2EE8FF
+          text x=642.3 y=298 font-size=12 font-weight=500 fill=#FFFFFF  "Landing Location"
+    [proposed-timeline-4b]
+      rect x=152 y=530 width=768.0 height=52.0 fill=#0A1C2E rx=8 ry=8
+      polygon points=169,548 184,556 169,564 fill=#E8F4FA
+      rect x=196 y=554 width=712.0 height=4.0 fill=#16344A rx=2 ry=2
+      [proposed-moment-mark-impact-timing-4b]
+        circle cx=251.8 cy=556 r=11 fill=none stroke=#2EE8FF stroke-width=1.5
+        polygon points=251.8,548 257.8,556 251.8,564 245.8,556 fill=#2EE8FF
+      [proposed-moment-mark-landing-moment-4b]
+        polygon points=337.4,548 343.4,556 337.4,564 331.4,556 fill=#2EE8FF
+      circle cx=251.8 cy=556 r=6 fill=#2EE8FF
+    [proposed-frame-step-4b]
+      rect x=152 y=592 width=28.0 height=28.0 fill=#0A1C2E stroke=#16344A stroke-width=1 rx=6 ry=6
+      text x=166 y=611 font-size=16 font-weight=500 fill=#E8F4FA text-anchor=middle  "‹"
+      rect x=186 y=592 width=28.0 height=28.0 fill=#0A1C2E stroke=#16344A stroke-width=1 rx=6 ry=6
+      text x=200 y=611 font-size=16 font-weight=500 fill=#E8F4FA text-anchor=middle  "›"
+      text x=224 y=611 font-size=12 font-weight=500 fill=#E8F4FA  "Pause"
+      text x=920 y=611 font-size=12 font-weight=400 fill=#C9D8E3 text-anchor=end  "Frame 189"
+    [proposed-move-clear-moment-4b]
+      rect x=267.8 y=592 width=88.0 height=28.0 fill=#0D2438 stroke=#2EE8FF stroke-width=1 rx=6 ry=6
+      text x=279.8 y=611 font-size=12 font-weight=500 fill=#2EE8FF  "Move"
+      text x=319.8 y=611 font-size=12 font-weight=500 fill=#E8F4FA  "Clear"
+    [proposed-marks-rail-4b]
+      rect x=940 y=88 width=300.0 height=557.0 fill=#0A1C2E rx=10 ry=10
+      text x=958 y=116 font-family=Rajdhani font-size=18 font-weight=700 fill=#2EE8FF letter-spacing=0.4  "Marks"
+      text x=958 y=136 font-size=12 font-weight=400 fill=#C9D8E3  "By eye on this Clip"
+      [mark-initial-ball-position-4b]
+        circle cx=972 cy=176 r=6.5 fill=#2EE8FF stroke=#2EE8FF stroke-width=1.5
+        text x=988 y=172 font-size=14 font-weight=500 fill=#FFFFFF  "Initial Ball Position"
+        text x=988 y=190 font-size=12 font-weight=400 fill=#C9D8E3  "On the picture"
+        rect x=958 y=204 width=264.0 height=1.0 fill=#16344A
+      rect x=950 y=204 width=280.0 height=54.0 fill=#0D2438 stroke=#2EE8FF stroke-width=1.5 rx=6 ry=6
+      [mark-impact-timing-4b]
+        circle cx=972 cy=234 r=6.5 fill=#2EE8FF stroke=#2EE8FF stroke-width=1.5
+        text x=988 y=230 font-size=14 font-weight=500 fill=#FFFFFF  "Impact Timing"
+        text x=988 y=248 font-size=12 font-weight=400 fill=#C9D8E3  "Frame 189"
+        rect x=958 y=262 width=264.0 height=1.0 fill=#16344A
+      [mark-landing-moment-4b]
+        circle cx=972 cy=292 r=6.5 fill=#2EE8FF stroke=#2EE8FF stroke-width=1.5
+        text x=988 y=288 font-size=14 font-weight=500 fill=#FFFFFF  "Landing Moment"
+        text x=988 y=306 font-size=12 font-weight=400 fill=#C9D8E3  "Frame 477"
+        rect x=958 y=320 width=264.0 height=1.0 fill=#16344A
+      [mark-landing-location-4b]
+        circle cx=972 cy=350 r=6.5 fill=#2EE8FF stroke=#2EE8FF stroke-width=1.5
+        text x=988 y=346 font-size=14 font-weight=500 fill=#FFFFFF  "Landing Location"
+        text x=988 y=364 font-size=12 font-weight=400 fill=#C9D8E3  "On the picture"
+        rect x=958 y=378 width=264.0 height=1.0 fill=#16344A
+      [hang-time-4b]
+        rect x=952 y=513 width=276.0 height=116.0 fill=#0D2438 rx=8 ry=8
+        text x=968 y=539 font-family=Rajdhani font-size=16 font-weight=700 fill=#FFFFFF letter-spacing=0.3  "Hang Time"
+        text x=968 y=563 font-family=Rajdhani font-size=16 font-weight=700 fill=#2EE8FF letter-spacing=0.2  "2.4 s"
+        text x=968 y=585 font-size=12 font-weight=400 fill=#C9D8E3  "Worked out from Impact Timing"
+        text x=968 y=601 font-size=12 font-weight=400 fill=#C9D8E3  "and Landing Moment.  Example data."

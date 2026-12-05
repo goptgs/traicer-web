@@ -1,0 +1,162 @@
+[
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.5740740740740741
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.4,
+      "exact": {
+        "numerator": 12,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.4,
+      "exact": {
+        "numerator": 12,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.6,
+      "exact": {
+        "numerator": 13,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 201
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.6,
+      "exact": {
+        "numerator": 13,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  },
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.6851851851851852
+    },
+    "Impact Timing": {
+      "frame": 201
+    },
+    "Landing Location": {
+      "x": 0.6484375,
+      "y": 0.4444444444444444
+    },
+    "Hang Time": {
+      "seconds": 2.6,
+      "exact": {
+        "numerator": 13,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/fe7aeebe-424b-4884-8297-a099cdfb0e21",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  }
+]

@@ -1,0 +1,15 @@
+node --test test/
+# On Node.js v22.23.5, `node --test test/` tries to load the directory as a module and does not run the files.
+# Error: Cannot find module '/agent/repos/traicer-web/test'
+# tests 1
+# pass 0
+# fail 1
+
+node --test test/*.test.js
+# tests 28
+# pass 28
+# fail 0
+
+npx playwright test
+48 passed (2.2m)
+0 failed

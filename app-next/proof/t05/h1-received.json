@@ -1,0 +1,34 @@
+[
+  {
+    "Initial Ball Position": {
+      "x": 0.4544270833333333,
+      "y": 0.5740740740740741
+    },
+    "Impact Timing": {
+      "frame": 189
+    },
+    "Landing Location": {
+      "x": 0.61328125,
+      "y": 0.47685185185185186
+    },
+    "Hang Time": {
+      "seconds": 2.4,
+      "exact": {
+        "numerator": 12,
+        "denominator": 5
+      }
+    },
+    "Clip": {
+      "src": "blob:http://127.0.0.1:4173/600748bd-6f4f-44b2-bcd2-69b1b310ddff",
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      },
+      "frameCount": 1382,
+      "pictureSize": {
+        "width": 1280,
+        "height": 720
+      }
+    }
+  }
+]

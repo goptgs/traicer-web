@@ -1,0 +1,11 @@
+T-06a
+
+node --test test/*.test.js
+48 passed, 0 failed
+
+node --test test/
+On Node 22.23.5 this tries to load the test directory as a module and fails.
+That was already true on T-02b. The glob above is the run that passed.
+
+npx playwright test
+67 passed, 0 failed

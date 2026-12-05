@@ -1,0 +1,94 @@
+{
+  "c1382.mp4": {
+    "parser": {
+      "frameCount": 1382,
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      }
+    },
+    "ffprobe": {
+      "frameCount": 1382,
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      }
+    }
+  },
+  "moov-end-audio-first.mp4": {
+    "parser": {
+      "frameCount": 240,
+      "frameRate": {
+        "numerator": 30000,
+        "denominator": 1001
+      }
+    },
+    "ffprobe": {
+      "frameCount": 240,
+      "frameRate": {
+        "numerator": 30000,
+        "denominator": 1001
+      }
+    }
+  },
+  "vfr.mp4": {
+    "parser": {
+      "frameCount": 360,
+      "frameRate": {
+        "numerator": 21600,
+        "denominator": 241
+      }
+    },
+    "ffprobe": {
+      "frameCount": 360,
+      "frameRate": {
+        "numerator": 21600,
+        "denominator": 241
+      }
+    }
+  },
+  "h264.mov": {
+    "parser": {
+      "frameCount": 1382,
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      }
+    },
+    "ffprobe": {
+      "frameCount": 1382,
+      "frameRate": {
+        "numerator": 120000,
+        "denominator": 1001
+      }
+    }
+  },
+  "portrait.mp4": {
+    "parser": {
+      "frameCount": 60,
+      "frameRate": {
+        "numerator": 60,
+        "denominator": 1
+      }
+    },
+    "ffprobe": {
+      "frameCount": 60,
+      "frameRate": {
+        "numerator": 60,
+        "denominator": 1
+      }
+    }
+  },
+  "fragmented.mp4": {
+    "error": "fragmented"
+  },
+  "not-a-video.mp4": {
+    "error": "not ISO"
+  },
+  "one-frame.mp4": {
+    "error": "fewer than 2 frames"
+  },
+  "c1382.webm": {
+    "error": "not ISO"
+  }
+}

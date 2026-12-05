@@ -1,0 +1,16 @@
+{
+  "first": {
+    "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+    "sha256": "91e7c0e38b5d7fd0720413ec99e7a594b4779b01f8e37a2c17fd29cbb66e710c"
+  },
+  "copy": {
+    "filename": "2026.09.26 Test Hole 1 Shot 1 TrAIcer v1.mp4",
+    "sha256": "91e7c0e38b5d7fd0720413ec99e7a594b4779b01f8e37a2c17fd29cbb66e710c"
+  },
+  "balanceBefore": "10 Tokens",
+  "balanceAfterFirstExport": "9 Tokens",
+  "balanceBeforeCopy": "9 Tokens",
+  "balanceAfter": "9 Tokens",
+  "copyElapsedMs": 2,
+  "fixtureSha256": "32f920880f518b031f54ca992d48e4e2742fe8bea97d04e30df93a5e6b4739c9"
+}
