@@ -97,3 +97,31 @@ test("the signature is measured from the marked ball, whatever the colour", asyn
     assert.ok(signature.mix.length >= 1 && signature.mix.length <= 3);
   }
 });
+
+// PM, 5 Dec 2026 (Amelia H2S1): four club-head points led the fit into a
+// slice. A club head that leaves the mark fast and upward is scored out on
+// colour and size (it is not the marked ball's colour, and not its size),
+// so it never makes a track that may lead the fit.
+const FAST_CLUB = { left: 4, up: -12 };
+
+test("a club head leaving the mark fast and upward, with no ball in flight, makes no track that may lead", async () => {
+  for (const name of ["white, light-blue band", "fluorescent yellow", "matte pink"]) {
+    for (const sky of BACKDROPS) {
+      const scene = makeScene({ seed: 5, design: NAMED[name], sky, radius: 4, spin: 90, club: FAST_CLUB, flies: false });
+      const outcome = await run(BallTracker, scene);
+      assert.equal(outcome.track.leads, false, name + (sky ? " on sky" : " on grass") + ": " + outcome.track.points.length + " points, " + outcome.track.leadProblem);
+    }
+  }
+});
+
+test("with the same club head, the ball in flight is followed and its track may lead", async () => {
+  for (const name of ["white, light-blue band", "fluorescent yellow", "matte pink"]) {
+    for (const sky of BACKDROPS) {
+      const scene = makeScene({ seed: 5, design: NAMED[name], sky, radius: 4, spin: 90, club: FAST_CLUB });
+      const outcome = await run(BallTracker, scene);
+      assert.ok(outcome.ok, describeCase(name, outcome));
+      assert.equal(outcome.track.leads, true, name + ": " + outcome.track.leadProblem);
+      assert.equal(outcome.track.tries, 1);
+    }
+  }
+});

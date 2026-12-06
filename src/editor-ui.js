@@ -662,14 +662,17 @@
   }
 
   // The tracked positions worth keeping on the Clip after a fit: the ones
-  // the Flight Fit used, without the outliers it dropped. A track the fit
-  // threw out as no flight at all (no apex, or far off its own flight) is
-  // junk and is not kept. A sane track that only misses the Landing
-  // Location ("lands-off" alone) is kept: the tracker would find the same
+  // the Flight Fit used, without the outliers it dropped. A track that may
+  // not lead the fit (too few points, not rising from the mark, not the
+  // ball's size and look; PM, 5 Dec 2026) is not kept, nor is a track the
+  // fit threw out as no flight at all (no apex, or far off its own
+  // flight). A sane track that only misses the Landing Location
+  // ("lands-off" alone) is kept: the tracker would find the same
   // positions again, and moving the mark refits at once.
-  function usedTrack(flightFit, list) {
+  function usedTrack(flightFit, list, track) {
     var params = flightFit && flightFit.params;
     if (!params || !list) return [];
+    if (track && track.leads === false) return [];
     var rejected = params.trackRejected;
     if (rejected) {
       return rejected.every(function (problem) { return problem === "lands-off"; }) ? list.slice() : [];
@@ -706,10 +709,10 @@
     if (current.status === "fitted") {
       var record = current.record;
       state.fitFailed = false;
-      // A track the Flight Fit threw out as junk is not kept on the Clip
-      // (PM, 5 Dec 2026), so a redo tracks the Clip again instead of
-      // handing the junk back.
-      var usable = usedTrack(current.flightFit, record["Tracked Ball Positions"]);
+      // Only a track that may lead the fit is kept on the Clip (PM,
+      // 5 Dec 2026), so a redo tracks the Clip again instead of handing
+      // anything else back.
+      var usable = usedTrack(current.flightFit, record["Tracked Ball Positions"], current.track);
       if (positions().length < MIN_POSITIONS && usable.length >= MIN_POSITIONS) {
         storeTrack(usable);
       }

@@ -139,6 +139,30 @@
     // last, and may not grow past the signature's.
     shrinkStep: 0.7,
     growStep: 1.1,
+    // A track leads the Flight Path fit only with this many points, rising
+    // from the mark: its first point above the mark and no farther to the
+    // side than this share of its rise (a club head swings off sideways).
+    leadPoints: 8,
+    // The picture around a first launch point the ball is measured in
+    // (share of the height either side).
+    launchReach: 0.2,
+    leadSideShare: 1,
+    // A ball seen at the first launch point is no smaller and no bigger
+    // than these shares of the signature's radius (a club head's edge or a
+    // far bright patch is not the ball).
+    launchSizeMin: 0.5,
+    launchSizeMax: 2,
+    // A track that does not lead is tried again from these offsets around
+    // the mark (shares of the picture width and height), nearest first.
+    ringSteps: [0.003],
+    // The frames around the mark are kept, decoded, while the tracker runs,
+    // so seeds from the ring do not decode them again: the picture this
+    // share of the height either side of the mark, this far above it and
+    // this far below, in at most this many bytes.
+    keepSide: 0.25,
+    keepUp: 0.5,
+    keepDown: 0.12,
+    keepBytes: 192e6,
   });
 
   function deepFreeze(value) {
@@ -413,7 +437,87 @@
       fit: best.score,
       mix: mix.clusters,
       tint: mix.tint,
+      cx: rect.x + best.cx,
+      cy: rect.y + best.cy,
     };
+  }
+
+  // The ball's centre at a launch point, to the pixel: the contrast-
+  // weighted centre of the disc, moved until it settles, then put on the
+  // middle of its pixel. Two marks a pixel or two apart settle on the same
+  // centre, so the track from it is the same.
+  function settleCentre(frameImage, at, r, picture) {
+    var half = Math.ceil(3 * r) + 2;
+    var ox = Math.round(at.x);
+    var oy = Math.round(at.y);
+    var rect = clampRect(ox - half, oy - half, half * 2, half * 2, picture);
+    if (!rect) return null;
+    var lab = labRect(frameImage, rect);
+    var width = lab.width;
+    var count = width * lab.height;
+    var cx = at.x - rect.x;
+    var cy = at.y - rect.y;
+    var round;
+    for (round = 0; round < 12; round += 1) {
+      var ringL = [];
+      var ringA = [];
+      var ringB = [];
+      var index;
+      for (index = 0; index < count; index += 1) {
+        var rx = (index % width) + 0.5 - cx;
+        var ry = Math.floor(index / width) + 0.5 - cy;
+        var rd = Math.sqrt(rx * rx + ry * ry);
+        if (rd < 1.8 * r || rd > 2.6 * r + 1) continue;
+        ringL.push(lab.L[index]);
+        ringA.push(lab.A[index]);
+        ringB.push(lab.B[index]);
+      }
+      if (ringL.length < 8) return null;
+      var ring = [medianSampled(ringL, 1), medianSampled(ringA, 1), medianSampled(ringB, 1)];
+      var cells = [];
+      var top = 0;
+      for (index = 0; index < count; index += 1) {
+        var qx = (index % width) + 0.5 - cx;
+        var qy = Math.floor(index / width) + 0.5 - cy;
+        if (qx * qx + qy * qy > 1.3 * 1.3 * r * r) continue;
+        var d = deltaE([lab.L[index], lab.A[index], lab.B[index]], ring);
+        cells.push([index, d]);
+        if (d > top) top = d;
+      }
+      var floor = 0.4 * top;
+      var tx = 0;
+      var ty = 0;
+      var tw = 0;
+      cells.forEach(function (cell) {
+        var w = cell[1] - floor;
+        if (w <= 0) return;
+        tx += ((cell[0] % width) + 0.5) * w;
+        ty += (Math.floor(cell[0] / width) + 0.5) * w;
+        tw += w;
+      });
+      if (tw <= 0) return null;
+      var moved = Math.abs(tx / tw - cx) + Math.abs(ty / tw - cy);
+      cx = tx / tw;
+      cy = ty / tw;
+      if (moved < 0.05) break;
+    }
+    return { x: Math.floor(rect.x + cx) + 0.5, y: Math.floor(rect.y + cy) + 0.5 };
+  }
+
+  // The first launch point when the signature did not come from the ball
+  // at rest (the club covered it, or it lay away from the mark, in
+  // shadow): the ball-shaped disc there, of a size that fits the
+  // signature, settled to the pixel. Its colour is the ball as it flies,
+  // lit as the rest of the flight is. Null when nothing there is a ball.
+  function launchBall(frameImage, found, picture, signature) {
+    var sample = sampleBall(frameImage, found, picture);
+    if (!sample) return null;
+    if (sample.rb < DEFAULTS.launchSizeMin * signature.rb || sample.rb > DEFAULTS.launchSizeMax * signature.rb) return null;
+    var centre = settleCentre(frameImage, { x: sample.cx, y: sample.cy }, sample.rb, picture);
+    if (!centre) return null;
+    var settled = sampleBall(frameImage, centre, picture);
+    if (!settled) return null;
+    return { x: centre.x, y: centre.y, signature: signatureOf(settled, "launch") };
   }
 
   // The ball's few dominant colours and their shares (k-means in Lab, k up
@@ -538,10 +642,12 @@
       });
       return found;
     }
+    var half = Math.max(DEFAULTS.seedWindowMin, DEFAULTS.seedWindowFactor * picture.height);
+    var around = clampRect(seed.x - half, seed.y - half, half * 2, half * 2, picture);
     function sampleAt(i) {
       if (i >= frames.length || chosen) return Promise.resolve();
       return Promise.resolve().then(function () {
-        return read(frames[i]);
+        return read(frames[i], around);
       }).then(function (image) {
         var sample = sampleBall(image, seed, picture);
         if (sample) sample.frame = frames[i];
@@ -554,7 +660,7 @@
       });
     }
     return sampleAt(0).then(function () {
-      return Promise.resolve(read(startFrame)).then(function (first) {
+      return Promise.resolve(read(startFrame, around)).then(function (first) {
         if (chosen) return { signature: signatureOf(chosen, "before"), first: first };
         var atImpact = sampleBall(first, seed, picture);
         if (atImpact) return { signature: signatureOf(atImpact, "impact"), first: first };
@@ -911,17 +1017,6 @@
     return { x: tx / tw, y: ty / tw, peak: bestPeak, radius: Math.sqrt(body.length / Math.PI) };
   }
 
-  function finish(startFrame, seed, points, lastFrame, stopReason, signature) {
-    return deepFreeze({
-      startFrame: startFrame,
-      seed: { x: seed.x, y: seed.y },
-      points: points,
-      lastFrame: lastFrame,
-      stopReason: stopReason,
-      signature: signature || null,
-    });
-  }
-
   function launchWindow(seed, k, picture, blob) {
     var H = picture.height;
     var floor = DEFAULTS.searchRadiusBalls * blob.rb * (k + 1);
@@ -936,19 +1031,121 @@
     };
   }
 
-  function track(options) {
-    var seed = {
-      x: options.seed.x,
-      y: options.seed.y,
-    };
+  // The decoded frames around the mark, kept while the tracker runs (PM,
+  // 5 Dec 2026: seeds from the ring must be cheap). A kept frame is a copy
+  // of the picture around the mark; a read outside it goes to the Clip.
+  // frameFor(frame, rect) resolves a frame that covers rect; three(frame,
+  // rect, older1, older2) resolves the frame and the two before it, all
+  // covering rect; cover(image, rect) resolves image, or the whole frame
+  // when image is a kept copy that does not cover rect.
+  function keptFrames(options, mark) {
+    var W = options.pictureSize.width;
+    var H = options.pictureSize.height;
+    var picture = { width: W, height: H };
+    var region = clampRect(mark.x - DEFAULTS.keepSide * H, mark.y - DEFAULTS.keepUp * H,
+      2 * DEFAULTS.keepSide * H, (DEFAULTS.keepUp + DEFAULTS.keepDown) * H, picture);
+    var limit = region ? Math.floor(DEFAULTS.keepBytes / (region.w * region.h * 4)) : 0;
+    var kept = new Map();
+    function inside(rect) {
+      return !!rect && rect.x >= region.x && rect.y >= region.y &&
+        rect.x + rect.w <= region.x + region.w && rect.y + rect.h <= region.y + region.h;
+    }
+    function keptImage(frame, pixels) {
+      return {
+        frame: frame,
+        width: W,
+        height: H,
+        kept: true,
+        rect: function (x, y, w, h) {
+          var r = clampRect(x, y, w, h, picture);
+          if (!r || !inside(r)) throw new Error("outside the kept picture");
+          var out = new Uint8ClampedArray(r.w * r.h * 4);
+          var row;
+          for (row = 0; row < r.h; row += 1) {
+            var from = ((r.y - region.y + row) * region.w + (r.x - region.x)) * 4;
+            out.set(pixels.subarray(from, from + r.w * 4), row * r.w * 4);
+          }
+          return { data: out, width: r.w, height: r.h };
+        },
+      };
+    }
+    function readWhole(frame) {
+      return Promise.resolve(options.read(frame)).then(function (image) {
+        if (limit > 0 && !kept.has(frame) && kept.size < limit) {
+          var px = image.rect(region.x, region.y, region.w, region.h);
+          if (px.width === region.w && px.height === region.h) kept.set(frame, keptImage(frame, new Uint8ClampedArray(px.data)));
+        }
+        return image;
+      });
+    }
+    function covers(image, rect) {
+      return !image.kept || inside(rect);
+    }
+    function frameFor(frame, rect) {
+      var hit = kept.get(frame);
+      if (hit && inside(rect)) return Promise.resolve(hit);
+      return readWhole(frame);
+    }
+    function three(frame, rect, older1, older2) {
+      return frameFor(frame, rect).then(function (image) {
+        if (covers(image, rect) && covers(older1, rect) && covers(older2, rect)) return [image, older1, older2];
+        // The Clip's reader holds only the last three frames it decoded:
+        // all three are read from it again, the newest last.
+        var list = [];
+        return readWhole(older2.frame).then(function (o2) {
+          list[2] = o2;
+          return readWhole(older1.frame);
+        }).then(function (o1) {
+          list[1] = o1;
+          return readWhole(frame);
+        }).then(function (now) {
+          list[0] = now;
+          return list;
+        });
+      });
+    }
+    function cover(image, rect) {
+      if (covers(image, rect)) return Promise.resolve(image);
+      return readWhole(image.frame);
+    }
+    if (!region) {
+      return {
+        frameFor: function (frame) { return Promise.resolve(options.read(frame)); },
+        three: function (frame, rect, older1, older2) {
+          return Promise.resolve(options.read(frame)).then(function (image) { return [image, older1, older2]; });
+        },
+        cover: function (image) { return Promise.resolve(image); },
+      };
+    }
+    return { frameFor: frameFor, three: three, cover: cover };
+  }
+
+  // Whether a track may lead the Flight Path fit (PM, 5 Dec 2026): enough
+  // points, rising from the mark, and its launch consistent with the
+  // signature. Resolves to "" when it may, else the reason it may not.
+  function leadProblem(run, seed) {
+    var points = run.points;
+    if (points.length < DEFAULTS.leadPoints) return "short";
+    var first = points[0];
+    var rise = seed.y - first.y;
+    if (rise <= 0) return "not-rising";
+    if (Math.abs(first.x - seed.x) > DEFAULTS.leadSideShare * rise) return "sideways";
+    var later = points[DEFAULTS.leadPoints - 1];
+    if (later.y >= first.y) return "not-rising";
+    if (Math.abs(later.x - seed.x) > DEFAULTS.leadSideShare * (seed.y - later.y)) return "sideways";
+    if (!run.launchOk) return "not-ball";
+    return "";
+  }
+
+  // One run of the tracker from one seed.
+  function trackFrom(options, seed, mark, quick, frames) {
     var startFrame = options.startFrame;
     var endFrame = options.endFrame;
     var picture = {
       width: options.pictureSize.width,
       height: options.pictureSize.height,
     };
-    var read = options.read;
-    return measureSignature(read, seed, picture, startFrame).then(function (measured) {
+    return measureSignature(frames.frameFor, seed, picture, startFrame).then(function (measured) {
       var first = measured.first;
       var signature = measured.signature;
       var blob = signature;
@@ -961,6 +1158,23 @@
       var lastPeak = 0;
       var older2 = first;
       var older1 = first;
+      // Where the launch search starts from: the seed, or the settled first
+      // launch point when the signature did not come from the ball at rest.
+      var origin = { x: seed.x, y: seed.y, frame: startFrame };
+      var settled = [];
+      var launchOk = signature.source === "before";
+
+      function finish(stopReason) {
+        return {
+          startFrame: startFrame,
+          seed: { x: seed.x, y: seed.y },
+          points: settled.concat(points),
+          lastFrame: lastFound,
+          stopReason: stopReason,
+          signature: signature,
+          launchOk: launchOk,
+        };
+      }
 
       function velocity() {
         if (points.length >= 2) {
@@ -971,16 +1185,14 @@
         }
         if (points.length === 1) {
           var p = points[0];
-          var g = p.frame - startFrame;
-          return { x: (p.x - seed.x) / g, y: (p.y - seed.y) / g };
+          var g = p.frame - origin.frame;
+          return { x: (p.x - origin.x) / g, y: (p.y - origin.y) / g };
         }
         return null;
       }
 
       function step(frame) {
-        if (frame > endFrame) {
-          return finish(startFrame, seed, points, lastFound, "hang-time", signature);
-        }
+        if (frame > endFrame) return finish("hang-time");
         var rect;
         var pred;
         var sigma;
@@ -988,12 +1200,12 @@
         var gate = null;
         var v = velocity();
         if (!v) {
-          var launch = launchWindow(seed, frame - startFrame, picture, blob);
-          if (launch.outside) return finish(startFrame, seed, points, lastFound, "left-picture", signature);
+          var launch = launchWindow(origin, frame - origin.frame, picture, blob);
+          if (launch.outside) return finish("left-picture");
           rect = launch.rect;
           pred = launch.pred;
           sigma = launch.sigma;
-          above = seed.y + DEFAULTS.launchDown * picture.height;
+          above = origin.y + DEFAULTS.launchDown * picture.height;
         } else {
           var last = points[points.length - 1];
           var gap = frame - last.frame;
@@ -1002,9 +1214,7 @@
           var radius = DEFAULTS.searchRadiusBalls * blob.rb + DEFAULTS.velocityScale * speed * Math.max(1, gap);
           radius *= 1 + DEFAULTS.missGrowth * misses;
           var centreOff = pred.x < 0 || pred.y < 0 || pred.x >= picture.width || pred.y >= picture.height;
-          if (centreOff || windowOutside(pred, radius, picture)) {
-            return finish(startFrame, seed, points, lastFound, "left-picture", signature);
-          }
+          if (centreOff || windowOutside(pred, radius, picture)) return finish("left-picture");
           rect = clampRect(pred.x - radius, pred.y - radius, radius * 2, radius * 2, picture);
           sigma = radius / 2;
           gate = DEFAULTS.gateBalls * radiusNow * (1 + DEFAULTS.missGrowth * misses) + DEFAULTS.gateSpeedShare * speed * gap;
@@ -1014,35 +1224,138 @@
           // foot or the golfer, not the ball.
           if (v.y < 0) above = last.y + DEFAULTS.riseSlackBalls * blob.rb * gap;
         }
-        if (!rect) return finish(startFrame, seed, points, lastFound, "left-picture", signature);
-        return Promise.resolve(read(frame)).then(function (image) {
-          var blended = frame - startFrame <= DEFAULTS.tintFrames || radiusNow <= DEFAULTS.tintRadiusShare * signature.rb;
+        if (!rect) return finish("left-picture");
+        return frames.three(frame, rect, older1, older2).then(function (images) {
+          var image = images[0];
+          older1 = images[1];
+          older2 = images[2];
+          var blended = frame - origin.frame <= DEFAULTS.tintFrames || radiusNow <= DEFAULTS.tintRadiusShare * signature.rb;
           var scores = scoreRects(image, older1, older2, rect, signature, blended, !!v);
           var size = v ? { rb: radiusNow, cb: blob.cb } : blob;
           var found = locate(
             scores[0], scores[1], scores[2],
-            rect, pred, sigma, size, above, v ? null : seed, gate, lastPeak, misses > 0
+            rect, pred, sigma, size, above, v ? null : origin, gate, lastPeak, misses > 0
           );
           older2 = older1;
           older1 = image;
-          if (found) {
-            points.push({ frame: frame, x: found.x, y: found.y });
-            lastFound = frame;
-            lastPeak = found.peak;
-            radiusNow = Math.min(signature.rb, Math.min(DEFAULTS.growStep * radiusNow,
-              Math.max(DEFAULTS.minRadius, DEFAULTS.shrinkStep * radiusNow, 0.5 * radiusNow + 0.5 * found.radius)));
-            misses = 0;
-          } else {
-            misses += 1;
-            if (misses >= DEFAULTS.missLimit) {
-              return finish(startFrame, seed, points, lastFound, "not-visible", signature);
+          if (found && !points.length && !settled.length) {
+            // A first point off to the side of the mark, or below it, is
+            // not the ball rising from it (a club head swinging away): a
+            // run from the ring cannot lead the fit, so it stops at once.
+            var rise = mark.y - found.y;
+            if (quick && (rise <= 0 || Math.abs(found.x - mark.x) > DEFAULTS.leadSideShare * rise)) {
+              points.push({ frame: frame, x: found.x, y: found.y });
+              lastFound = frame;
+              return finish("sideways");
             }
           }
-          return step(frame + 1);
+          if (found && !points.length && !settled.length && signature.source !== "before") {
+            // The first launch point, with no signature from the ball at
+            // rest: the ball there, settled to the pixel, gives the
+            // signature and the start of the rest of the launch.
+            var reach = DEFAULTS.launchReach * picture.height;
+            var around = clampRect(found.x - reach, found.y - reach, 2 * reach, 2 * reach, picture);
+            return frames.cover(image, around).then(function (whole) {
+              if (whole !== image) older1 = whole;
+              return afterLaunch(frame, found, launchBall(whole, found, picture, signature));
+            });
+          }
+          return afterFound(frame, found);
         });
       }
 
+      // The first launch point measured: the ball there, or null when
+      // nothing there is ball-like.
+      function afterLaunch(frame, found, ball) {
+        // Nothing ball-like there: this run cannot lead the fit (a run from
+        // the ring stops at once).
+        if (!ball && quick) return finish("not-ball");
+        if (ball) launchOk = true;
+        var sameAsImpact = !ball || signature.source === "impact" && deltaE(ball.signature.lab, signature.lab) <= DEFAULTS.sigAgree &&
+          ball.signature.rb <= 1.6 * signature.rb && signature.rb <= 1.6 * ball.signature.rb;
+        // When the impact frame showed this same ball (or nothing there is
+        // ball-like), the signature stands and the launch goes on as found.
+        if (sameAsImpact) return afterFound(frame, found);
+        settled.push({ frame: frame, x: ball.x, y: ball.y });
+        signature = ball.signature;
+        blob = signature;
+        radiusNow = signature.rb;
+        origin = { x: ball.x, y: ball.y, frame: frame };
+        lastFound = frame;
+        lastPeak = found.peak;
+        misses = 0;
+        return step(frame + 1);
+      }
+
+      function afterFound(frame, found) {
+        if (found) {
+          points.push({ frame: frame, x: found.x, y: found.y });
+          lastFound = frame;
+          lastPeak = found.peak;
+          radiusNow = Math.min(signature.rb, Math.min(DEFAULTS.growStep * radiusNow,
+            Math.max(DEFAULTS.minRadius, DEFAULTS.shrinkStep * radiusNow, 0.5 * radiusNow + 0.5 * found.radius)));
+          misses = 0;
+        } else {
+          misses += 1;
+          if (misses >= DEFAULTS.missLimit) return finish("not-visible");
+        }
+        return step(frame + 1);
+      }
+
       return step(startFrame + 1);
+    });
+  }
+
+  // The track from the Customer's mark (PM, 5 Dec 2026). The mark itself
+  // first; when that track may not lead the fit, a small ring of seeds
+  // around it, nearest first, stopping at the first that may. A mark a
+  // pixel or two off finds the same ball and, settled on it, the same
+  // track. Resolves the track with leads (whether it may lead the fit),
+  // leadProblem, seedUsed and tries.
+  function track(options) {
+    var seed = { x: options.seed.x, y: options.seed.y };
+    var W = options.pictureSize.width;
+    var H = options.pictureSize.height;
+    var offsets = [];
+    DEFAULTS.ringSteps.forEach(function (stepSize) {
+      [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (d) {
+        offsets.push({ x: d[0] * stepSize * W, y: d[1] * stepSize * H });
+      });
+    });
+    var tries = 0;
+    var frames = keptFrames(options, seed);
+    function done(run, used, problem) {
+      return deepFreeze({
+        startFrame: run.startFrame,
+        seed: seed,
+        points: run.points,
+        lastFrame: run.lastFrame,
+        stopReason: run.stopReason,
+        signature: run.signature || null,
+        leads: !problem,
+        leadProblem: problem || null,
+        seedUsed: { x: used.x, y: used.y },
+        tries: tries,
+      });
+    }
+    function attempt(at) {
+      tries += 1;
+      return trackFrom(options, at, seed, tries > 1, frames).then(function (run) {
+        return { run: run, at: at, problem: leadProblem(run, seed) };
+      });
+    }
+    return attempt(seed).then(function (centre) {
+      if (!centre.problem) return done(centre.run, seed, "");
+      function next(i) {
+        if (i >= offsets.length) return done(centre.run, seed, centre.problem);
+        var at = { x: seed.x + offsets[i].x, y: seed.y + offsets[i].y };
+        if (at.x < 0 || at.y < 0 || at.x >= W || at.y >= H) return next(i + 1);
+        return attempt(at).then(function (tried) {
+          if (!tried.problem) return done(tried.run, at, "");
+          return next(i + 1);
+        });
+      }
+      return next(0);
     });
   }
 

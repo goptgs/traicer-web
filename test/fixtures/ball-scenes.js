@@ -183,7 +183,11 @@ function makeScene(options) {
     }
     states.push({ x, y, s, r: r0 * (0.45 + 0.55 * Math.exp(-k / 12)), angle: spin * k });
   }
-  return { design, axis, seed, frames, states, dir, w: W, h: H, it: IT, radius: r0, exposure: options.exposure || 0.2 };
+  // club: the club head's speed in picture units a frame (left, up);
+  // flies: false for a ball that never shows in flight (only the club
+  // head leaves the mark).
+  const club = options.club || { left: 3, up: -2 };
+  return { design, axis, seed, frames, states, dir, w: W, h: H, it: IT, radius: r0, exposure: options.exposure || 0.2, club, flies: options.flies !== false };
 }
 
 function rotate(p, axis, angle) {
@@ -210,8 +214,9 @@ function frameOf(scene, frame) {
   const y0 = Math.max(0, Math.floor(state.y - reach));
   const y1 = Math.min(H - 1, Math.ceil(state.y + reach));
   const samples = blurLength > 1 ? 3 : 1;
+  const hidden = !scene.flies && frame > scene.it;
   const view = state.angle === 0 ? null : scene.axis;
-  for (let y = y0; y <= y1; y += 1) {
+  for (let y = y0; y <= (hidden ? y0 - 1 : y1); y += 1) {
     for (let x = x0; x <= x1; x += 1) {
       let rr = 0;
       let gg = 0;
@@ -250,7 +255,7 @@ function frameOf(scene, frame) {
   // club head beside it that leaves slowly the other way.
   const k = Math.max(0, frame - IT);
   paint(data, scene.seed.x - 46 * S, scene.seed.y + (18 + 3 * k) * S, 8 * S, 3 * S, [225, 220, 205]);
-  paint(data, scene.seed.x - (14 + 3 * k) * S, scene.seed.y + (3 - 2 * k) * S, 7 * S, 4 * S, [25, 25, 28]);
+  paint(data, scene.seed.x - (14 + scene.club.left * k) * S, scene.seed.y + (3 + scene.club.up * k) * S, 7 * S, 4 * S, [25, 25, 28]);
   return {
     frame,
     width: W,
