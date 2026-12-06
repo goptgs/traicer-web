@@ -1069,11 +1069,16 @@
         },
       };
     }
+    // getImageData's pixels are the caller's own; anything else is copied.
+    function fresh(px) {
+      if (typeof ImageData !== "undefined" && px instanceof ImageData) return px.data;
+      return new Uint8ClampedArray(px.data);
+    }
     function readWhole(frame) {
       return Promise.resolve(options.read(frame)).then(function (image) {
         if (limit > 0 && !kept.has(frame) && kept.size < limit) {
           var px = image.rect(region.x, region.y, region.w, region.h);
-          if (px.width === region.w && px.height === region.h) kept.set(frame, keptImage(frame, new Uint8ClampedArray(px.data)));
+          if (px.width === region.w && px.height === region.h) kept.set(frame, keptImage(frame, fresh(px)));
         }
         return image;
       });

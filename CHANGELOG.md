@@ -1,5 +1,17 @@
 # Changelog
 
+## Tracking a 4K Clip takes about a third of the time: frames are decoded in order instead of sought (6 Dec 2026)
+
+Most of the time the Flight Modeller spent tracking a 4K Clip went on getting the frames, not on the tracking. Each frame was sought on a hidden video player: about 110 ms a frame at 4K, and every third frame at 120 fps was sought twice. On Amelia Hole 2 Shot 1 that was 6.3 of the 8.5 seconds a first Traice took.
+
+**Frames decoded in order.** Where the browser can (WebCodecs), the Frame Reader now reads the Clip's sample table and decodes the frames it needs in order, from the key frame before each, reading only those bytes of the Clip. A frame after the one before costs about 12 ms at 4K. It paints each frame at full size on the same three canvases as before, so the tracker gets the same pictures in the same way.
+
+**Only when the pictures are the same.** The first frame is also sought on the video player, at the same time, and the decoded frames are used only when the two are the same pixel for pixel. Otherwise, and for a Clip that is not a plain constant-rate .mp4 or .mov (variable frame rate, fragmented, rotated, HDR or 10-bit, or WebM), every frame comes from the video player as before. In this Chrome a 640 x 360 Clip is painted in slightly different colours the two ways, so it stays on the video player.
+
+**Smaller savings, no change in what is found.** A canvas the same size as the frame is painted over rather than made again, and the picture kept around the mark is the getImageData copy itself rather than a second copy.
+
+Nothing the tracker or the Flight Fit decides has changed. Amelia Hole 2 Shot 1, 25 marks, wrong Landing Location then the corrected one: every Tracked Ball Position, Flight Fit and Hang Time is the same as before. The first Traice takes a median 3.5 s (was 8.6 s), at most 4.2 s (was 11.7 s). About 1.6 s of that is the Flight Fit's Hang Time estimate. H1S2, Shot 3 (impact frames 160, 161, 162), H13S1 and Amelia H1 are unchanged too.
+
 ## BST: a club head can no longer lead the Flight Fit; a mark a pixel or two off finds the same ball (5 Dec 2026)
 
 On Amelia Hole 2 Shot 1, a draw over the trees traced as a severe slice. The ball sat about 37 px below the Ball at Impact mark, in the golfer's shadow, so the ball signature came from the club head at impact. The tracker then followed four club-head points, the Flight Fit kept them and pinned sidespin at +1500. A mark 1 to 2 px away found the real ball (35 points, a draw).
