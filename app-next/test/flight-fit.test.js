@@ -578,3 +578,54 @@ describe("Everglades H1S2: a drive straight away from the camera is traced as an
     assert.ok(Math.max(...xs) - Math.min(...xs) > 0.01, "not a vertical stick");
   });
 });
+
+// PM, 5 Dec 2026 (Amelia H2S1): four club-head points, rejected only for
+// missing the Landing Location, led the fit into a slice with sidespin
+// pinned at its bound. A track leads only with eight points or more,
+// rising from the Initial Ball Position, and not marked by the tracker as
+// one that may not lead; otherwise the landing-only flight is the
+// least-curved one, aimed at the Landing Location.
+describe("which track leads the fit", () => {
+  const H2S1 = {
+    ibp: { x: 0.464, y: 0.563 },
+    ll: { x: 0.438, y: 0.449 },
+    itFrame: 267,
+    frameRate: RATE,
+    frameCount: 1165,
+    pictureSize: { width: 3840, height: 2160 },
+    hang: 6,
+  };
+  // The club head leaving up and to the left, four frames after impact.
+  const CLUB = [[268, 0.4459, 0.5411], [269, 0.442, 0.53], [270, 0.438, 0.519], [271, 0.434, 0.508]]
+    .map(([frame, x, y]) => ({ frame, x, y }));
+
+  test("a 4-point club-head track does not lead the fit", () => {
+    const fit = FlightFitModel.fit(Object.assign({ track: { points: CLUB } }, H2S1));
+    assert.equal(fit.params.mode, "marks");
+    assert.deepEqual(fit.params.trackRejected, ["short"]);
+    assert.equal(fit.params.trackPointsUsed, 0);
+    assert.equal(fit.params.trackedCount, 4);
+    assert.equal(fit.params.sidespin, 0);
+    assert.ok(fit.params.landingErrorPx <= 5, "landing error " + fit.params.landingErrorPx);
+  });
+
+  test("a track the tracker says may not lead does not lead, however long", () => {
+    const long = [];
+    for (let i = 0; i < 12; i += 1) long.push({ frame: 268 + i, x: 0.4459 - 0.004 * i, y: 0.5411 - 0.011 * i });
+    const fit = FlightFitModel.fit(Object.assign({ track: { points: long, leads: false } }, H2S1));
+    assert.deepEqual(fit.params.trackRejected, ["not-leading"]);
+    assert.equal(fit.params.mode, "marks");
+    const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points: CLUB } }, H2S1, { hang: undefined }));
+    assert.equal(estimate.flightFit.params.mode, "marks");
+    assert.equal(estimate.flightFit.params.sidespin, 0);
+  });
+
+  test("the landing-only flight is the least curved: no sidespin, aimed at the Landing Location", () => {
+    for (const hang of [3, 4.5, 6, 7.5]) {
+      const fit = FlightFitModel.fit(Object.assign({}, H2S1, { hang, track: { points: [] } }));
+      assert.equal(fit.params.sidespin, 0, "hang " + hang);
+      assert.ok(Math.abs(fit.params.direction) < 18, "direction " + fit.params.direction);
+      assert.ok(fit.params.landingErrorPx <= 6, "hang " + hang + " landing error " + fit.params.landingErrorPx);
+    }
+  });
+});

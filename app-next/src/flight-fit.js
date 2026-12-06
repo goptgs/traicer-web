@@ -110,6 +110,18 @@
   var LENS_VERTICAL_FOV = 43;
   var BALL_START_HEIGHT = RADIUS;
   var MIN_TRACK = 4;
+  // A track leads the fit only with LEAD_POINTS points or more, rising
+  // from the Initial Ball Position, and not marked by the tracker as one
+  // that may not lead (PM, 5 Dec 2026: four club-head points led H2S1 into
+  // a slice). Otherwise the landing-only fit is used.
+  var LEAD_POINTS = 8;
+  // Landing-only fit (no track to lead, PM 5 Dec 2026): the least-curved
+  // flight. With nothing to show a curve, sidespin is zero (never a bound
+  // to fit the marks) and the start line is aimed at the Landing
+  // Location; the start direction is pulled toward zero with
+  // MARKS_AZIM_WEIGHT per (direction / 8 degrees) squared, against 260 for
+  // each pixel of landing error.
+  var MARKS_AZIM_WEIGHT = 1;
   // Track mode: the ball is on the ground at Hang Time (PM, 5 Dec 2026,
   // option A). GROUND_WEIGHT is per square metre against squared picture
   // pixels, so 0.1 m too high or too low costs as much as about 2 px of
@@ -684,6 +696,10 @@
   }
 
   function evaluate(p, spec, steps) {
+    if (spec.mode !== "track" && p[SIDE] !== 0) {
+      p = p.slice();
+      p[SIDE] = 0;
+    }
     var camera = cameraOf(p, spec.picture);
     var flight = fly(p, camera, spec.ibpPx, spec.hang, steps);
     var shape = flight ? shapeOf(camera, flight, spec.hang) : null;
@@ -714,8 +730,12 @@
     cost += 0.1 * Math.pow((p[SPEED] - 55) / 15, 2);
     cost += 0.1 * Math.pow((p[ELEV] - 14) / 6, 2);
     cost += 0.1 * Math.pow((p[BACK] - 4000) / 2000, 2);
-    cost += 0.3 * Math.pow(p[SIDE] / 600, 2);
-    cost += 0.1 * Math.pow(p[AZIM] / 8, 2);
+    if (spec.mode === "track") {
+      cost += 0.3 * Math.pow(p[SIDE] / 600, 2);
+      cost += 0.1 * Math.pow(p[AZIM] / 8, 2);
+    } else {
+      cost += MARKS_AZIM_WEIGHT * Math.pow(p[AZIM] / 8, 2);
+    }
     cost += 0.1 * Math.pow((p[HEIGHT] - 1.0) / 0.4, 2);
     cost += 0.1 * Math.pow(p[PITCH] / 6, 2);
     if (apexFrac < 0.5) cost += 80 * (0.5 - apexFrac);
@@ -851,7 +871,7 @@
             if (wide) pitches = groundPitches(heights[h], spec.ibpPx, spec.picture);
             for (q = 0; q < pitches.length; q += 1) {
               if (!wide) {
-                seeds.push([speeds[i], elevs[j], spins[k], 300, 3, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
+                seeds.push([speeds[i], elevs[j], spins[k], 0, 0, heights[h], pitches[q], LENS_VERTICAL_FOV, 0]);
                 continue;
               }
               // With a track, a draw or fade and an aim left or right of the
@@ -896,7 +916,7 @@
     nudged[BACK] = Math.min(BOUNDS[BACK][1] - 100, best.p[BACK] + 2200);
     nudged[SPEED] = Math.max(BOUNDS[SPEED][0] + 1, best.p[SPEED] - 6);
     starts.push(nudged);
-    starts.push([45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0]);
+    starts.push(wide ? [45, 12, 5200, 400, 4, 1.0, 2, LENS_VERTICAL_FOV, 0] : [45, 12, 5200, 0, 0, 1.0, 2, LENS_VERTICAL_FOV, 0]);
     // The landed solve also starts from the track-only solution.
     if (from) starts.push(from.slice());
     var refined = best;
@@ -1118,7 +1138,27 @@
 
   // The flight for these marks, track and Hang Time. The track leads when
   // it gives a sane flight; otherwise the landing-only fit is used.
+  // Why a track may not lead the fit, or "" when it may.
+  function leadProblem(options) {
+    var list = trackList(options.track);
+    if (!list.length) return "";
+    if (options.track && options.track.leads === false) return "not-leading";
+    if (list.length < LEAD_POINTS) return "short";
+    var first = list[0];
+    if (!(first.y < options.ibp.y) || !(list[LEAD_POINTS - 1].y < first.y)) return "not-rising";
+    return "";
+  }
+
   function fit(options) {
+    var notLeading = leadProblem(options);
+    if (notLeading) {
+      var marks = fitOnce(options, true);
+      var marked = JSON.parse(JSON.stringify(marks));
+      marked.params.units = UNITS;
+      marked.params.trackRejected = [notLeading];
+      marked.params.trackedCount = trackList(options.track).length;
+      return deepFreeze(marked);
+    }
     var result = fitOnce(options, false);
     var problems = problemsOf(result);
     if (!problems.length || result.params.trackedCount === 0) return result;
@@ -1146,7 +1186,9 @@
   function estimateHang(options) {
     var cache = {};
     var floor = 1;
-    var list = trackList(options.track);
+    // A track that may not lead (a club head, a few points) does not set
+    // the shortest Hang Time either.
+    var list = leadProblem(options) ? [] : trackList(options.track);
     if (list.length) {
       var lastFrame = list[list.length - 1].frame;
       var tick = options.frameRate.denominator / options.frameRate.numerator;

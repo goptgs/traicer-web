@@ -149,7 +149,7 @@
         y: point.y / picture.height,
       });
     }
-    return {
+    var out = {
       startFrame: track.startFrame,
       seed: { x: track.seed.x, y: track.seed.y },
       pictureSize: { width: picture.width, height: picture.height },
@@ -157,6 +157,10 @@
       lastFrame: track.lastFrame,
       stopReason: track.stopReason,
     };
+    // Whether the tracker found a track that may lead the Flight Path fit
+    // (enough points, rising from the mark, the ball's size and look).
+    if (typeof track.leads === "boolean") out.leads = track.leads;
+    return out;
   }
 
   function closeReader(reader) {
