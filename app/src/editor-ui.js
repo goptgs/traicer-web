@@ -32,6 +32,8 @@
   var exportReason = null;
   var exportReasonInputs = null;
   var HANG_DEBOUNCE = 280;
+  var documentBound = false;
+  var exportButton = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -659,6 +661,24 @@
     });
   }
 
+  // The tracked positions worth keeping on the Clip after a fit: the ones
+  // the Flight Fit used, without the outliers it dropped. A track the fit
+  // threw out as no flight at all (no apex, or far off its own flight) is
+  // junk and is not kept. A sane track that only misses the Landing
+  // Location ("lands-off" alone) is kept: the tracker would find the same
+  // positions again, and moving the mark refits at once.
+  function usedTrack(flightFit, list) {
+    var params = flightFit && flightFit.params;
+    if (!params || !list) return [];
+    var rejected = params.trackRejected;
+    if (rejected) {
+      return rejected.every(function (problem) { return problem === "lands-off"; }) ? list.slice() : [];
+    }
+    if (!(params.trackPointsUsed > 0)) return [];
+    var dropped = params.outlierFrames || [];
+    return list.filter(function (item) { return dropped.indexOf(item.frame) < 0; });
+  }
+
   function send(autoplay) {
     var record = window.MarkingHandOff.handOffRecord(state.clip, clipReference());
     if (!record) return;
@@ -686,8 +706,12 @@
     if (current.status === "fitted") {
       var record = current.record;
       state.fitFailed = false;
-      if (positions().length < MIN_POSITIONS && record["Tracked Ball Positions"]) {
-        storeTrack(record["Tracked Ball Positions"]);
+      // A track the Flight Fit threw out as junk is not kept on the Clip
+      // (PM, 5 Dec 2026), so a redo tracks the Clip again instead of
+      // handing the junk back.
+      var usable = usedTrack(current.flightFit, record["Tracked Ball Positions"]);
+      if (positions().length < MIN_POSITIONS && usable.length >= MIN_POSITIONS) {
+        storeTrack(usable);
       }
       if (!state.clip.hangTime && record["Hang Time"]) {
         window.MarkingAssistant.setHangTime(state.clip, record["Hang Time"].seconds);
@@ -777,21 +801,153 @@
     }
   }
 
-  // The clip rail names the Clip by its file name, cut with an ellipsis to
-  // the tile's width (PM, 5 Dec 2026).
+  // The clip rail names the Clip by its file name (PM, 5 Dec 2026,
+  // 5:03 PM ET). A name that fits on one line in the 96 px tile is shown
+  // as it is. Otherwise it wraps onto up to 2 lines, breaking at spaces
+  // (and inside a word only if that word is wider than the line). If it
+  // still does not fit, the file extension is dropped and it is wrapped
+  // again. If it still does not fit, the start is cut with a leading "…",
+  // keeping as much of the end as fills 2 lines. The full name is the
+  // tooltip. Never cut in the middle.
   var RAIL_LABEL_WIDTH = 96;
-  function paintRailLabel(name) {
-    var node = $("thumbnail-label");
-    if (!node || typeof name !== "string" || !name) return;
-    node.textContent = name;
-    if (typeof node.getComputedTextLength !== "function") return;
-    if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
-    var keep = name.length;
-    while (keep > 1) {
-      keep -= 1;
-      node.textContent = name.slice(0, keep).replace(/\s+$/, "") + "\u2026";
-      if (node.getComputedTextLength() <= RAIL_LABEL_WIDTH) return;
+  var RAIL_LINE = 14;
+  function measureRailText(node, text) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.appendChild(document.createTextNode(text));
+    if (typeof node.getComputedTextLength !== "function") return text.length * 7;
+    return node.getComputedTextLength();
+  }
+  function fitsRailLine(node, text) {
+    return measureRailText(node, text) <= RAIL_LABEL_WIDTH;
+  }
+  function longestRailPrefix(node, text) {
+    if (!text) return 0;
+    if (fitsRailLine(node, text)) return text.length;
+    var lo = 1;
+    var hi = text.length;
+    var best = 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (fitsRailLine(node, text.slice(0, mid))) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
     }
+    return best;
+  }
+  // Wrap onto at most maxLines. Returns the lines, or null if the text
+  // needs more than maxLines.
+  function wrapRailLines(node, text, maxLines) {
+    var words = text.split(/\s+/).filter(function (word) { return word.length; });
+    var lines = [];
+    var current = "";
+    var i;
+    for (i = 0; i < words.length; i += 1) {
+      var word = words[i];
+      var candidate = current ? current + " " + word : word;
+      if (fitsRailLine(node, candidate)) {
+        current = candidate;
+        continue;
+      }
+      if (current) {
+        lines.push(current);
+        current = "";
+        if (lines.length >= maxLines) return null;
+      }
+      if (fitsRailLine(node, word)) {
+        current = word;
+        continue;
+      }
+      var rest = word;
+      while (rest) {
+        if (lines.length >= maxLines) return null;
+        var n = longestRailPrefix(node, rest);
+        if (n <= 0) return null;
+        if (n < rest.length && lines.length === maxLines - 1) return null;
+        if (n === rest.length) {
+          current = rest;
+          rest = "";
+        } else {
+          lines.push(rest.slice(0, n));
+          rest = rest.slice(n);
+          current = "";
+        }
+      }
+    }
+    if (current) {
+      if (lines.length >= maxLines) return null;
+      lines.push(current);
+    }
+    return lines.length && lines.length <= maxLines ? lines : null;
+  }
+  function withoutExtension(name) {
+    var at = name.lastIndexOf(".");
+    if (at <= 0) return name;
+    return name.slice(0, at);
+  }
+  function setRailLines(node, lines) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    lines.forEach(function (line, index) {
+      var span = el("tspan", { x: "26", dy: index === 0 ? "0" : String(RAIL_LINE) });
+      span.textContent = line;
+      node.appendChild(span);
+    });
+  }
+  function startCutRailLines(node, text) {
+    var lo = 0;
+    var hi = text.length;
+    var bestSuffix = "";
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      var suffix = text.slice(text.length - mid).replace(/^\s+/, "");
+      var lines = wrapRailLines(node, "\u2026" + suffix, 2);
+      if (lines) {
+        bestSuffix = suffix;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    // If the cut landed inside a word, drop that incomplete word so the
+    // first word after "…" is whole (…Amelia Hole 2 Shot 1, not ….09.26).
+    if (bestSuffix && bestSuffix.length < text.length) {
+      var cutAt = text.length - bestSuffix.length;
+      if (cutAt > 0 && !/\s/.test(text.charAt(cutAt - 1))) {
+        var space = bestSuffix.search(/\s/);
+        if (space >= 0) bestSuffix = bestSuffix.slice(space).replace(/^\s+/, "");
+      }
+    }
+    return wrapRailLines(node, "\u2026" + bestSuffix, 2) || ["\u2026"];
+  }
+
+  function paintRailLabel(name, target) {
+    var node = target || $("thumbnail-label");
+    if (!node || typeof name !== "string" || !name) return;
+    node.setAttribute("title", name);
+    if (typeof node.getComputedTextLength !== "function") {
+      node.textContent = name;
+      return;
+    }
+    if (fitsRailLine(node, name)) {
+      setRailLines(node, [name]);
+      return;
+    }
+    var lines = wrapRailLines(node, name, 2);
+    if (lines) {
+      setRailLines(node, lines);
+      return;
+    }
+    var stem = withoutExtension(name);
+    if (stem !== name) {
+      lines = wrapRailLines(node, stem, 2);
+      if (lines) {
+        setRailLines(node, lines);
+        return;
+      }
+    }
+    setRailLines(node, startCutRailLines(node, stem));
   }
 
   function paintHang() {
@@ -809,9 +965,8 @@
     paintTransport();
     paintPlaceMarks();
     paintTicks();
-    show($("thumbnail-pip"), !!(markRecord("Initial Ball Position") || markRecord("Landing Location")));
-    // Ready: this Clip has a Traice (Review & Adjust or later).
-    show($("thumbnail-ready"), window.Renderer.state() === "ready" && flow().step >= 3);
+    // The rail: every Clip's tile, this one's pip and Ready badge included.
+    paintTiles();
     if (state.drag && state.drag.value) {
       paintZoom({ x: CLIP_X + state.drag.value.x * CLIP_W, y: CLIP_Y + state.drag.value.y * CLIP_H }, 2);
     } else if (!state.pointer || state.scrubbing) paintHint(null);
@@ -1381,6 +1536,26 @@
     });
   }
 
+  // The overlay is made once; it carries the marks and the Traice for
+  // whichever Clip is selected (Story 4).
+  function ensureOverlay() {
+    var overlay = $("editor-overlay");
+    if (overlay) return overlay;
+    overlay = el("svg", { id: "editor-overlay", width: "1280", height: "800" });
+    overlay.style.position = "absolute";
+    overlay.style.left = "0";
+    overlay.style.top = "0";
+    overlay.style.zIndex = "2";
+    overlay.style.pointerEvents = "none";
+    $("screen-editor").appendChild(overlay);
+    ["picture-hit", "place-marks", "crosshair"].forEach(function (id) {
+      var node = $(id);
+      if (id !== "crosshair") node.style.pointerEvents = "auto";
+      overlay.appendChild(node);
+    });
+    return overlay;
+  }
+
   function attachVideo() {
     var video = document.createElement("video");
     video.setAttribute("id", "clip-video");
@@ -1402,20 +1577,9 @@
     video.style.pointerEvents = "none";
     video.style.zIndex = "1";
     video.style.background = "#071526";
-    var overlay = el("svg", { id: "editor-overlay", width: "1280", height: "800" });
-    overlay.style.position = "absolute";
-    overlay.style.left = "0";
-    overlay.style.top = "0";
-    overlay.style.zIndex = "2";
-    overlay.style.pointerEvents = "none";
+    var overlay = ensureOverlay();
     var editor = $("screen-editor");
-    editor.appendChild(video);
-    editor.appendChild(overlay);
-    ["picture-hit", "place-marks", "crosshair"].forEach(function (id) {
-      var node = $(id);
-      if (id !== "crosshair") node.style.pointerEvents = "auto";
-      overlay.appendChild(node);
-    });
+    editor.insertBefore(video, overlay);
     $("clip-still").setAttribute("display", "none");
     video.addEventListener("ended", function () {
       if (!state || state.video !== video || !state.playing) return;
@@ -1713,6 +1877,9 @@
       var point = svgPoint(event);
       if (point.x >= 196) beginScrub(event);
     });
+    bindRail();
+    if (documentBound) return;
+    documentBound = true;
     var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     document.addEventListener("keydown", function (event) {
       if (!state) return;
@@ -2078,18 +2245,23 @@
 
   function wireExport() {
     ensureCashier();
+    if ($("export") && exportButton !== $("export")) {
+      exportButton = $("export");
+      exportButton.addEventListener("click", onExportClick);
+    }
     if (!exportWired) {
       exportWired = true;
-      $("export").addEventListener("click", onExportClick);
       cashier.onChange(function () {
         paintBalance();
         paintExportAvailability();
         paintHelper();
+        paintExportAll();
       });
       window.Renderer.onChange(function (phase) {
         paintBalance();
         paintExportAvailability();
         paintHelper();
+        paintExportAll();
         onRendered(phase);
       });
       window.FlightModeller.onChange(onModeller);
@@ -2102,15 +2274,32 @@
     paintHelper();
   }
 
-  window.startMarkingEditor = function (clipSource) {
-    if (!clipSource || typeof clipSource !== "object" || typeof clipSource.src !== "string" || !clipSource.frameRate || typeof clipSource.frameRate.numerator !== "number" || typeof clipSource.frameRate.denominator !== "number" || typeof clipSource.frameCount !== "number") {
-      throw new Error("T-02a: startMarkingEditor needs the Customer's Clip.");
-    }
+  /*
+   * Story 4, several Clips (PM rulings, 5 Dec 2026, 3:45 PM ET).
+   * Each Clip keeps its own marks, Hang Time, Fade off after and Traicer
+   * for the session: its editor state is kept whole while another Clip
+   * is in front. Only the selected Clip has a video element (is decoded);
+   * leaving a Clip pauses it, stops any ball tracking on it and lets its
+   * video go. Switching needs no confirmation and resumes where that Clip
+   * was.
+   */
+  // 84 px held a one-line name; 14 px more gives the second
+  // line the same gap under it. The Ready badge and the remove
+  // (x) stay on the thumbnail.
+  var TILE_PITCH = 84 + RAIL_LINE;
+  var RAIL_TOP = 54;
+  var RAIL_BOTTOM = 646;
+  var CLIP_FAILED = "This Clip could not be brought in. Your other Clips are unaffected.";
+  var CLIP_FAILED_SHORT = ["Could not be", "brought in"];
+  var REMOVE_CONFIRM = "Remove this Clip? Its marks will be lost.";
+  var session = { clips: [], selected: 0, nextId: 1, scroll: 0, exportingAll: false };
+
+  function newState(clipSource) {
     var rate = {
       numerator: clipSource.frameRate.numerator,
       denominator: clipSource.frameRate.denominator
     };
-    state = {
+    return {
       frame: 1,
       playing: false,
       scrubbing: false,
@@ -2125,6 +2314,7 @@
       shownExact: true,
       lastSent: null,
       src: clipSource.src,
+      name: clipSource.name,
       frameRate: rate,
       frameCount: clipSource.frameCount,
       metadata: clipSource.metadata || null,
@@ -2136,7 +2326,748 @@
       // The one default Style, recorded with this Clip. There is no pick.
       style: window.TraiceStyle.DEFAULT
     };
+  }
+
+  function entryById(id) {
+    var index;
+    for (index = 0; index < session.clips.length; index += 1) {
+      if (session.clips[index].id === id) return session.clips[index];
+    }
+    return null;
+  }
+
+  function selectedEntry() {
+    return entryById(session.selected);
+  }
+
+  function okEntries() {
+    return session.clips.filter(function (entry) { return entry.status === "ok"; });
+  }
+
+  function entryState(entry) {
+    return entry.id === session.selected ? state : entry.state;
+  }
+
+  function entryLastExport(entry) {
+    return entry.id === session.selected ? lastExport : entry.lastExport;
+  }
+
+  // The Clip's Traicer when it is Ready: a Traice made, Review & Adjust or later.
+  function entryTraicer(entry) {
+    if (entry.status !== "ok") return null;
+    if (entry.id === session.selected) {
+      if (!state || window.Renderer.state() !== "ready" || flow().step < 3) return null;
+      return window.Renderer.currentTraicer();
+    }
+    var saved = entry.state;
+    if (!saved || !entry.traicer || saved.clip.flow.step < 3) return null;
+    return entry.traicer;
+  }
+
+  function entryHasMarks(entry) {
+    var st = entryState(entry);
+    if (!st) return false;
+    return !!(st.clip.marks["Initial Ball Position"] || st.clip.marks["Landing Location"]);
+  }
+
+  function entryExported(entry) {
+    var traicer = entryTraicer(entry);
+    var last = entryLastExport(entry);
+    return !!(traicer && last && last.key === window.ExportRules.traicerKey(traicer));
+  }
+
+  // not-started, in-progress, ready, exported (or failed, for a Clip that
+  // did not pass the check).
+  function entryStatus(entry) {
+    if (entry.status !== "ok") return "failed";
+    if (entryExported(entry)) return "exported";
+    if (entryTraicer(entry)) return "ready";
+    if (entryHasMarks(entry)) return "in-progress";
+    return "not-started";
+  }
+
+  function readyToExport() {
+    return okEntries().filter(function (entry) {
+      return !!entryTraicer(entry) && !entryExported(entry);
+    });
+  }
+
+  function unexportedMarks() {
+    return okEntries().some(function (entry) {
+      return entryHasMarks(entry) && !entryExported(entry);
+    });
+  }
+
+  /* ---- the rail ---------------------------------------------------- */
+
+  function tileParts(tile) {
+    return {
+      image: tile.querySelector("image"),
+      clipRect: tile.querySelector("clipPath rect"),
+      outline: tile.querySelector(".tile-outline"),
+      pip: tile.querySelector(".tile-pip"),
+      ready: tile.querySelector(".tile-ready"),
+      readyRect: tile.querySelector(".tile-ready rect"),
+      readyText: tile.querySelector(".tile-ready text"),
+      label: tile.querySelector(".tile-label"),
+      progress: tile.querySelector(".tile-progress"),
+      remove: tile.querySelector(".tile-remove"),
+      failed: tile.querySelector(".tile-failed")
+    };
+  }
+
+  function railTiles() {
+    return $("rail-tiles");
+  }
+
+  // The template's tile becomes the first Clip's tile: classes on its parts
+  // (the ids stay with the selected tile), a remove (x) and a progress bar.
+  function adoptTemplateTile(entry) {
+    var tile = $("thumbnail-tile");
+    var column = $("thumbnail-column");
+    var holder = railTiles();
+    if (!holder) {
+      var clip = el("clipPath", { id: "rail-window" });
+      clip.appendChild(el("rect", { x: 20, y: 48, width: 116, height: 604, rx: 8, ry: 8 }));
+      column.appendChild(clip);
+      var view = el("g", { id: "rail-view", "clip-path": "url(#rail-window)" });
+      holder = el("g", { id: "rail-tiles" });
+      view.appendChild(holder);
+      column.appendChild(view);
+    }
+    holder.appendChild(tile);
+    tile.querySelector("image").classList.add("tile-image");
+    var rects = tile.querySelectorAll(":scope > rect");
+    rects[0].classList.add("tile-outline");
+    $("thumbnail-pip").classList.add("tile-pip");
+    $("thumbnail-ready").classList.add("tile-ready");
+    $("thumbnail-label").classList.add("tile-label");
+    tile.classList.add("rail-tile");
+    var progress = el("rect", { x: 26, y: 104, width: 0, height: 4, fill: "#2EE8FF", display: "none" });
+    progress.classList.add("tile-progress");
+    tile.insertBefore(progress, $("thumbnail-label"));
+    var remove = el("g", { "aria-label": "Remove Clip" });
+    remove.classList.add("tile-remove");
+    remove.appendChild(el("circle", { cx: 37, cy: 65, r: 7.5, fill: "#071526", "fill-opacity": "0.88", stroke: "#16344A", "stroke-width": "1" }));
+    remove.appendChild(el("path", { d: "M34,62 L40,68 M40,62 L34,68", fill: "none", stroke: "#E8F4FA", "stroke-width": "1.4", "stroke-linecap": "round" }));
+    tile.appendChild(remove);
+    entry.tile = tile;
+    tile.setAttribute("data-clip-id", String(entry.id));
+    ensureAddTile();
+  }
+
+  function ensureAddTile() {
+    if ($("clip-add")) return;
+    var add = el("g", { id: "clip-add", "aria-label": "Add Clips" });
+    add.appendChild(el("rect", { x: 26, y: 0, width: 96, height: 54, fill: "#0A1C2E", stroke: "#16344A", "stroke-width": "1", "stroke-dasharray": "4 3", rx: 6, ry: 6 }));
+    add.appendChild(el("path", { d: "M74,19 L74,35 M66,27 L82,27", fill: "none", stroke: "#2EE8FF", "stroke-width": "1.8", "stroke-linecap": "round" }));
+    railTiles().appendChild(add);
+  }
+
+  // Ids belong to the selected Clip's tile, so the single-Clip checks
+  // (#thumbnail-tile, #thumbnail-pip, #thumbnail-ready, #thumbnail-label)
+  // read the Clip in front.
+  var TILE_IDS = [["thumbnail-pip", ".tile-pip"], ["thumbnail-ready", ".tile-ready"], ["thumbnail-label", ".tile-label"]];
+  function moveTileIds() {
+    var entry = selectedEntry();
+    if (!entry || !entry.tile) return;
+    var old = $("thumbnail-tile");
+    if (old === entry.tile) return;
+    if (old) {
+      old.removeAttribute("id");
+      TILE_IDS.forEach(function (pair) {
+        var node = old.querySelector(pair[1]);
+        if (node) node.removeAttribute("id");
+      });
+    }
+    entry.tile.setAttribute("id", "thumbnail-tile");
+    TILE_IDS.forEach(function (pair) {
+      var node = entry.tile.querySelector(pair[1]);
+      if (node) node.setAttribute("id", pair[0]);
+    });
+  }
+
+  function makeTile(entry) {
+    var source = session.clips.length && session.clips[0].tile ? session.clips[0].tile : $("thumbnail-tile");
+    var tile = source.cloneNode(true);
+    tile.removeAttribute("id");
+    tile.querySelectorAll("[id]").forEach(function (node) {
+      if (node.tagName.toLowerCase() === "clippath") return;
+      node.removeAttribute("id");
+    });
+    var clipPath = tile.querySelector("clipPath");
+    clipPath.setAttribute("id", "thumbnail-clip-" + entry.id);
+    tile.querySelector("image").setAttribute("clip-path", "url(#thumbnail-clip-" + entry.id + ")");
+    tile.querySelector("image").setAttribute("href", entry.thumbnailUrl || "");
+    tile.setAttribute("data-clip-id", String(entry.id));
+    var failedText = tile.querySelector(".tile-failed");
+    if (failedText) failedText.parentNode.removeChild(failedText);
+    if (entry.status !== "ok") {
+      tile.querySelector("image").setAttribute("display", "none");
+      var failed = el("text", { x: 74, y: 78, "text-anchor": "middle", "font-family": "Inter", "font-size": "10", "font-weight": "500", fill: "#FFD60A" });
+      failed.classList.add("tile-failed");
+      CLIP_FAILED_SHORT.forEach(function (line, index) {
+        var span = el("tspan", { x: 74, dy: index === 0 ? 0 : 12 });
+        span.textContent = line;
+        failed.appendChild(span);
+      });
+      tile.insertBefore(failed, tile.querySelector(".tile-label"));
+    } else {
+      tile.querySelector("image").removeAttribute("display");
+    }
+    var add = $("clip-add");
+    railTiles().insertBefore(tile, add);
+    entry.tile = tile;
+    paintRailLabel(entry.name, tile.querySelector(".tile-label"));
+  }
+
+  function railLength() {
+    return (session.clips.length + 1) * TILE_PITCH;
+  }
+
+  function paintScroll() {
+    var room = RAIL_BOTTOM - RAIL_TOP;
+    var length = railLength();
+    var max = Math.max(0, length - room);
+    session.scroll = clamp(session.scroll, 0, max);
+    var holder = railTiles();
+    if (holder) holder.setAttribute("transform", session.scroll ? "translate(0," + (-session.scroll) + ")" : "");
+    if (holder && !session.scroll) holder.removeAttribute("transform");
+    var thumb = $("thumbnail-scroll-thumb");
+    if (!thumb) return;
+    if (max <= 0) {
+      thumb.setAttribute("y", "54");
+      thumb.setAttribute("height", "72");
+      return;
+    }
+    var track = 592;
+    var height = Math.max(24, Math.round(track * room / length));
+    thumb.setAttribute("height", String(height));
+    thumb.setAttribute("y", String(Math.round(54 + (track - height) * session.scroll / max)));
+  }
+
+  function placeTiles() {
+    session.clips.forEach(function (entry, index) {
+      if (!entry.tile) return;
+      var offset = index * TILE_PITCH;
+      if (offset) entry.tile.setAttribute("transform", "translate(0," + offset + ")");
+      else entry.tile.removeAttribute("transform");
+    });
+    var add = $("clip-add");
+    if (add) add.setAttribute("transform", "translate(0," + (RAIL_TOP + session.clips.length * TILE_PITCH) + ")");
+    paintScroll();
+  }
+
+  function paintTile(entry) {
+    var tile = entry.tile;
+    if (!tile) return;
+    var parts = tileParts(tile);
+    var selected = entry.id === session.selected;
+    var status = entryStatus(entry);
+    if (entry.exportState === "exporting" || entry.exportState === "waiting") status = "exporting";
+    // The state rides on the badge group: the tile's own markup changes
+    // only when the Clip in front changes.
+    if (parts.ready) parts.ready.setAttribute("data-state", status);
+    tile.setAttribute("aria-current", selected ? "true" : "false");
+    tile.setAttribute("aria-label", entry.name);
+    if (parts.outline) {
+      parts.outline.setAttribute("stroke", selected ? "#2EE8FF" : "#16344A");
+      parts.outline.setAttribute("stroke-width", selected ? "1.5" : "1");
+    }
+    show(parts.pip, entry.status === "ok" && entryHasMarks(entry));
+    var exported = entryExported(entry);
+    var badge = entry.status === "ok" && !!entryTraicer(entry);
+    show(parts.ready, badge);
+    if (parts.readyText) {
+      var word = exported ? "Exported" : "Ready";
+      if (parts.readyText.textContent !== word) parts.readyText.textContent = word;
+      parts.readyRect.setAttribute("x", exported ? "66" : "80");
+      parts.readyRect.setAttribute("width", exported ? "52" : "38");
+      parts.readyText.setAttribute("x", exported ? "92" : "99");
+    }
+    if (parts.progress) {
+      var percent = entry.exportState === "exporting" ? entry.progress || 0 : null;
+      if (percent === null) parts.progress.setAttribute("display", "none");
+      else {
+        parts.progress.removeAttribute("display");
+        parts.progress.setAttribute("width", String(Math.round(96 * percent / 100)));
+      }
+    }
+    if (parts.remove) parts.remove.classList.toggle("tile-remove-shown", entry.status !== "ok");
+  }
+
+  function paintTiles() {
+    session.clips.forEach(paintTile);
+  }
+
+  function paintRail() {
+    moveTileIds();
+    placeTiles();
+    paintTiles();
+    paintClipFailed();
+  }
+
+  function paintClipFailed() {
+    var any = session.clips.some(function (entry) { return entry.status !== "ok"; });
+    var node = $("clip-failed");
+    if (!any) {
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+      return;
+    }
+    node = panelNote("clip-failed", "p");
+    if (!node) return;
+    node.setAttribute("role", "status");
+    if (node.textContent !== CLIP_FAILED) node.textContent = CLIP_FAILED;
+  }
+
+  var railBound = null;
+  function bindRail() {
+    var column = $("thumbnail-column");
+    if (!column || railBound === column) return;
+    railBound = column;
+    column.addEventListener("click", function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest("#clip-add")) {
+        event.stopPropagation();
+        if (window.TraicerIntake && typeof window.TraicerIntake.pick === "function") window.TraicerIntake.pick();
+        return;
+      }
+      var tile = target.closest(".rail-tile");
+      if (!tile) return;
+      var id = Number(tile.getAttribute("data-clip-id"));
+      if (target.closest(".tile-remove")) {
+        event.stopPropagation();
+        removeClip(id);
+        return;
+      }
+      selectClip(id);
+    });
+    column.addEventListener("wheel", function (event) {
+      if (railLength() <= RAIL_BOTTOM - RAIL_TOP) return;
+      event.preventDefault();
+      session.scroll += event.deltaY;
+      paintScroll();
+    }, { passive: false });
+  }
+
+  /* ---- switching ---------------------------------------------------- */
+
+  function stopTimers(st) {
+    ["playTimer"].forEach(function (key) {
+      if (st[key]) clearInterval(st[key]);
+      st[key] = null;
+    });
+    ["hangTimer", "replayTimer"].forEach(function (key) {
+      if (st[key]) {
+        clearTimeout(st[key]);
+        // A refit that had not started yet is made on return.
+        if (key === "hangTimer") st.refitOnReturn = true;
+      }
+      st[key] = null;
+    });
+  }
+
+  // The selected Clip, put away whole: paused, its timers stopped, its
+  // Traicer kept, its video let go.
+  function leaveSelected() {
+    var entry = selectedEntry();
+    if (!entry || !state) return;
+    var active = document.activeElement;
+    if (active && (active.id === "hang-time-input" || active.id === "fade-after-input")) active.blur();
+    state.playing = false;
+    state.scrubbing = false;
+    state.playUntil = 0;
+    state.drag = null;
+    state.pointer = null;
+    stopTimers(state);
+    if (modellerBusy()) {
+      state.refitOnReturn = true;
+      window.FlightModeller.abandon();
+    }
+    state.sentGen = 0;
+    entry.traicer = window.Renderer.state() === "ready" && !state.refitOnReturn ? window.Renderer.currentTraicer() : null;
+    entry.lastExport = lastExport;
+    entry.lastOutcome = lastOutcome;
+    window.MarkingTime.noteConditions(state.markingTime, {
+      visible: document.visibilityState === "visible",
+      inFront: false
+    }, performance.now());
+    hideZoom();
+    paintHint(null);
+    releaseVideo();
+    entry.state = state;
+    seekChain = null;
+  }
+
+  // Let the decoder and its frames go: no source, then out of the page.
+  function releaseVideo() {
+    var video = state && state.video;
+    if (!video) return;
+    state.video = null;
+    try {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    } catch (err) {
+      /* already gone */
+    }
+    if (video.parentNode) video.parentNode.removeChild(video);
+  }
+
+  function openSelected(entry) {
+    var restoring = !!entry.state;
+    state = entry.state || newState(entry.source);
+    entry.state = state;
+    state.shownFrame = 0;
+    lastExport = entry.lastExport || null;
+    lastOutcome = entry.lastOutcome || null;
+    exportReason = null;
+    exportReasonInputs = null;
+    clearExportError();
     window.MarkingClip = state.clip;
+    if (restoring) {
+      window.MarkingTime.noteConditions(state.markingTime, {
+        visible: document.visibilityState === "visible",
+        inFront: true
+      }, performance.now());
+    }
+    var rate = state.frameRate;
+    state.video = attachVideo();
+    window.Renderer.setFade(state.clip.fadeAfter);
+    var picture = state.metadata && state.metadata.pictureSize;
+    window.Renderer.attach({
+      overlay: $("editor-overlay"),
+      clip: {
+        src: state.src,
+        name: state.name,
+        frameRate: { numerator: rate.numerator, denominator: rate.denominator },
+        frameCount: state.frameCount,
+        pictureSize: { width: picture.width, height: picture.height }
+      },
+      style: state.style
+    });
+    paintRail();
+    showFrame(restoring ? state.frame : 1);
+    if (restoring && entry.traicer && !state.refitOnReturn) {
+      window.Renderer.restore(entry.traicer);
+    } else if (restoring && state.refitOnReturn && flow().step >= 3) {
+      // The Traice was being made when the Customer left: make it now,
+      // once the video can say its size.
+      var video = state.video;
+      var mine = state;
+      var go = function () {
+        if (state !== mine || !mine.refitOnReturn) return;
+        mine.refitOnReturn = false;
+        send(false);
+      };
+      if (video && video.readyState >= 1) go();
+      else if (video) video.addEventListener("loadedmetadata", go, { once: true });
+    }
+    entry.traicer = null;
+    render();
+    paintExportAll();
+  }
+
+  function selectClip(id) {
+    var entry = entryById(id);
+    if (!entry || entry.status !== "ok" || id === session.selected) return false;
+    // An Export holds the Clip in front until it has finished.
+    if (exporting || state && state.drag) return false;
+    leaveSelected();
+    session.selected = id;
+    openSelected(entry);
+    return true;
+  }
+
+  function removeClip(id) {
+    var entry = entryById(id);
+    if (!entry || exporting) return false;
+    if (entry.status === "ok" && entryHasMarks(entry) && !window.confirm(REMOVE_CONFIRM)) return false;
+    var index = session.clips.indexOf(entry);
+    var wasSelected = id === session.selected;
+    if (wasSelected) {
+      leaveSelected();
+      state = null;
+    }
+    session.clips.splice(index, 1);
+    if (entry.tile && entry.tile.parentNode) entry.tile.parentNode.removeChild(entry.tile);
+    entry.state = null;
+    entry.traicer = null;
+    entry.lastExport = null;
+    if (entry.source && entry.source.src) URL.revokeObjectURL(entry.source.src);
+    if (entry.thumbnailUrl && entry.thumbnailUrl.indexOf("blob:") === 0) URL.revokeObjectURL(entry.thumbnailUrl);
+    if (!wasSelected) {
+      paintRail();
+      paintExportAll();
+      return true;
+    }
+    var others = okEntries();
+    if (others.length) {
+      var next = others.filter(function (other) { return session.clips.indexOf(other) >= index; })[0] || others[others.length - 1];
+      session.selected = next.id;
+      openSelected(next);
+      return true;
+    }
+    closeEditor();
+    return true;
+  }
+
+  // No Clip left: back to Screen A, where UPLOAD brings Clips in again.
+  function closeEditor() {
+    session.clips.forEach(function (entry) {
+      if (entry.tile && entry.tile.parentNode) entry.tile.parentNode.removeChild(entry.tile);
+    });
+    session.clips = [];
+    session.selected = 0;
+    session.scroll = 0;
+    state = null;
+    lastExport = null;
+    lastOutcome = null;
+    var editor = $("screen-editor");
+    if (editor && editor.parentNode) editor.parentNode.removeChild(editor);
+    var helper = $("export-helper");
+    if (helper && helper.parentNode) helper.parentNode.removeChild(helper);
+    var screenA = $("screen-a");
+    if (screenA) screenA.hidden = false;
+  }
+
+  function addEntry(clipSource, thumbnailUrl, status, reason, name) {
+    var entry = {
+      id: session.nextId,
+      name: name || clipSource.name,
+      status: status,
+      reason: reason || null,
+      source: clipSource,
+      thumbnailUrl: thumbnailUrl || null,
+      state: null,
+      traicer: null,
+      lastExport: null,
+      lastOutcome: null,
+      exportState: null,
+      progress: 0,
+      tile: null
+    };
+    session.nextId += 1;
+    session.clips.push(entry);
+    return entry;
+  }
+
+  /* ---- Export all Ready (one Token per Exported Video) --------------- */
+
+  function tokensText(n) {
+    return "Uses " + n + (n === 1 ? " Token" : " Tokens");
+  }
+
+  function ensureExportAll() {
+    var button = $("export-all");
+    if (button) return button;
+    var anchor = $("export");
+    if (!anchor) return null;
+    button = el("g", { id: "export-all", role: "button", "aria-disabled": "true" });
+    button.appendChild(el("rect", { x: 660, y: 588, width: 124, height: 34, rx: 6, ry: 6, fill: "#0A1C2E", stroke: "#16344A", "stroke-width": "1" }));
+    var label = el("text", { x: 722, y: 610, "text-anchor": "middle", "font-family": "Rajdhani", "font-size": "14", "font-weight": "700", fill: "#C9D8E3" });
+    button.appendChild(label);
+    anchor.insertAdjacentElement("afterend", button);
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      exportAll();
+    });
+    return button;
+  }
+
+  function paintExportAll() {
+    if (!$("screen-editor")) return;
+    var many = okEntries().length >= 2;
+    var button = $("export-all");
+    var helper = $("export-all-helper");
+    if (!many) {
+      if (button && button.parentNode) button.parentNode.removeChild(button);
+      if (helper && helper.parentNode) helper.parentNode.removeChild(helper);
+      return;
+    }
+    button = ensureExportAll();
+    if (!button) return;
+    var n = readyToExport().length;
+    var balance = cashier ? cashier.balance() : 0;
+    var enough = balance >= n;
+    var available = !exporting && n >= 1 && enough;
+    button.setAttribute("aria-disabled", available ? "false" : "true");
+    button.setAttribute("data-ready", String(n));
+    var rect = button.querySelector("rect");
+    var label = button.querySelector("text");
+    // If there are fewer Tokens than Ready Clips, the button says so and
+    // exports nothing (PM, 5 Dec 2026, 3:45 PM ET, ruling 6).
+    var word = n >= 1 && !enough ? "Not enough Tokens" : "Export all Ready (" + n + ")";
+    if (label.textContent !== word) label.textContent = word;
+    if (available) {
+      rect.setAttribute("fill", "#0D2438");
+      rect.setAttribute("stroke", "#2EE8FF");
+      rect.setAttribute("stroke-width", "1.5");
+      label.setAttribute("fill", "#2EE8FF");
+    } else {
+      rect.setAttribute("fill", "#0A1C2E");
+      rect.setAttribute("stroke", "#16344A");
+      rect.setAttribute("stroke-width", "1");
+      label.setAttribute("fill", "#C9D8E3");
+    }
+    var text = n >= 1 ? tokensText(n) + (enough ? "" : ". You have " + balance + ".") : "";
+    if (!text) {
+      if (helper && helper.parentNode) helper.parentNode.removeChild(helper);
+      return;
+    }
+    if (!helper) {
+      helper = document.createElement("p");
+      helper.id = "export-all-helper";
+      $("screen-editor").appendChild(helper);
+    }
+    if (helper.textContent !== text) helper.textContent = text;
+  }
+
+  function exportAllRow(entry) {
+    var host = $("export-all-progress");
+    if (!host) return null;
+    var row = host.querySelector('[data-clip-id="' + entry.id + '"]');
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "export-all-row";
+      row.setAttribute("data-clip-id", String(entry.id));
+      var name = document.createElement("span");
+      name.className = "export-all-name";
+      name.textContent = entry.name;
+      row.appendChild(name);
+      var bar = document.createElement("div");
+      bar.className = "progress-track";
+      var fill = document.createElement("div");
+      fill.className = "progress-fill";
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      var line = document.createElement("span");
+      line.className = "progress-text";
+      row.appendChild(line);
+      host.appendChild(row);
+    }
+    return row;
+  }
+
+  function paintExportAllRow(entry) {
+    var row = exportAllRow(entry);
+    if (!row) return;
+    var percent = entry.exportState === "done" ? 100 : entry.progress || 0;
+    row.setAttribute("data-state", entry.exportState || "");
+    row.querySelector(".progress-fill").style.width = percent + "%";
+    var text;
+    if (entry.exportState === "done") text = window.ExportRules.outcomeText(true);
+    else if (entry.exportState === "failed") text = EXPORT_FAILED;
+    else text = COPY.exporting + percent + "%";
+    var line = row.querySelector(".progress-text");
+    if (line.textContent !== text) line.textContent = text;
+    paintTile(entry);
+  }
+
+  // Each Ready Clip in turn, as its own MP4 named after its Clip. A
+  // failed Export collects no Token and the rest carry on.
+  function exportAll() {
+    if (!state || exporting) return Promise.resolve(false);
+    var list = readyToExport();
+    var n = list.length;
+    if (!n) return Promise.resolve(false);
+    if (ensureCashier().balance() < n) {
+      paintExportAll();
+      return Promise.resolve(false);
+    }
+    if (state.playing) showFrame(state.frame);
+    exporting = true;
+    session.exportingAll = true;
+    clearExportError();
+    var old = $("export-all-progress");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var host = panelNote("export-all-progress", "div");
+    if (host) host.setAttribute("aria-live", "polite");
+    var jobs = list.map(function (entry) {
+      entry.exportState = "waiting";
+      entry.progress = 0;
+      paintExportAllRow(entry);
+      return { entry: entry, traicer: entryTraicer(entry) };
+    });
+    paintExportAll();
+    render();
+    var chain = Promise.resolve();
+    jobs.forEach(function (job) {
+      chain = chain.then(function () {
+        var entry = job.entry;
+        var traicer = job.traicer;
+        var key = window.ExportRules.traicerKey(traicer);
+        var last = entryLastExport(entry);
+        var version = window.ExportRules.versionFor(last, true);
+        var name = window.ExportRules.filename(traicer.clip.name, version);
+        entry.exportState = "exporting";
+        paintExportAllRow(entry);
+        return Promise.resolve().then(function () {
+          return window.Exporter.record(traicer, {
+            onProgress: function (percent) {
+              entry.progress = percent;
+              paintExportAllRow(entry);
+            }
+          });
+        }).then(function (blob) {
+          window.Exporter.download(blob, name);
+          var record = { key: key, n: version, filename: name, blob: blob };
+          if (entry.id === session.selected) {
+            lastExport = record;
+            lastOutcome = { collected: true };
+          }
+          entry.lastExport = record;
+          entry.lastOutcome = { collected: true };
+          // Only a Video that was made collects its Token.
+          cashier.collect();
+          entry.exportState = "done";
+          var st = entryState(entry);
+          if (st) {
+            st.clip.flow.checked[2] = true;
+            st.clip.flow.checked[3] = true;
+            st.clip.flow.step = 4;
+            st.selected = null;
+          }
+          paintExportAllRow(entry);
+        }, function (reason) {
+          console.info("Export did not finish:", entry.name, reason);
+          entry.exportState = "failed";
+          paintExportAllRow(entry);
+        });
+      });
+    });
+    return chain.then(function () {
+      exporting = false;
+      session.exportingAll = false;
+      jobs.forEach(function (job) {
+        if (job.entry.exportState !== "failed") job.entry.exportState = null;
+      });
+      paintBalance();
+      paintExportAvailability();
+      paintRail();
+      paintExportAll();
+      if (state) render();
+      return true;
+    });
+  }
+
+  window.addEventListener("beforeunload", function (event) {
+    // Leaving with marks not yet Exported asks the browser's own
+    // question. Keeping work across a reload is a later item.
+    if (!session.clips.length || !unexportedMarks()) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  window.startMarkingEditor = function (clipSource) {
+    if (!clipSource || typeof clipSource !== "object" || typeof clipSource.src !== "string" || !clipSource.frameRate || typeof clipSource.frameRate.numerator !== "number" || typeof clipSource.frameRate.denominator !== "number" || typeof clipSource.frameCount !== "number") {
+      throw new Error("T-02a: startMarkingEditor needs the Customer's Clip.");
+    }
+    var image = document.querySelector("#thumbnail-tile image");
+    var entry = addEntry(clipSource, image ? image.getAttribute("href") : null, "ok");
+    session.selected = entry.id;
     // Once per page. The listener reads the current Clip. A later Render,
     // including a re-traice, does not change Marking Time.
     if (!markingTimeStopsAtFirstRender) {
@@ -2147,24 +3078,11 @@
       });
     }
     buildCrosshair();
+    adoptTemplateTile(entry);
     paintRailLabel(clipSource.name);
-    state.video = attachVideo();
-    window.Renderer.setFade(state.clip.fadeAfter);
-    var picture = state.metadata && state.metadata.pictureSize;
-    window.Renderer.attach({
-      overlay: $("editor-overlay"),
-      clip: {
-        src: state.src,
-        name: clipSource.name,
-        frameRate: { numerator: rate.numerator, denominator: rate.denominator },
-        frameCount: clipSource.frameCount,
-        pictureSize: { width: picture.width, height: picture.height }
-      },
-      style: state.style
-    });
-    wireExport();
     bind();
-    showFrame(1);
+    openSelected(entry);
+    wireExport();
     window.__testingShowFrame = showFrame;
     window.__markingTime = function () {
       var record = state.markingTime;
@@ -2177,6 +3095,42 @@
     window.__frameToX = frameToX;
     window.__xToFrame = xToFrame;
   };
+
+  // The Clips of this session, for the page's intake and for tests.
+  window.TraicerClips = {
+    add: function (ready) {
+      if (!$("screen-editor") || !session.clips.length) return null;
+      var entry = addEntry(ready.clipSource, ready.thumbnailUrl, "ok");
+      makeTile(entry);
+      paintRail();
+      paintExportAll();
+      return entry.id;
+    },
+    addFailed: function (name, reason) {
+      if (!$("screen-editor") || !session.clips.length) return null;
+      var entry = addEntry(null, null, "failed", reason, name);
+      makeTile(entry);
+      paintRail();
+      return entry.id;
+    },
+    select: selectClip,
+    remove: removeClip,
+    exportAll: exportAll,
+    list: function () {
+      return session.clips.map(function (entry) {
+        return {
+          id: entry.id,
+          name: entry.name,
+          status: entryStatus(entry),
+          selected: entry.id === session.selected,
+          decoding: entry.id === session.selected ? !!(state && state.video) : !!(entry.state && entry.state.video),
+          reason: entry.reason
+        };
+      });
+    },
+    unexportedMarks: unexportedMarks
+  };
+
   window.__frameToX = frameToX;
   window.__xToFrame = xToFrame;
   // Read-only view of the Clip's Metadata. Null before a Clip. Not shown.

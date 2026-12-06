@@ -4,7 +4,7 @@ const FlightModeller = require("../src/flight-modeller");
 
 function recordAt(xFraction) {
   return {
-    "Initial Ball Position": { x: xFraction, y: 0.5 },
+    "Initial Ball Position": { x: xFraction, y: 0.5125 },
     "Impact Timing": { frame: 1 },
     "Landing Location": { x: 0.8, y: 0.5 },
     "Hang Time": { seconds: 0.05, exact: { numerator: 1, denominator: 20 } },
@@ -35,7 +35,8 @@ function readerFor(shift) {
           const rh = Math.max(0, y1 - y0);
           const data = new Uint8ClampedArray(rw * rh * 4);
           const cx = 20 + shift + (frame - 1) * 4;
-          const cy = 20;
+          // A launched ball climbs as it crosses the picture.
+          const cy = 20.5 - (frame - 1) * 4;
           for (let py = 0; py < rh; py += 1) {
             for (let px = 0; px < rw; px += 1) {
               const sx = x0 + px;

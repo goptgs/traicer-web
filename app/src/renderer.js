@@ -526,6 +526,14 @@
     becomeWaiting(gen, record);
   }
 
+  // Story 4: back on a Clip, its Traicer is shown again as it was, with
+  // no refit (the Clip's own Hand-off record and Flight Fit).
+  function restore(traicer) {
+    if (!attached || !traicer || !traicer.flightFit || !traicer.handOff) return;
+    firstFired = true;
+    becomeReady(traicer.generation, traicer.handOff, traicer.flightFit);
+  }
+
   // Fade off after changes only how the Traice fades: no refit. The
   // Traicer changes with it (the Export draws the same fade).
   function setFade(seconds) {
@@ -585,6 +593,7 @@
     styledPoints: styledPoints,
     attach: attach,
     handOffChanged: handOffChanged,
+    restore: restore,
     frameShown: frameShown,
     state: function () { return phase; },
     currentTraicer: function () { return currentTraicer; },
