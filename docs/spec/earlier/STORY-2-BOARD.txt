@@ -1,0 +1,5 @@
+Story 2 frame 3458764691875202214 at board x=21700..31700, y=0..6400 (10000x6400)
+https://miro.com/app/board/uXjVEJMNAWk=/?moveToWidget=3458764691875202214
+Source: v6/s2.py, v6/layout.py, v6/emit.py (SVG), v6/patch.py (REST connector ports/captions/42pt), v6/readback.py (verifier on live data)
+36 straight connectors, 21 nodes, 5 groups (unlocked: API cannot lock), 6 annotations + scope header. 0 crossings, 0 shared ports.
+2026-11-29: redrawn per v1 lock (no auto detection): Ball Finder, Impact Marker removed; 15 sentences; 35 straight connectors; 1 crossing (5: on x 7: from) needs a hand-added hop. Layout: v6/layout2.py, final2.py, apply2*.py, readback2.py.
