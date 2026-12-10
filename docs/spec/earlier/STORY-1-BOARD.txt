@@ -1,0 +1,5 @@
+Story 1 frame 3458764691870515438 at (14400,0) 4200x2300
+Updated 28 Nov 2026 evening: t239u + t241u graph deployed.
+95 old children deleted, 89 new items created, 0 failed.
+https://miro.com/app/board/uXjVEJMNAWk=/?moveToWidget=3458764691870515438
+Source: gen_story1_v3.py, story1-graph.svg, STORY-1-pure.md
