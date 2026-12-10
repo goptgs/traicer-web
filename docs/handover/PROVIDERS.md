@@ -17,7 +17,6 @@ Sources: Jim's notes, the files in this repo's `docs/`, and checks run on 8 Dec 
 | **Gmail-triggered alerts routine** | Watches `jim@goptgs.com` for SaaS billing, security and pause notices. | Old Grok Bot account | **Paused**, at Jim's request, when TrAIcer work was paused to save usage. The new PM should recreate it in Grok Build. | n/a |
 | **Supabase** | Planned database for the Skill waitlist and sign-ups. The landing page `index.html` on `gh-pages` loads `@supabase/supabase-js` from jsDelivr and has a sign-up form. | Alerts go to `jim@goptgs.com` | **Waitlist database not live.** The landing page's `SUPABASE_ANON_KEY` is still the placeholder `REPLACE_WITH_SUPABASE_ANON_KEY`. Supabase project and plan to verify. | To verify |
 | **Stripe** | Payments and the launch offer (first 10 registered users get 3 months free). | To verify | **Tax ID outstanding.** Trial vs coupon mechanics still to build. Paid price after the trial is still TBD. No auto-charge unless the user opts in. | n/a |
-| **Anthropic API** | API key used by the old bot team. | To verify | Check whether it's still needed under Grok Build before renewing. | **Key expires 11 Dec 2026** |
 | **Miro** | Domain Storytelling board for Stories 1–4 (board id `uXjVEJMNAWk`). | To verify | Board pictures are in [docs/spec](../spec/README.md) as SVG. Confirm the new account can open the board. | To verify |
 | **Netlify** | Not known. | Connector not signed in on the old account | **To verify** whether TrAIcer uses it at all. No Netlify files or settings were found in the repo or the spec. | To verify |
 | **jsDelivr, Google Fonts** | The landing page loads the Supabase JS library from jsDelivr and Inter/Rajdhani from Google Fonts. The app bundles its fonts in `fonts/`. | None (public CDNs) | No account to manage. Noted only because the landing page depends on them. | n/a |
@@ -33,6 +32,5 @@ Other names that came up but are **not** providers to manage: Cloudflare analyti
 - [ ] **Alerts routine:** recreate the Gmail-triggered watch on `jim@goptgs.com` for SaaS billing, security and pause notices. Keep it paused until Jim says go.
 - [ ] **Supabase:** find the project, confirm its owner account, and decide whether to wire the landing-page waitlist form. Set the key in the hosting setting, never in the repo.
 - [ ] **Stripe:** find the account, settle the tax ID, and decide trial vs coupon for the launch offer.
-- [ ] **Anthropic:** before 11 Dec 2026, decide whether the key is needed in the new setup. Rotate or let it lapse.
 - [ ] **Miro:** confirm the board opens for the new account, and share it if needed.
 - [ ] **Netlify:** confirm whether it's used. If not, drop it from this list.
