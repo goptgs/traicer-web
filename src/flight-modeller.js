@@ -9,9 +9,9 @@
  * Flow v2 (PM, 4 Dec 2026, 8:24 AM ET):
  *   - Without at least three Tracked Ball Positions in the hand-off, the
  *     ball is tracked here, from the frame after Impact Timing, starting
- *     at the Initial Ball Position. If fewer than three positions are
- *     found the Flight Fit makes the landing-only flight (PM, 5 Dec
- *     2026: the Customer is never asked to fix the track).
+ *     at the Initial Ball Position. If the ball signature cannot be
+ *     detected after impact, or the track is unusable, the flight fails.
+ *     It is not guessed from the marks.
  *   - With the positions (tracked, or corrected by the Customer), the fit
  *     uses them as they are.
  *   - Without a Hang Time, the Flight Fit estimates it (estimateHang).
@@ -281,6 +281,10 @@
       return;
     }
     if (gen !== generation) return;
+    if (!flightFit || flightFit.failed || (flightFit.params && flightFit.params.failed)) {
+      fail(record, gen);
+      return;
+    }
     publish({
       generation: gen,
       record: done,
@@ -296,9 +300,8 @@
 
   function afterTrack(record, gen, fractions) {
     if (gen !== generation) return;
-    // Fewer than three positions: the Flight Fit makes the landing-only
-    // flight (PM, 5 Dec 2026: the track is the Flight Modeller's own; the
-    // Customer is not asked for the ball).
+    // A track that cannot be used fails the flight. It is not replaced
+    // by a path guessed from the marks.
     stage(record, gen, 70, function () {
       settleFit(record, gen, fractions);
     });

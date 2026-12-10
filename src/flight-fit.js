@@ -64,9 +64,10 @@
  * slope are continuous at the join, and the Traice reaches the Landing
  * Location exactly on the landing frame.
  *
- * When nothing usable was tracked, the physics is fitted from the
- * Initial Ball Position to the Landing Location at Hang Time instead,
- * with the landing as a heavy penalty.
+ * When the signature cannot be detected after impact, or the track is
+ * unusable, the fit fails. It does not guess a path from the marks. A
+ * usable track is fitted from the direction of the initial impact, the
+ * detectable frames, and the landing point.
  *
  * Outliers in the ball track are dropped first, against a provisional
  * quadratic in time (a RANSAC-style set of three-point fits, then a
@@ -1136,38 +1137,70 @@
     return problems;
   }
 
-  // The flight for these marks, track and Hang Time. The track leads when
-  // it gives a sane flight; otherwise the landing-only fit is used.
-  // Why a track may not lead the fit, or "" when it may.
+  // A failed or unusable track is a failure. The flight is not guessed
+  // from the Initial Ball Position and the Landing Location.
+  function failedFit(options, reason) {
+    var itFrame = options.itFrame;
+    var frameRate = options.frameRate;
+    var hang = options.hang > 0 ? options.hang : HANG_PRIOR_SECONDS;
+    var endFrame = landingFrame(itFrame, hang, frameRate, options.frameCount);
+    return deepFreeze({
+      failed: true,
+      reason: reason,
+      startFrame: itFrame,
+      endFrame: endFrame,
+      frameRate: {
+        numerator: frameRate.numerator,
+        denominator: frameRate.denominator,
+      },
+      pictureSize: {
+        width: options.pictureSize.width,
+        height: options.pictureSize.height,
+      },
+      points: [],
+      params: {
+        mode: "failed",
+        failed: true,
+        reason: reason,
+        trackedCount: trackList(options.track).length,
+        trackPointsUsed: 0,
+        units: UNITS,
+      },
+    });
+  }
+
+  // Why a track cannot be used for the fit, or "" when it can.
+  // The fit uses the direction of the initial impact, the detectable
+  // frames, and the landing point.
   function leadProblem(options) {
     var list = trackList(options.track);
-    if (!list.length) return "";
+    if (!list.length) return "signature-not-detected";
     if (options.track && options.track.leads === false) return "not-leading";
     if (list.length < LEAD_POINTS) return "short";
     var first = list[0];
-    if (!(first.y < options.ibp.y) || !(list[LEAD_POINTS - 1].y < first.y)) return "not-rising";
+    var later = list[LEAD_POINTS - 1];
+    // One stray first point is dropped later. Judge the rise from the
+    // path that follows it when that point sits far from the next one.
+    if (list[1] && Math.hypot(first.x - list[1].x, first.y - list[1].y) > 0.2) {
+      first = list[1];
+      later = list[Math.min(list.length - 1, LEAD_POINTS)];
+    }
+    if (!(first.y < options.ibp.y) || !(later.y < first.y)) return "not-rising";
     return "";
   }
 
   function fit(options) {
     var notLeading = leadProblem(options);
-    if (notLeading) {
-      var marks = fitOnce(options, true);
-      var marked = JSON.parse(JSON.stringify(marks));
-      marked.params.units = UNITS;
-      marked.params.trackRejected = [notLeading];
-      marked.params.trackedCount = trackList(options.track).length;
-      return deepFreeze(marked);
-    }
+    if (notLeading) return failedFit(options, notLeading);
     var result = fitOnce(options, false);
+    if (result.params.trackPointsUsed < MIN_TRACK) return failedFit(options, "unusable-track");
     var problems = problemsOf(result);
-    if (!problems.length || result.params.trackedCount === 0) return result;
-    var fallback = fitOnce(options, true);
-    var copy = JSON.parse(JSON.stringify(fallback));
-    copy.params.units = UNITS;
-    copy.params.trackRejected = problems;
-    copy.params.trackedCount = result.params.trackedCount;
-    return deepFreeze(copy);
+    // A usable track is fitted to the detected frames and the landing
+    // point. A flight that misses the landing is still that fit, blended
+    // onto the landing point. A track that is not a flight fails.
+    var unusable = problems.filter(function (problem) { return problem !== "lands-off"; });
+    if (unusable.length) return failedFit(options, unusable.join(","));
+    return result;
   }
 
   /*
@@ -1189,6 +1222,10 @@
     // A track that may not lead (a club head, a few points) does not set
     // the shortest Hang Time either.
     var list = leadProblem(options) ? [] : trackList(options.track);
+    if (leadProblem(options)) {
+      var failed = failedFit(Object.assign({}, options, { hang: options.hang || HANG_PRIOR_SECONDS }), leadProblem(options));
+      return { seconds: null, tenths: null, failed: true, flightFit: failed };
+    }
     if (list.length) {
       var lastFrame = list[list.length - 1].frame;
       var tick = options.frameRate.denominator / options.frameRate.numerator;
@@ -1205,6 +1242,10 @@
       Object.keys(options).forEach(function (key) { copy[key] = options[key]; });
       copy.hang = tenths / 10;
       var result = fit(copy);
+      if (result.failed) {
+        cache[tenths] = { tenths: tenths, score: Infinity, flightFit: result, sane: false, failed: true };
+        return cache[tenths];
+      }
       var score = result.params.blendGapPx + result.params.rmsPx;
       cache[tenths] = { tenths: tenths, score: score, flightFit: result, sane: !problemsOf(result).length };
       return cache[tenths];
@@ -1261,14 +1302,11 @@
     var near = [];
     for (tenths = Math.max(floor, centre - 4); tenths <= Math.min(ceiling, centre + 4); tenths += 1) near.push(at(tenths));
     best = pick(near);
-    // Nothing sane anywhere: the landing-only flight at the prior.
-    if (!best.sane) {
-      var prior = Math.min(ceiling, Math.max(floor, Math.round(HANG_PRIOR_SECONDS * 10)));
-      var copyPrior = {};
-      Object.keys(options).forEach(function (key) { copyPrior[key] = options[key]; });
-      copyPrior.hang = prior / 10;
-      copyPrior.track = null;
-      return { seconds: prior / 10, tenths: prior, flightFit: fitOnce(copyPrior, true) };
+    // Nothing usable anywhere: fail. Do not guess a path from the marks.
+    if (!best || best.failed || !best.sane) {
+      var why = best && best.flightFit && best.flightFit.reason ? best.flightFit.reason : "unusable-track";
+      var failedHang = failedFit(Object.assign({}, options, { hang: options.hang || HANG_PRIOR_SECONDS }), why);
+      return { seconds: null, tenths: null, failed: true, flightFit: failedHang };
     }
     return { seconds: best.tenths / 10, tenths: best.tenths, flightFit: best.flightFit };
   }
