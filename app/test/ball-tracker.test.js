@@ -131,6 +131,35 @@ test("a ball that stays visible through the landing frame stops there", async ()
   });
 });
 
+test("a marked yellow ball is followed by its signature until it is gone", async () => {
+  const width = 640;
+  const height = 360;
+  const start = 12;
+  const gone = 28;
+  const ballAt = (f) => ({ x: 220 + 3 * (f - start), y: 250 - 8 * (f - start) + 0.35 * (f - start) * (f - start) });
+  const read = (frame) => Promise.resolve(frameImage(frame, width, height, (f, x, y) => {
+    const n = noiseAt(f, x, y);
+    let v = [48 + n, 100 + n, 42 + n];
+    const ball = f <= start ? { x: 220, y: 250 } : ballAt(f);
+    if (f < gone && Math.hypot(x + 0.5 - ball.x, y + 0.5 - ball.y) <= 4.4) v = [222, 230, 40];
+    return v.map(clampByte);
+  }));
+  const track = await BallTracker.track({
+    seed: { x: 220, y: 250 },
+    startFrame: start,
+    endFrame: 40,
+    pictureSize: { width, height },
+    read,
+  });
+  assert.ok(track.signature, "signature from the marked ball");
+  assert.ok(track.points.length >= 8, "points " + track.points.length);
+  track.points.forEach((point) => {
+    const truth = ballAt(point.frame);
+    assert.ok(point.frame < gone, "tracked after the ball was gone");
+    assert.ok(Math.hypot(point.x - truth.x, point.y - truth.y) <= 3, "frame " + point.frame);
+  });
+});
+
 test("a ball that is gone right after Impact Timing leaves an empty track", async () => {
   const track = await BallTracker.track({
     seed: { x: 480, y: 520 },
