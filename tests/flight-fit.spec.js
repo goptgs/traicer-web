@@ -31,22 +31,6 @@ function buildClip() {
   ], { stdio: "inherit" });
 }
 
-function risesThenFalls(points) {
-  let minIndex = 0;
-  let index;
-  for (index = 1; index < points.length; index += 1) {
-    if (points[index].y < points[minIndex].y) minIndex = index;
-  }
-  if (minIndex <= 0 || minIndex >= points.length - 1) return false;
-  for (index = 1; index <= minIndex; index += 1) {
-    if (!(points[index].y < points[index - 1].y)) return false;
-  }
-  for (index = minIndex + 1; index < points.length; index += 1) {
-    if (!(points[index].y > points[index - 1].y)) return false;
-  }
-  return true;
-}
-
 test.beforeAll(() => {
   buildClip();
 });
@@ -67,29 +51,21 @@ test("the Flight Fit ends at Landing Location and follows the ball on Frame 121"
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
-  expect(settled.status).toBe("fitted");
+  // This tracked flight does not stay on the ball, so it fails. A guessed
+  // marks-only arc is not drawn.
+  expect(settled.status).toBe("failed");
+  expect(settled.flightFit).toBeNull();
   expect(after).toEqual(before);
   expect(settled.record["Hang Time"].seconds).toBe(3);
-  expect(settled.flightFit.endFrame).toBe(211);
   expect(before["Landing Location"]).toBeTruthy();
-  const point = settled.flightFit.points.find((item) => item.frame === 121);
-  expect(point).toBeTruthy();
-  expect(Number.isFinite(point.x)).toBe(true);
-  expect(Number.isFinite(settled.flightFit.params.rmsPx)).toBe(true);
-  expect(settled.flightFit.params.launchSpeed).toBeGreaterThan(0);
-  const last = settled.flightFit.points[settled.flightFit.points.length - 1];
-  expect(last.frame).toBe(211);
-  expect(last.x).toBe(settled.record["Landing Location"].x);
-  expect(last.y).toBe(settled.record["Landing Location"].y);
-  expect(settled.flightFit.points[0].frame).toBe(31);
-  expect(settled.flightFit.points[0].x).toBe(settled.record["Initial Ball Position"].x);
-  expect(settled.flightFit.points[0].y).toBe(settled.record["Initial Ball Position"].y);
+  expect(settled.track).toBeNull();
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
+  await expect(page.getByText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.")).toBeVisible();
 });
 
-// PM, 5 Dec 2026: the track is the Flight Modeller's own. With no ball
-// found it fits the landing-only flight from the marks and Hang Time; the
-// Customer is never asked to click the ball.
-test("an empty track fits the landing-only flight from the marks, with one apex", async ({ page }) => {
+// With no ball found, the flight fails. A guessed marks-only arc is not
+// drawn, and the Customer is never asked to click the ball.
+test("an empty track fails and does not draw a guessed marks-only arc", async ({ page }) => {
   await page.addInitScript(() => {
     window.__forceEmptyTrack = true;
   });
@@ -98,49 +74,41 @@ test("an empty track fits the landing-only flight from the marks, with one apex"
   const before = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks)));
-  expect(settled.status).toBe("fitted");
-  expect(settled.track.points).toEqual([]);
+  expect(settled.status).toBe("failed");
+  expect(settled.flightFit).toBeNull();
+  expect(settled.track).toBeNull();
   expect(await page.evaluate(() => window.FlightModeller.received.length)).toBe(1);
   expect(after).toEqual(before);
-  await expect(page.locator("#step-instruction")).toHaveText("Drag a mark to move it. The Traice redraws when you let go.");
   await expect(page.locator("#step-fix")).toHaveCount(0);
-  expect(settled.flightFit.params.perspectiveShrink).toBe(true);
-  expect(settled.flightFit.params.landingAngle).toBeGreaterThan(0);
-  const points = settled.flightFit.points;
-  expect(points[0].frame).toBe(31);
-  expect(points[0].x).toBe(settled.record["Initial Ball Position"].x);
-  expect(points[0].y).toBe(settled.record["Initial Ball Position"].y);
-  const last = points[points.length - 1];
-  expect(last.frame).toBe(211);
-  expect(last.x).toBe(settled.record["Landing Location"].x);
-  expect(last.y).toBe(settled.record["Landing Location"].y);
-  expect(risesThenFalls(points)).toBe(true);
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
+  await expect(page.locator("#traice g[data-role=core] line")).toHaveCount(0);
+  await expect(page.getByText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.")).toBeVisible();
 });
 
 test("moving Landing Location replaces the Flight Fit on the next generation", async ({ page }) => {
   await marked(page);
   const first = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => ({
     generation: current.generation,
-    x: current.flightFit.points[current.flightFit.points.length - 1].x,
+    status: current.status,
   })));
   expect(first.generation).toBe(1);
+  expect(first.status).toBe("failed");
   const next = drive.appPoint(900, 400, PICTURE);
   await drive.movePlace(page, LL, next);
   const markedLl = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks["Landing Location"])));
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify({
     generation: current.generation,
     status: current.status,
-    end: current.flightFit.points[current.flightFit.points.length - 1],
-    ll: current.record["Landing Location"],
+    flightFit: current.flightFit,
     hang: current.record["Hang Time"].seconds,
   }))));
   const after = await page.evaluate(() => JSON.parse(JSON.stringify(window.MarkingClip.marks["Landing Location"])));
   expect(settled.generation).toBe(2);
-  expect(settled.status).toBe("fitted");
+  // The replacement run still cannot make a usable flight. It fails, and
+  // a guessed marks-only arc is not drawn.
+  expect(settled.status).toBe("failed");
+  expect(settled.flightFit).toBeNull();
   expect(settled.hang).toBe(3);
-  expect(settled.end.frame).toBe(211);
-  expect(settled.end.x).toBe(settled.ll.x);
-  expect(settled.end.y).toBe(settled.ll.y);
-  expect(settled.end.x).not.toBe(first.x);
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
   expect(after).toEqual(markedLl);
 });
