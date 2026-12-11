@@ -8,11 +8,11 @@
  *
  * The Customer's own mark says what the ball looks like (PM, 5 Dec 2026):
  * golfers play yellow, green, red and tinted balls, so nothing here assumes
- * white. A ball signature is taken from a few frames before Impact Timing,
- * at the Initial Ball Position, while the ball is at rest and sharp (the
- * impact frame if the club covers it): the ball's colour in Lab with its
- * spread, its contrast against a ring of background, and its radius in
- * pixels. Every pixel is then scored by how far along the way from its
+ * white. The mark is taken as near the centre of the ball. A ball signature
+ * is estimated from a few frames before Impact Timing, at the Initial Ball
+ * Position, while the ball is at rest and sharp (the impact frame if the
+ * club covers it): the ball's colour in Lab with its spread, its contrast
+ * against a ring of background, and its radius in pixels. Every pixel is then scored by how far along the way from its
  * local background to the ball's colour it is, and how well its hue
  * matches. Just after impact the ball is fast, small and blurred, so each
  * frame is compared with the two frames before it: a pixel counts as the
@@ -25,6 +25,12 @@
  * After that the next spot is predicted from the last two points, and
  * the window grows with the ball's picture speed and with each missed
  * frame. A few misses in a row end the track.
+ *
+ * A visible ball that matches the marked signature is followed frame to
+ * frame. From the Initial Ball Position, each next frame is searched in a
+ * box around the last ball position. When the motion search misses, that
+ * box is searched for the same signature, so a ball that is still visible
+ * is kept. A ball that is not found is left untracked.
  *
  * Usable from Node (require) and from a browser script tag
  * (global BallTracker).
@@ -308,11 +314,13 @@
   }
 
   // The ball at rest around the seed, or null when no ball-shaped spot
-  // stands out there (the club covers it, or the mark is not on it). The
-  // ball is found by its shape, not its colour: the round disc near the
-  // mark that is mostly unlike the background inside and mostly like it
-  // just outside. A club head touching the ball or a stripe that is dark
-  // like the grass does not change that.
+  // stands out there (the club covers it, or the mark is not on it).
+  // The mark is assumed near the centre of the ball. The ball is found by
+  // its shape, not its colour: the round disc near the mark that is mostly
+  // unlike the background inside and mostly like it just outside. A club
+  // head touching the ball or a stripe that is dark like the grass does
+  // not change that. When two discs fit about as well, the one whose
+  // centre is nearer the mark is kept.
   function sampleBall(frameImage, seed, picture) {
     var height = picture.height;
     var half = Math.max(DEFAULTS.seedWindowMin, DEFAULTS.seedWindowFactor * height);
@@ -1017,6 +1025,55 @@
     return { x: tx / tw, y: ty / tw, peak: bestPeak, radius: Math.sqrt(body.length / Math.PI) };
   }
 
+  // The best signature match in a box around the last ball position.
+  // Used when the motion search misses a ball that is still visible.
+  function signatureSpot(score, rect, centre, radius) {
+    if (!score || !score.score) return null;
+    var w = rect.w;
+    var h = rect.h;
+    if (score.width !== w || score.height !== h) return null;
+    var floor = 70;
+    var mask = new Uint8Array(w * h);
+    var index;
+    for (index = 0; index < w * h; index += 1) {
+      if (score.score[index] >= floor) mask[index] = 1;
+    }
+    var ballArea = Math.PI * radius * radius;
+    var minArea = Math.max(2, ballArea * 0.15);
+    var maxArea = Math.max(minArea, ballArea * DEFAULTS.areaFactor * 3);
+    var comps = componentList(mask, w, h, Math.ceil(maxArea));
+    var best = null;
+    var bestD = Infinity;
+    for (index = 0; index < comps.length; index += 1) {
+      var cells = comps[index];
+      if (cells.length < minArea || cells.length > maxArea) continue;
+      var sx = 0;
+      var sy = 0;
+      var sw = 0;
+      var peak = 0;
+      var c;
+      for (c = 0; c < cells.length; c += 1) {
+        var cell = cells[c];
+        var val = score.score[cell];
+        if (val > peak) peak = val;
+        sx += (rect.x + (cell % w) + 0.5) * val;
+        sy += (rect.y + Math.floor(cell / w) + 0.5) * val;
+        sw += val;
+      }
+      if (sw <= 0 || peak < floor) continue;
+      var cx = sx / sw;
+      var cy = sy / sw;
+      var dx = cx - centre.x;
+      var dy = cy - centre.y;
+      var dist = dx * dx + dy * dy;
+      if (dist < bestD) {
+        bestD = dist;
+        best = { x: cx, y: cy, peak: peak, radius: Math.sqrt(cells.length / Math.PI) };
+      }
+    }
+    return best;
+  }
+
   function launchWindow(seed, k, picture, blob) {
     var H = picture.height;
     var floor = DEFAULTS.searchRadiusBalls * blob.rb * (k + 1);
@@ -1241,6 +1298,60 @@
             scores[0], scores[1], scores[2],
             rect, pred, sigma, size, above, v ? null : origin, gate, lastPeak, misses > 0
           );
+          function lookInBox() {
+            if (found) return Promise.resolve(found);
+            // Look in a box around the last ball position for the same
+            // signature. The last position is the latest tracked point,
+            // or the Initial Ball Position before the first point.
+            var lastPos = points.length ? points[points.length - 1] : (settled.length ? settled[settled.length - 1] : origin);
+            var boxR = Math.max(DEFAULTS.searchRadiusBalls * radiusNow * 2, 0.12 * picture.height);
+            boxR *= 1 + DEFAULTS.missGrowth * misses;
+            if (v) {
+              var gapNow = frame - lastPos.frame;
+              var speedNow = Math.sqrt(v.x * v.x + v.y * v.y);
+              boxR = Math.max(boxR, DEFAULTS.searchRadiusBalls * radiusNow + DEFAULTS.velocityScale * speedNow * Math.max(1, gapNow));
+            }
+            var box = clampRect(lastPos.x - boxR, lastPos.y - boxR, boxR * 2, boxR * 2, picture);
+            if (!box) return Promise.resolve(null);
+            return Promise.all([
+              frames.cover(image, box),
+              frames.cover(older1, box),
+              frames.cover(older2, box),
+            ]).then(function (covered) {
+              var colourScores = scoreRects(covered[0], covered[1], covered[2], box, signature, blended, false);
+              var spot = signatureSpot(colourScores[0], box, lastPos, v ? radiusNow : signature.rb);
+              // A static patch (a painted mark, a shoe) is already the same
+              // signature on the frame before. A ball that moved here is not.
+              if (spot) {
+                var sx = Math.round(spot.x - box.x - 0.5);
+                var sy = Math.round(spot.y - box.y - 0.5);
+                if (sx >= 0 && sy >= 0 && sx < box.w && sy < box.h) {
+                  var at = sy * box.w + sx;
+                  var nowScore = colourScores[0].score[at];
+                  var beforeScore = colourScores[1].score[at];
+                  if (beforeScore >= 70 && beforeScore >= nowScore - 8) spot = null;
+                }
+              }
+              if (spot && above !== null && spot.y > above) spot = null;
+              if (spot && !v) {
+                var riseSpot = origin.y - spot.y;
+                if (riseSpot < DEFAULTS.launchRiseBalls * signature.rb) spot = null;
+              }
+              if (covered[1] !== older1) older1 = covered[1];
+              if (covered[2] !== older2) older2 = covered[2];
+              return spot;
+            }, function () {
+              return null;
+            });
+          }
+          return lookInBox().then(function (spot) {
+            if (spot) found = spot;
+            return afterLocate(frame, found, image);
+          });
+        });
+      }
+
+      function afterLocate(frame, found, image) {
           older2 = older1;
           older1 = image;
           if (found && !points.length && !settled.length) {
@@ -1266,7 +1377,6 @@
             });
           }
           return afterFound(frame, found);
-        });
       }
 
       // The first launch point measured: the ball there, or null when

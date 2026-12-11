@@ -38,41 +38,65 @@ function recordAt(xFraction, llx, lly) {
   return {
     "Initial Ball Position": { x: xFraction, y: 0.5 },
     "Impact Timing": { frame: 1 },
-    "Landing Location": { x: llx, y: lly },
-    "Hang Time": { seconds: 0.5, exact: { numerator: 1, denominator: 2 } },
+    "Landing Location": landingFor(xFraction, (llx - 0.7) * 0.05),
+    "Hang Time": { seconds: 3, exact: { numerator: 3, denominator: 1 } },
     Clip: {
       src: "blob:test",
       frameRate: { numerator: 60, denominator: 1 },
-      frameCount: 40,
-      pictureSize: { width: 100, height: 40 },
+      frameCount: 240,
+      pictureSize: { width: 640, height: 360 },
     },
   };
 }
 
-function readerFor(shift) {
+function handOffFlight(markX, seconds) {
+  return FlightFitModel.simulate({
+    pictureSize: { width: 640, height: 360 },
+    ibp: { x: markX, y: 0.5 },
+    itFrame: 1,
+    frameRate: { numerator: 60, denominator: 1 },
+    seconds: seconds,
+    launchSpeed: 45,
+    launchAngle: 22,
+    backspin: 5000,
+    direction: 0,
+    cameraHeight: 1.0,
+    cameraPitch: -4,
+  });
+}
+
+function landingFor(markX, dx) {
+  const end = handOffFlight(markX, 3).points.at(-1);
+  return { x: end.x + dx, y: end.y };
+}
+
+function readerFor(shift, markX) {
+  const mx = markX == null ? 0.2 : markX;
+  const sim = handOffFlight(mx, 3);
   return {
     read(frame) {
       return Promise.resolve({
         frame,
-        width: 100,
-        height: 40,
+        width: 640,
+        height: 360,
         rect(x, y, w, h) {
           const x0 = Math.max(0, Math.floor(x));
           const y0 = Math.max(0, Math.floor(y));
-          const x1 = Math.min(100, Math.ceil(x + w));
-          const y1 = Math.min(40, Math.ceil(y + h));
+          const x1 = Math.min(640, Math.ceil(x + w));
+          const y1 = Math.min(360, Math.ceil(y + h));
           const rw = Math.max(0, x1 - x0);
           const rh = Math.max(0, y1 - y0);
           const data = new Uint8ClampedArray(rw * rh * 4);
-          const cx = 20 + shift + (frame - 1) * 4;
-          const cy = 20;
+          const at = sim.points[Math.max(0, Math.min(sim.points.length - 1, frame - 1))];
+          const cx = at.x * 640 + shift;
+          const cy = at.y * 360;
           for (let py = 0; py < rh; py += 1) {
             for (let px = 0; px < rw; px += 1) {
               const sx = x0 + px;
               const sy = y0 + py;
               const dx = (sx + 0.5) - cx;
               const dy = (sy + 0.5) - cy;
-              const on = dx * dx + dy * dy <= 3.2 * 3.2;
+              const on = dx * dx + dy * dy <= 6 * 6;
               const offset = (py * rw + px) * 4;
               const value = on ? 240 : 30;
               data[offset] = value;
@@ -261,7 +285,7 @@ describe("physics flight", () => {
     assert.equal(fit.points[fit.points.length - 1].x, 0.55);
   });
 
-  test("an empty track still fits from Initial Ball Position, Landing Location and Hang Time", () => {
+  test("an empty track fails instead of guessing a path from the marks", () => {
     const fit = FlightFitModel.fit({
       ibp: { x: 0.2, y: 0.7 },
       ll: { x: 0.45, y: 0.42 },
@@ -272,17 +296,11 @@ describe("physics flight", () => {
       frameCount: 200,
       track: { points: [] },
     });
+    assert.equal(fit.failed, true);
+    assert.equal(fit.params.mode, "failed");
+    assert.equal(fit.reason, "signature-not-detected");
+    assert.deepEqual(fit.points, []);
     assert.equal(fit.params.trackedCount, 0);
-    assert.equal(fit.params.trackPointsUsed, 0);
-    assert.equal(fit.points[0].frame, 10);
-    assert.equal(fit.points[0].x, 0.2);
-    assert.equal(fit.points[fit.points.length - 1].y, 0.42);
-    assert.equal(fit.params.mode, "marks");
-    assert.equal(fit.params.lastTrackedFrame, null);
-    assert.ok(fit.params.landingErrorPx < 8);
-    assert.equal(fit.params.perspectiveShrink, true);
-    assert.ok(Number.isFinite(fit.params.launchSpeed));
-    assert.ok(Number.isFinite(fit.params.camera.ballDepth));
   });
 });
 
@@ -295,20 +313,21 @@ describe("flight modeller hand-off", { concurrency: false }, () => {
     });
     FlightModeller.configure({
       openReader() {
-        return Promise.resolve(readerFor(0));
+        return Promise.resolve(readerFor(0, 0.2));
       },
     });
     const base = FlightModeller.current.generation;
     FlightModeller.receive(recordAt(0.2, 0.8, 0.5));
     const first = await FlightModeller.whenSettled();
-    FlightModeller.receive(recordAt(0.2, 0.7, 0.44));
+    const secondRecord = recordAt(0.2, 0.7, 0.44);
+    FlightModeller.receive(secondRecord);
     const second = await FlightModeller.whenSettled();
     assert.equal(first.generation, base + 1);
     assert.equal(second.generation, base + 2);
     assert.equal(second.status, "fitted");
     const secondLast = second.flightFit.points[second.flightFit.points.length - 1];
-    assert.equal(secondLast.x, 0.7);
-    assert.equal(secondLast.y, 0.44);
+    assert.equal(secondLast.x, secondRecord["Landing Location"].x);
+    assert.equal(secondLast.y, secondRecord["Landing Location"].y);
     assert.equal(FlightModeller.current.flightFit, second.flightFit);
     assert.deepEqual(seen.map((item) => item.gen), [base + 1, base + 2]);
 
@@ -318,7 +337,7 @@ describe("flight modeller hand-off", { concurrency: false }, () => {
     FlightModeller.configure({
       openReader() {
         opened += 1;
-        const reader = readerFor(opened === 1 ? 0 : 12);
+        const reader = readerFor(0, 0.25);
         if (opened === 1) return gate.then(() => reader);
         return Promise.resolve(reader);
       },
@@ -326,12 +345,13 @@ describe("flight modeller hand-off", { concurrency: false }, () => {
     const beforeStale = seen.length;
     FlightModeller.receive(recordAt(0.25, 0.55, 0.4));
     const staleGen = FlightModeller.current.generation;
-    FlightModeller.receive(recordAt(0.25, 0.62, 0.36));
+    const liveRecord = recordAt(0.25, 0.62, 0.36);
+    FlightModeller.receive(liveRecord);
     const liveGen = FlightModeller.current.generation;
     const live = await FlightModeller.whenSettled();
     assert.equal(live.generation, liveGen);
-    assert.equal(live.flightFit.points[live.flightFit.points.length - 1].x, 0.62);
-    assert.equal(live.flightFit.points[live.flightFit.points.length - 1].y, 0.36);
+    assert.equal(live.flightFit.points[live.flightFit.points.length - 1].x, liveRecord["Landing Location"].x);
+    assert.equal(live.flightFit.points[live.flightFit.points.length - 1].y, liveRecord["Landing Location"].y);
     assert.equal(FlightModeller.current.flightFit, live.flightFit);
     release();
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -415,19 +435,11 @@ describe("every Traice is a believable flight (Everglades driver, 4K)", () => {
     "a tracker stuck by the golfer": Array.from({ length: 12 }, (_, i) => ({ frame: 135 + i, x: base.ibp.x + 0.0005 * i, y: base.ibp.y - 0.004 * (i + 1) })),
   };
   for (const [name, points] of Object.entries(cases)) {
-    test(name + ": a rising and falling flight onto the Landing Location, Hang Time 2-8 s", () => {
+    test(name + ": an unusable track fails instead of guessing a path", () => {
       const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points } }, base));
-      const fit = estimate.flightFit;
-      const range = FlightFitModel.hangRange(base.ibp, base.ll);
-      assert.ok(range.lo >= 2 && range.hi <= 8, JSON.stringify(range));
-      assert.ok(estimate.seconds >= range.lo && estimate.seconds <= range.hi, "hang " + estimate.seconds);
-      assert.deepEqual(FlightFitModel.problemsOf(fit), []);
-      const last = fit.points[fit.points.length - 1];
-      assert.equal(last.x, base.ll.x);
-      assert.equal(last.y, base.ll.y);
-      const apex = Math.min(...fit.points.map((p) => p.y));
-      assert.ok(apex < base.ll.y - 0.05 && apex < base.ibp.y - 0.05, "apex " + apex * H);
-      assert.ok(fit.params.blendGapPx <= 0.05 * H, "landing gap " + fit.params.blendGapPx);
+      assert.equal(estimate.failed, true);
+      assert.equal(estimate.flightFit.failed, true);
+      assert.deepEqual(estimate.flightFit.points, []);
     });
   }
 
@@ -440,12 +452,10 @@ describe("every Traice is a believable flight (Everglades driver, 4K)", () => {
     assert.ok(estimate.flightFit.params.blendGapPx < 10, "landing gap " + estimate.flightFit.params.blendGapPx);
   });
 
-  test("a far-off track is replaced by the landing-only flight, and says so", () => {
+  test("a far-off track fails instead of guessing a path from the marks", () => {
     const fit = FlightFitModel.fit(Object.assign({ hang: 4.5, track: { points: real.slice(0, 3).concat([{ frame: 144, x: 0.6, y: 0.1 }, { frame: 145, x: 0.62, y: 0.08 }, { frame: 146, x: 0.64, y: 0.07 }, { frame: 147, x: 0.66, y: 0.06 }]) } }, base));
-    assert.deepEqual(FlightFitModel.problemsOf(fit), []);
-    const last = fit.points[fit.points.length - 1];
-    assert.equal(last.x, base.ll.x);
-    assert.equal(last.y, base.ll.y);
+    assert.equal(fit.failed, true);
+    assert.deepEqual(fit.points, []);
   });
 });
 
@@ -599,33 +609,31 @@ describe("which track leads the fit", () => {
   const CLUB = [[268, 0.4459, 0.5411], [269, 0.442, 0.53], [270, 0.438, 0.519], [271, 0.434, 0.508]]
     .map(([frame, x, y]) => ({ frame, x, y }));
 
-  test("a 4-point club-head track does not lead the fit", () => {
+  test("a 4-point club-head track fails instead of guessing a path", () => {
     const fit = FlightFitModel.fit(Object.assign({ track: { points: CLUB } }, H2S1));
-    assert.equal(fit.params.mode, "marks");
-    assert.deepEqual(fit.params.trackRejected, ["short"]);
-    assert.equal(fit.params.trackPointsUsed, 0);
+    assert.equal(fit.failed, true);
+    assert.equal(fit.reason, "short");
+    assert.deepEqual(fit.points, []);
     assert.equal(fit.params.trackedCount, 4);
-    assert.equal(fit.params.sidespin, 0);
-    assert.ok(fit.params.landingErrorPx <= 5, "landing error " + fit.params.landingErrorPx);
   });
 
-  test("a track the tracker says may not lead does not lead, however long", () => {
+  test("a track the tracker says may not lead fails, however long", () => {
     const long = [];
     for (let i = 0; i < 12; i += 1) long.push({ frame: 268 + i, x: 0.4459 - 0.004 * i, y: 0.5411 - 0.011 * i });
     const fit = FlightFitModel.fit(Object.assign({ track: { points: long, leads: false } }, H2S1));
-    assert.deepEqual(fit.params.trackRejected, ["not-leading"]);
-    assert.equal(fit.params.mode, "marks");
+    assert.equal(fit.failed, true);
+    assert.equal(fit.reason, "not-leading");
+    assert.equal(fit.params.mode, "failed");
     const estimate = FlightFitModel.estimateHang(Object.assign({ track: { points: CLUB } }, H2S1, { hang: undefined }));
-    assert.equal(estimate.flightFit.params.mode, "marks");
-    assert.equal(estimate.flightFit.params.sidespin, 0);
+    assert.equal(estimate.failed, true);
+    assert.equal(estimate.flightFit.failed, true);
   });
 
-  test("the landing-only flight is the least curved: no sidespin, aimed at the Landing Location", () => {
+  test("an empty track fails at every Hang Time instead of a marks-only flight", () => {
     for (const hang of [3, 4.5, 6, 7.5]) {
       const fit = FlightFitModel.fit(Object.assign({}, H2S1, { hang, track: { points: [] } }));
-      assert.equal(fit.params.sidespin, 0, "hang " + hang);
-      assert.ok(Math.abs(fit.params.direction) < 18, "direction " + fit.params.direction);
-      assert.ok(fit.params.landingErrorPx <= 6, "hang " + hang + " landing error " + fit.params.landingErrorPx);
+      assert.equal(fit.failed, true, "hang " + hang);
+      assert.deepEqual(fit.points, []);
     }
   });
 });
