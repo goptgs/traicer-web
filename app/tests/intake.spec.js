@@ -7,7 +7,6 @@ const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("../test/make-
 
 const EDITOR_TEXT = [
   "TrAIcer",
-  "10 Tokens",
   "Ready",
   "c1382.mp4",
   "Frame 1",

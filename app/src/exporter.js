@@ -420,7 +420,22 @@
     }
     if (!supported()) return Promise.reject("webcodecs-unsupported");
 
-    var picture = scaledPicture(traicer.clip.pictureSize);
+    var sourcePicture = scaledPicture(traicer.clip.pictureSize);
+    var picture = sourcePicture;
+    var verticalLayout = null;
+    if (options.vertical) {
+      var vHeight = toEven(Math.min(MAX_LONG_SIDE, Math.round(sourcePicture.width * 16 / 9)));
+      var vWidth = toEven(Math.round(vHeight * 9 / 16));
+      picture = { width: vWidth, height: vHeight };
+      var drawW = vWidth;
+      var drawH = Math.max(2, Math.round(sourcePicture.height * (drawW / sourcePicture.width)));
+      verticalLayout = {
+        dx: 0,
+        dy: Math.round((vHeight - drawH) / 2),
+        dw: drawW,
+        dh: drawH,
+      };
+    }
     var rate = traicer.clip.frameRate;
     var fps = rate.numerator / rate.denominator;
     var media = null;
@@ -651,15 +666,25 @@
         if (failure) throw failure;
         var frame = plan.frames[index];
         var drawStart = now();
-        ctx.drawImage(source, 0, 0, picture.width, picture.height);
+        if (verticalLayout) {
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(0, 0, picture.width, picture.height);
+          ctx.drawImage(source, verticalLayout.dx, verticalLayout.dy, verticalLayout.dw, verticalLayout.dh);
+        } else {
+          ctx.drawImage(source, 0, 0, picture.width, picture.height);
+        }
         var points = root.Renderer.styledPoints(traicer.flightFit, index + 1, traicer.handOff);
         var mapped = [];
         var at;
+        var mapW = verticalLayout ? verticalLayout.dw : picture.width;
+        var mapH = verticalLayout ? verticalLayout.dh : picture.height;
+        var mapX = verticalLayout ? verticalLayout.dx : 0;
+        var mapY = verticalLayout ? verticalLayout.dy : 0;
         for (at = 0; at < points.length; at += 1) {
-          mapped.push([points[at].x * picture.width, points[at].y * picture.height, points[at].warm, points[at].near]);
+          mapped.push([mapX + points[at].x * mapW, mapY + points[at].y * mapH, points[at].warm, points[at].near]);
         }
         var alpha = root.Renderer.fadeOpacity ? root.Renderer.fadeOpacity(traicer.flightFit, index + 1, traicer.fadeAfter) : 1;
-        root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(picture.width, picture.height), alpha);
+        root.TraiceStyle.strokeCanvas(ctx, mapped, root.TraiceStyle.scaleFor(mapW, mapH), alpha);
         lap("draw", drawStart);
         var encodeStart = now();
         var out = new root.VideoFrame(canvas, {

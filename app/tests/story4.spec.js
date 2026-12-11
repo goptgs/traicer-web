@@ -62,6 +62,7 @@ function clipFiles(count, withBroken) {
 }
 
 async function openWithClips(page, files) {
+  await page.addInitScript(() => { window.__pricingSignedIn = "existing-test@traicer.local"; });
   await page.goto("/");
   const chooser = await uploadChooser(page);
   await chooser.setFiles(files);
