@@ -165,7 +165,7 @@ function watchConsole(page) {
 
 test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ page }) => {
   await openWithClip(page, NAMED);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-helper")).toHaveCount(0);
 
   await drive.placeMarks(page, {
@@ -205,7 +205,7 @@ test("T10-A balance starts at 10, and the helper follows the Traicer", async ({ 
   expect(playing).toBe(paused);
   expect(pausedAgain).toBe(paused);
   expect(playing).toBe(USES);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   const cursor = await page.locator("#export").evaluate((node) => getComputedStyle(node).cursor);
   expect(cursor).toBe("pointer");
   await page.screenshot({ path: "proof/t10/A-ready.png", animations: "disabled" });
@@ -215,19 +215,19 @@ test("T10-C1 no Token is collected before an Export", async ({ page }) => {
   const downloads = [];
   page.on("download", (item) => downloads.push(item.suggestedFilename()));
   await markLandscape(page);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await ready(page);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(drive.frameToX(120, 240), 556);
   await expect(page.locator("#frame-indicator")).toHaveText("Frame 120");
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(216, 610);
   await page.waitForFunction(() => {
     const label = document.getElementById("frame-indicator");
     const frame = label ? Number(label.textContent.replace("Frame ", "")) : 0;
     return frame > 40;
   }, null, { timeout: 20000 });
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(216, 610);
   expect(downloads).toEqual([]);
 });
@@ -249,7 +249,7 @@ test("T10-D Export one Traicer and collect one Token", async ({ page }) => {
     throw new Error(err.message + "\n" + logs.join("\n"));
   }
   expect(download.suggestedFilename()).toBe(FILENAME);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await page.screenshot({ path: "proof/t10/D-exported.png", animations: "disabled" });
 
@@ -305,7 +305,7 @@ test("T10-38 9:16 keeps the Clip's picture shape", async ({ page }) => {
   const logs = watchConsole(page);
   await markPortrait(page);
   await ready(page);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
   await page.mouse.click(856, 605);
   let download;
@@ -320,7 +320,7 @@ test("T10-38 9:16 keeps the Clip's picture shape", async ({ page }) => {
   const video = info.streams.find((stream) => stream.codec_type === "video");
   expect(video.height).toBeGreaterThan(video.width);
   ratioWithin(video.width, video.height, 9 / 16);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
 });
 
 test("T10-Clip unchanged", async ({ page }) => {
@@ -388,7 +388,7 @@ test("T10-S Chrome: the save dialog opens in the click, then the file is written
   const saved = await page.evaluate(() => window.__saved);
   expect(String.fromCharCode(...saved.slice(4, 8))).toBe("ftyp");
   expect(saved[12]).toBeGreaterThan(10000);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-error")).toHaveCount(0);
   expect(downloads).toEqual([]);
 });
@@ -403,7 +403,7 @@ test("T10-S closing the save dialog exports nothing, takes no Token and shows no
   await page.waitForFunction(() => window.__events.length >= 1);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-error")).toHaveCount(0);
   await expect(page.locator("#export-helper")).toHaveText(USES);
   expect(downloads).toEqual([]);
@@ -419,7 +419,7 @@ test("T10-E an encoder failure says the Export didn't finish and takes no Token"
   await ready(page);
   await page.mouse.click(856, 605);
   await expect(page.locator("#export-error")).toHaveText(FAILED, { timeout: 60000 });
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(USES);
   expect(downloads).toEqual([]);
 });
@@ -452,7 +452,7 @@ test("T10-E a Clip neither WebCodecs nor the video can decode: a plain line and 
   await page.evaluate(() => { window.__exporting = true; });
   await page.mouse.click(856, 605);
   await expect(page.locator("#export-error")).toHaveText("This browser can't read this Clip's video to export it. No Token was taken.", { timeout: 60000 });
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   expect(downloads).toEqual([]);
 });
 
@@ -482,7 +482,7 @@ test("T10-W the Review & Adjust Export button opens the save dialog and Exports 
   expect(events[0]).toBe("picker:" + FILENAME);
   expect(events.filter((e) => e.startsWith("picker:")).length).toBe(1);
   expect(events).toContain("record");
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#step-4")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
@@ -497,7 +497,7 @@ test("T10-W the Export tab starts the Export the same way", async ({ page }) => 
   await page.locator("#step-4").click();
   await exportedCount(page, 1);
   expect((await page.evaluate(() => window.__events))[0]).toBe("picker:" + FILENAME);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
 });
 
@@ -509,7 +509,7 @@ test("T10-W Export, then closing the save dialog: nothing Exported, no Token", a
   await page.waitForFunction(() => window.__events.length >= 1);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__events)).toEqual(["picker:" + FILENAME]);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#export-error")).toHaveCount(0);
   await expect(page.locator("#export-outcome")).toHaveCount(0);
   await expect(page.locator("#export-helper")).toHaveText(USES);
@@ -523,15 +523,15 @@ test("T10-T the Export line and the Token balance agree: first, unchanged, chang
   await stubPicker(page, false);
   await markLandscape(page);
   await ready(page);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await page.mouse.click(856, 605);
   await exportedCount(page, 1);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
 
   await page.mouse.click(856, 605);
   await exportedCount(page, 2);
-  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
   await expect(page.locator("#export-outcome")).toHaveText("Exported an unchanged copy. No Token used.");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
 
@@ -542,6 +542,6 @@ test("T10-T the Export line and the Token balance agree: first, unchanged, chang
   await expect(page.locator("#export-helper")).toHaveText(USES);
   await page.mouse.click(856, 605);
   await exportedCount(page, 3);
-  await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
   await expect(page.locator("#export-outcome")).toHaveText("Exported. 1 Token used.");
 });

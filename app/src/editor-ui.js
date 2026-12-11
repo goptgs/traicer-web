@@ -1915,7 +1915,7 @@
   // window.__startTokens when a test set that number before load.
   function tokenStart() {
     if (typeof window.__startTokens === "number") return window.__startTokens;
-    return 5;
+    return 10;
   }
 
   function ensureCashier() {
@@ -1949,8 +1949,10 @@
     var count = cashier.balance();
     node.textContent = window.ExportRules.balanceText(count);
     node.setAttribute("fill", count === 0 ? "#FFD60A" : "#E8F4FA");
-    if (window.TraicerPricing) window.TraicerPricing.paint();
-    node.textContent = window.ExportRules.balanceText(count);
+    if (window.TraicerPricing) {
+      window.TraicerPricing.paint();
+      node.textContent = window.TraicerPricing.badgeText();
+    }
   }
 
   function wantsVertical() {

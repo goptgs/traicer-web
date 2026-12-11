@@ -165,14 +165,14 @@ test.describe("paid iteration", () => {
     });
     await page.waitForFunction(() => window.__renderer().state === "ready", null, { timeout: 60000 });
     await page.mouse.move(30, 760);
-    await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
     await expect(page.locator("#export-helper")).toHaveText(USES);
 
     const first = await paidExport(FILENAME_V1);
     const firstPath = "test-clips/t13-v1.mp4";
     await first.saveAs(firstPath);
     v1Sha = sha256(firstPath);
-    await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
     expect(downloadNames).toEqual([FILENAME_V1]);
 
@@ -186,7 +186,7 @@ test.describe("paid iteration", () => {
       balance: document.getElementById("token-balance").textContent,
     }));
     expect(during.state).toBe("waiting");
-    expect(during.balance).toBe("4 Tokens");
+    expect(during.balance).toBe("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
 
     await page.waitForFunction(() => {
@@ -195,7 +195,7 @@ test.describe("paid iteration", () => {
         && window.__seen.indexOf("waiting") >= 0
         && window.__seen.indexOf("ready") > window.__seen.indexOf("waiting");
     }, null, { timeout: 60000 });
-    await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
 
     await page.mouse.move(30, 760);
@@ -211,19 +211,19 @@ test.describe("paid iteration", () => {
     const playingHelper = await page.locator("#export-helper").textContent();
     expect(playingHelper).toBe(pausedHelper);
     expect(playingHelper).toBe(USES);
-    await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
     expect(downloadNames).toEqual([FILENAME_V1]);
     await page.mouse.click(216, 610);
     await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
     await expect(page.locator("#export-helper")).toHaveText(USES);
-    await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
 
     const second = await paidExport(FILENAME_V2);
     const secondPath = "test-clips/t13-v2.mp4";
     await second.saveAs(secondPath);
     v2Sha = sha256(secondPath);
     expect(v2Sha).not.toBe(v1Sha);
-    await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
     await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
     expect(downloadNames).toEqual([FILENAME_V1, FILENAME_V2]);
 
@@ -251,7 +251,7 @@ test.describe("paid iteration", () => {
     const copyPath = "test-clips/t13-v2-copy.mp4";
     await download.saveAs(copyPath);
     expect(sha256(copyPath)).toBe(v2Sha);
-    await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
     await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
     expect(downloadNames).toEqual([FILENAME_V1, FILENAME_V2, FILENAME_V2]);
   });
@@ -274,7 +274,7 @@ test.describe("paid iteration", () => {
     expect(storage.databases).toEqual([]);
     expect(storage.caches).toEqual([]);
     expect(storage.workers).toEqual([]);
-    await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+    await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
     expect(v1Sha).not.toBe("");
     expect(v2Sha).not.toBe("");
   });

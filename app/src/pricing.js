@@ -1,5 +1,5 @@
 /*
- * Test pricing catalog. Public sandbox price IDs only. No secret keys.
+ * Launch pricing catalog. Public sandbox price IDs only. No secret keys.
  * Checkout cannot open a Stripe session from the browser alone: there is
  * no publishable key and no session endpoint in this build. Test mode
  * applies the chosen plan or top-up locally and records the price ID.
@@ -16,29 +16,21 @@
   "use strict";
 
   var PLANS = {
-    free: { id: "free", name: "Free", tokens: 5, month: 0, year: 0 },
-    pro: { id: "pro", name: "Pro", tokens: 300, month: 4.99, year: 29 },
-    studio: { id: "studio", name: "Studio", tokens: 600, month: 6.99, year: 49 },
+    free: { id: "free", name: "Free", tokens: 10, month: 0, year: 0, unlimited: false },
+    poweruser: { id: "poweruser", name: "PowerUser", tokens: 0, month: 0, year: 29, unlimited: true },
   };
 
   var TOPUPS = [
-    { id: "topup25", tokens: 25, price: 2.49, priceId: "price_1UlK7OLKWbqQ4f8yjPex1nlY" },
     { id: "topup100", tokens: 100, price: 4.99, priceId: "price_1UlK7PLKWbqQ4f8ylsIrIF6r" },
-    { id: "topup300", tokens: 300, price: 9.99, priceId: "price_1UlK7PLKWbqQ4f8yrAT2Ko3W" },
   ];
 
   var PRICES = {
-    proMonth: "price_1UlK7MLKWbqQ4f8yu7oLUeEc",
-    proYear: "price_1UlK7NLKWbqQ4f8yZCIiUiKW",
-    studioMonth: "price_1UlK7NLKWbqQ4f8yLpMmL6FH",
-    studioYear: "price_1UlK7OLKWbqQ4f8ywSKeDdlP",
-    topup25: "price_1UlK7OLKWbqQ4f8yjPex1nlY",
+    powerUserYear: "price_1UlKSoLKWbqQ4f8yzhera1oV",
     topup100: "price_1UlK7PLKWbqQ4f8ylsIrIF6r",
-    topup300: "price_1UlK7PLKWbqQ4f8yrAT2Ko3W",
   };
 
-  // Invite free pack for this test: 25 Tokens, the smallest top-up.
-  var INVITE_PACK = 25;
+  // The invite grant already needs an amount. Use the Free export allowance.
+  var INVITE_PACK = PLANS.free.tokens;
   var LANDSCAPE_COST = 1;
   var VERTICAL_COST = 1;
   var STORE = "traicer.pricing";
@@ -50,6 +42,7 @@
   }
 
   function tokenWord(n) {
+    if (n === Infinity) return "Unlimited";
     return n === 1 ? "1 Token" : n + " Tokens";
   }
 
@@ -58,13 +51,8 @@
   }
 
   function priceIdFor(offer, period) {
-    if (offer === "pro" && period === "year") return PRICES.proYear;
-    if (offer === "pro") return PRICES.proMonth;
-    if (offer === "studio" && period === "year") return PRICES.studioYear;
-    if (offer === "studio") return PRICES.studioMonth;
-    if (offer === "topup25") return PRICES.topup25;
+    if (offer === "poweruser") return PRICES.powerUserYear;
     if (offer === "topup100") return PRICES.topup100;
-    if (offer === "topup300") return PRICES.topup300;
     return "";
   }
 
@@ -126,20 +114,30 @@
     storage.setItem(STORE, JSON.stringify(data));
   }
 
+  function planOf(account) {
+    return PLANS[account && account.plan] || PLANS.free;
+  }
+
   function resetMonth(account, now) {
     var key = monthKey(now);
     if (account.month !== key) {
-      account.planTokens = PLANS[account.plan].tokens;
+      account.planTokens = planOf(account).tokens;
       account.month = key;
     }
     return account;
   }
 
+  function unlimited(account) {
+    return !!(account && planOf(account).unlimited);
+  }
+
   function balance(account) {
+    if (unlimited(account)) return Infinity;
     return (account.planTokens || 0) + (account.topupTokens || 0);
   }
 
   function spend(account, amount) {
+    if (unlimited(account)) return true;
     if (balance(account) < amount) return false;
     var fromPlan = Math.min(account.planTokens, amount);
     account.planTokens -= fromPlan;
@@ -148,15 +146,16 @@
   }
 
   function applyOffer(account, offer, period) {
-    if (offer === "pro" || offer === "studio" || offer === "free") {
+    if (offer === "poweruser" || offer === "free") {
       account.plan = offer;
-      account.period = offer === "free" ? null : (period || "month");
+      account.period = offer === "free" ? null : (period || "year");
       account.planTokens = PLANS[offer].tokens;
       account.month = monthKey();
       return account;
     }
-    var pack = TOPUPS.filter(function (item) { return item.id === offer; })[0];
-    if (pack) account.topupTokens += pack.tokens;
+    if (offer === "topup100" && account.plan === "free") {
+      account.topupTokens += TOPUPS[0].tokens;
+    }
     return account;
   }
 
@@ -204,6 +203,7 @@
     load: load,
     save: save,
     resetMonth: resetMonth,
+    unlimited: unlimited,
     balance: balance,
     spend: spend,
     applyOffer: applyOffer,

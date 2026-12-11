@@ -223,21 +223,21 @@ test("T11-B / U1 / E4 no Traicer keeps Export from happening", async ({ page }) 
   expect(await page.evaluate(() => window.__renderer().state)).toBe("waiting");
   expectDimmed(await exportLook(page));
   await expect(page.locator("#export-reason")).toHaveCount(0);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expect(page.locator("#export-helper")).toHaveCount(0);
   expectDimmed(await exportLook(page));
   await expectNoDownloadSince(page, downloads, started);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
   await ready(page);
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason")).toHaveCount(0);
   await expect(page.locator("#export-helper")).toHaveText(USES);
   expectAvailable(await exportLook(page));
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expectStoredNothing(page);
   expect(downloads).toEqual([]);
 });
@@ -256,7 +256,7 @@ test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({
   const added = (await editorLines(page)).filter((line) => !before.includes(line));
   expect(added).toEqual([OPEN_7]);
   await expectNoDownloadSince(page, downloads, started);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 
   // Flow v2 has no place hint: the bar stays while the pointer is on the picture.
   await page.mouse.move(400, 300);
@@ -273,7 +273,7 @@ test("T11-E3 no marks shows the OPEN 7 line and keeps the band shared", async ({
   await page.mouse.move(30, 760);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expect(page.locator("#hang-time-input")).toHaveValue("");
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expectStoredNothing(page);
   expect(downloads).toEqual([]);
 });
@@ -327,9 +327,9 @@ test("T11-geometry the reason bar matches the 5a band", async ({ page, browser }
   expect(await page.evaluate(() => window.__renderer().state)).toBe("waiting");
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
-  await saveBand(page, "B-no-traicer", OPEN_7, "5 Tokens");
+  await saveBand(page, "B-no-traicer", OPEN_7, "10 Tokens");
   await expectNoDownloadSince(page, downloads, started);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expectStoredNothing(page);
 
   const context = await browser.newContext({
@@ -368,7 +368,7 @@ test("T11-C1 no Token is collected and nothing is stored", async ({ page }) => {
   const started = await clickExport(page);
   await expect(page.locator("#export-reason-text")).toHaveText(OPEN_7);
   await expectNoDownloadSince(page, downloads, started);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   await expect(page.locator("#hang-time-input")).toHaveValue("");
   const outside = urls.filter((url) => !isLocalRequest(url));
   expect(outside).toEqual([]);

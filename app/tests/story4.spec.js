@@ -249,7 +249,7 @@ test("S4-H3, S4-H5, S4-H6, U5, U6: switching mid-marking keeps each Clip's work,
   expect(await snapshot()).toEqual(two);
   // S4-H3: no Token for making or showing a Traice.
   await expect(page.locator("#token-balance")).toHaveText(balance);
-  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
   // Clip 3 never touched.
   await expect(tileState(page, NAMES[2])).toHaveAttribute("data-state", "not-started");
   // Switching asked nothing.
@@ -297,7 +297,7 @@ test("S4-H4, S4-H7, ruling 6: Export all Ready, one Token per Exported Video, pe
     "2026.12.05 Story Hole 1 Shot 1 TrAIcer v1.mp4",
     "2026.12.05 Story Hole 2 Shot 1 TrAIcer v1.mp4",
   ]);
-  await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
   await expect(page.locator("#export-all-progress .progress-text")).toHaveText(["Exported. 1 Token used.", "Exported. 1 Token used."]);
   const seen = await page.evaluate(() => window.__progressSeen);
   for (const name of NAMES.slice(0, 2)) {
@@ -318,7 +318,7 @@ test("S4-H4, S4-H7, ruling 6: Export all Ready, one Token per Exported Video, pe
   const one = page.waitForEvent("download", { timeout: 120000 });
   await page.locator("#export").click();
   expect((await one).suggestedFilename()).toBe("2026.12.05 Story Hole 2 Shot 1 TrAIcer v2.mp4");
-  await expect(page.locator("#token-balance")).toHaveText("2 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("7 Tokens");
 });
 
 test("Ruling 6: a failed Export collects no Token and the rest carry on", async ({ page }) => {
@@ -347,7 +347,7 @@ test("Ruling 6: a failed Export collects no Token and the rest carry on", async 
     "2026.12.05 Story Hole 3 Shot 1 TrAIcer v1.mp4",
   ]);
   // Two Videos, two Tokens; none for the failed one.
-  await expect(page.locator("#token-balance")).toHaveText("3 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("8 Tokens");
   await expect(tileState(page, NAMES[1])).toHaveAttribute("data-state", "ready");
   await expect(page.locator("#export-all text")).toHaveText("Export all Ready (1)");
 });

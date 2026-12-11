@@ -154,7 +154,7 @@
     title.textContent = "Pricing Plans";
     title.style.cssText = "margin:0 0 8px;font:700 22px Rajdhani,sans-serif;";
     card.appendChild(title);
-    card.appendChild(note("Test pricing, not final. Plan Tokens reset each month. Top-up Tokens do not expire. Plan Tokens are spent first."));
+    card.appendChild(note("Plan Tokens reset each month. Top-up Tokens do not expire. Plan Tokens are spent first. Tweaks, adjustments, redoes, and previews do not use an export. An export is used only when you download a result you like."));
 
     if (reason === "export") {
       card.appendChild(note("Sign up to Export this Traicer.", "signup-at-export"));
@@ -185,23 +185,23 @@
       }
     } else {
       var account = currentAccount();
-      card.appendChild(note("Signed in as " + account.email + ". " + planName() + ", " + badgeText() + ".", "plan-status"));
+      card.appendChild(note("Account: " + account.email, "plan-account"));
+      card.appendChild(note("Plan: " + planName(), "plan-status"));
+      card.appendChild(note("Token balance: " + badgeText(), "plan-balance"));
     }
 
-    card.appendChild(note("Free: 5 Tokens a month."));
-    card.appendChild(button("Upgrade to Pro, $4.99 a month", "upgrade-pro-month", function () { choose("pro", "month"); }));
-    card.appendChild(button("Upgrade to Pro, $29 a year, 300 Tokens a month", "upgrade-pro-year", function () { choose("pro", "year"); }));
-    card.appendChild(button("Upgrade to Studio, $6.99 a month", "upgrade-studio-month", function () { choose("studio", "month"); }));
-    card.appendChild(button("Upgrade to Studio, $49 a year, 600 Tokens a month", "upgrade-studio-year", function () { choose("studio", "year"); }));
-    card.appendChild(button("Top up 25 Tokens for $2.49", "topup-25", function () { choose("topup25"); }));
-    card.appendChild(button("Top up 100 Tokens for $4.99", "topup-100", function () { choose("topup100"); }));
-    card.appendChild(button("Top up 300 Tokens for $9.99", "topup-300", function () { choose("topup300"); }));
-    card.appendChild(button("Downgrade to Pro", "downgrade-pro", function () { choose("pro", "month"); }));
+    card.appendChild(note("Free: up to 10 exported traicers per month.", "plan-free"));
+    card.appendChild(button("Upgrade to PowerUser, $29 a year", "upgrade-poweruser", function () { choose("poweruser", "year"); }));
+    card.appendChild(note("PowerUser: all-you-can-eat traicing for $29 a year.", "plan-poweruser"));
+    var current = currentAccount();
+    if (!current || current.plan === "free") {
+      card.appendChild(button("Top-Up, $4.99 per 100 export Tokens", "topup-100", function () { choose("topup100"); }));
+    }
     card.appendChild(button("Downgrade to Free", "downgrade-free", function () { choose("free"); }));
 
     if (currentAccount()) {
       var link = location.origin + location.pathname + "?invite=" + currentAccount().inviteCode;
-      card.appendChild(note("Invite a friend. When they make a first Export, you both get 25 Tokens.", "invite-note"));
+      card.appendChild(note("Invite a friend. When they make a first Export, you both get the Free export allowance of 10 Tokens.", "invite-note"));
       var invite = document.createElement("p");
       invite.id = "invite-link";
       invite.textContent = link;
@@ -308,6 +308,7 @@
     captureInvite: captureInvite,
     rememberInviteOwner: rememberInviteOwner,
     planName: planName,
+    badgeText: badgeText,
     wallet: wallet,
     onWallet: null,
   };
