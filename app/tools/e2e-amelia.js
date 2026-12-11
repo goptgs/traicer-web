@@ -3,7 +3,7 @@
  *
  * node tools/e2e-amelia.js --clip "<path>/2026.09.26 Amelia Hole 1 Shot 1 CLIP.mp4" --it 318 --hang 2.3 --ibp 501,336 --ll 623,294 --out proof-live/e2e [--move-ll 6,0] [--headed]
  *
- * Run 1 starts at 10 Tokens. It hands in the Clip, places Initial Ball
+ * Run 1 starts at 5 Tokens. It hands in the Clip, places Initial Ball
  * Position, Impact Timing and Landing Location, and enters Hang Time.
  * It saves stills of the impact frame, the apex frame and the landing
  * frame, then Exports v1, takes a free copy, moves Landing Location,
@@ -348,7 +348,7 @@ async function main() {
     saved.push(v1);
     const afterV1 = await text(page, "#token-balance");
     const v1Name = ExportRules.filename(path.basename(clip), 1);
-    checks.run1V1Balance = beforeV1 === "10 Tokens" && afterV1 === "9 Tokens";
+    checks.run1V1Balance = beforeV1 === "5 Tokens" && afterV1 === "4 Tokens";
     checks.run1V1Filename = v1.filename === v1Name;
     values.run1V1 = { before: beforeV1, after: afterV1, filename: v1.filename, sha256: v1.sha256 };
 
@@ -359,7 +359,7 @@ async function main() {
     const afterCopy = await text(page, "#token-balance");
     checks.run1CopyName = copy.filename === v1.filename;
     checks.run1CopySha = copy.sha256 === v1.sha256;
-    checks.run1CopyBalance = afterCopy === "9 Tokens" && copyHelper === UNCHANGED;
+    checks.run1CopyBalance = afterCopy === "4 Tokens" && copyHelper === UNCHANGED;
     checks.run1CopyFast = copy.elapsed <= 3000;
     values.run1Copy = {
       filename: copy.filename,
@@ -387,7 +387,7 @@ async function main() {
     }, null, { timeout: 180000 });
     const readyBalance = await text(page, "#token-balance");
     checks.run1RetraiceSeen = true;
-    checks.run1RetraiceBalance = waitingBalance === "9 Tokens" && readyBalance === "9 Tokens" && run1Downloads === seenDownloads;
+    checks.run1RetraiceBalance = waitingBalance === "4 Tokens" && readyBalance === "4 Tokens" && run1Downloads === seenDownloads;
     values.retraice = { waitingBalance: waitingBalance, readyBalance: readyBalance };
 
     const beforeV2 = await text(page, "#token-balance");
@@ -395,7 +395,7 @@ async function main() {
     saved.push(v2);
     const afterV2 = await text(page, "#token-balance");
     const v2Name = ExportRules.filename(path.basename(clip), 2);
-    checks.run1V2Balance = beforeV2 === "9 Tokens" && afterV2 === "8 Tokens";
+    checks.run1V2Balance = beforeV2 === "4 Tokens" && afterV2 === "3 Tokens";
     checks.run1V2Filename = v2.filename === v2Name;
     values.run1V2 = { before: beforeV2, after: afterV2, filename: v2.filename, sha256: v2.sha256 };
     await context1.close();

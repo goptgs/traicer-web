@@ -98,7 +98,7 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   await expect(page.locator("#step-instruction")).toHaveText(STEP1);
   await expect(page.locator("#marks-rail")).toHaveCount(0);
   await expect(page.locator("#mark-impact-timing")).toHaveCount(0);
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   await expect(page.locator("#step-commit")).toBeHidden();
   await expect(page.locator("#thumbnail-ready")).toBeHidden();
 
@@ -414,7 +414,7 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   await page.locator("#fade-after-down").click();
   expect(await page.evaluate(() => window.Renderer.currentTraicer().fadeAfter)).toBe(1);
   const fixedFit = { dragMs, dragged };
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
 
   // 4 Export: the one primary button on Review & Adjust starts the Export
   // in the same click; the Export tab becomes current and shows progress.
@@ -438,7 +438,7 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   const saved = await download;
   expect(seenPercent.some((n) => n > 0 && n < 100)).toBe(true);
   expect(saved.suggestedFilename()).toBe("2026.09.26 Amelia Hole 1 Shot 1 TrAIcer v1.mp4");
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expect(page.locator("#step-4")).toHaveAttribute("data-checked", "true");
   await expect(page.locator("#export text")).toHaveText("Export");
   const file = path.join(PROOF, "flow-v2-export.mp4");
@@ -467,7 +467,7 @@ test("S3-FlowV2: fewer than three tracked positions fails and does not draw a gu
   await expect(page.locator("#step-instruction")).toHaveText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.");
   await expect(page.locator("#step-fix")).toHaveCount(0);
   await expectExportTabNotYet(page);
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
 });
 
 test("S3-FlowV2: going back to a checked step and changing it clears the later steps", async ({ page }) => {

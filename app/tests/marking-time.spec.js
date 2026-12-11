@@ -618,7 +618,7 @@ test.describe('T-09b', () => {
     expect(after.html).toBe(before.html);
     expect(after.exportText).toEqual(before.exportText);
     expect(after.tokenText).toEqual(before.tokenText);
-    expect(after.tokenText).toEqual(['10 Tokens']);
+    expect(after.tokenText).toEqual(['5 Tokens']);
     expect(after.exportText).toEqual(['Export']);
     for (const word of ['marking time', 'ms', 'sec']) {
       expect(new RegExp('\\b' + word + '\\b', 'i').test(after.text), word).toBe(false);

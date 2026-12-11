@@ -355,7 +355,7 @@ test('T05-C1 no Token, nothing new on screen, nothing kept', async ({ page }) =>
       .replace(/TrAIcer/g, '')
       .replace(/Uses 1 Token/g, '')
       .replace(/Unchanged: uses no Token/g, '').replace(/Exported\. 1 Token used\./g, '').replace(/Exported an unchanged copy\. No Token used\./g, '')
-      .replace(/10 Tokens/g, '')
+      .replace(/5 Tokens/g, '')
       .replace(/\bExport\b/g, '')
       .replace(/Working out your Traice\u2026/g, '')
       .replace(/Making your Traice\u2026 \d+%/g, '')

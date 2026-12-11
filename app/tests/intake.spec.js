@@ -7,7 +7,6 @@ const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("../test/make-
 
 const EDITOR_TEXT = [
   "TrAIcer",
-  "10 Tokens",
   "Ready",
   "c1382.mp4",
   "Frame 1",
@@ -583,7 +582,7 @@ test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
   expect(requests.some((item) => item.method === "POST" || item.method === "PUT")).toBe(false);
   expect(requests.every((item) => item.body == null)).toBe(true);
   expect(requests.some((item) => /c1382|not-a-video|fragmented/.test(item.url))).toBe(false);
-  const shown = storage.text.replace("10 Tokens", "").replace(/\bExport\b/g, "");
+  const shown = storage.text.replace("5 Tokens", "").replace(/\bExport\b/g, "");
   for (const word of ["Token", "Credit", "Export", "Preview", "Metadata"]) {
     expect(shown.includes(word)).toBe(false);
   }
@@ -657,7 +656,7 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
   expect(storage.workers).toEqual([]);
   expect(requests.every((item) => isLocalRequest(item.url))).toBe(true);
   expect(requests.some((item) => item.method === "POST" || item.method === "PUT")).toBe(false);
-  const shown = storage.text.replace("10 Tokens", "").replace(/\bExport\b/g, "");
+  const shown = storage.text.replace("5 Tokens", "").replace(/\bExport\b/g, "");
   for (const word of ["Token", "Credit", "Export", "Preview", "Metadata"]) {
     expect(shown.includes(word)).toBe(false);
   }

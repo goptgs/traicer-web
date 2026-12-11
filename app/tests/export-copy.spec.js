@@ -160,12 +160,12 @@ test("T12-C2 copy is free", async ({ page }) => {
   await markLandscape(page);
   await ready(page);
   await page.mouse.move(30, 760);
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(USES);
 
   const first = await paidExport(page, logs);
   expect(first.suggestedFilename()).toBe(FILENAME);
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   expectAvailable(await exportLook(page));
 
@@ -180,7 +180,7 @@ test("T12-C2 copy is free", async ({ page }) => {
   await copy.download.saveAs(copyPath);
   const copySha = sha256(copyPath);
   expect(copySha).toBe(firstSha);
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
   await expect(page.locator("#export-reason")).toHaveCount(0);
   expect(await pageText(page)).not.toContain("This used 1 Token");
@@ -191,10 +191,10 @@ test("T12-C2 copy is free", async ({ page }) => {
   fs.writeFileSync("proof/t12/copy.json", JSON.stringify({
     first: { filename: first.suggestedFilename(), sha256: firstSha },
     copy: { filename: copy.download.suggestedFilename(), sha256: copySha },
-    balanceBefore: "10 Tokens",
-    balanceAfterFirstExport: "9 Tokens",
-    balanceBeforeCopy: "9 Tokens",
-    balanceAfter: "9 Tokens",
+    balanceBefore: "5 Tokens",
+    balanceAfterFirstExport: "4 Tokens",
+    balanceBeforeCopy: "4 Tokens",
+    balanceAfter: "4 Tokens",
     copyElapsedMs: copy.elapsed,
     fixtureSha256: namedSha,
   }, null, 2) + "\n");
@@ -320,7 +320,7 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
   const firstPath = "test-clips/t12-play-first.mp4";
   await first.saveAs(firstPath);
   const firstSha = sha256(firstPath);
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
 
   await page.mouse.click(drive.frameToX(20, FRAME_COUNT), 556);
@@ -348,13 +348,13 @@ test("T12-playing the copy while the Clip is playing", async ({ page }) => {
   expect(sha256(copyPath)).toBe(firstSha);
   await expect(page.locator("#play-state")).toHaveAttribute("data-state", "playing");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expect(page.locator("#export-reason")).toHaveCount(0);
   expect(await pageText(page)).not.toContain("This used 1 Token");
 
   await page.mouse.click(216, 610);
   await expect(page.locator("#play-state")).toHaveAttribute("data-state", "paused");
   await expect(page.locator("#export-helper")).toHaveText(UNCHANGED);
-  await expect(page.locator("#token-balance")).toHaveText("9 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("4 Tokens");
   await expectStoredNothing(page);
 });

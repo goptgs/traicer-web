@@ -68,6 +68,56 @@ body {
   min-height: 72px;
 }
 
+.top-nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.top-nav a:not(.button) {
+  color: var(--frost);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.pricing h2,
+.pricing h3 {
+  margin: 0 0 12px;
+  color: var(--core);
+  font-family: Rajdhani, sans-serif;
+}
+
+.pricing-note {
+  margin: 0 0 12px;
+  color: var(--frost);
+  font-size: 15px;
+}
+
+.plan-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card {
+  padding: 16px 18px;
+  border: 1px solid var(--ice-deep);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--frost);
+}
+
+.plan-card h3 {
+  color: var(--ice);
+}
+
+.plan-card p {
+  margin: 4px 0 0;
+}
+
 .wordmark {
   margin: 0;
   color: var(--core);

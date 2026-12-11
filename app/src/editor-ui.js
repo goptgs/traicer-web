@@ -1915,20 +1915,76 @@
   // window.__startTokens when a test set that number before load.
   function tokenStart() {
     if (typeof window.__startTokens === "number") return window.__startTokens;
-    return 10;
+    return 5;
   }
 
   function ensureCashier() {
-    if (!cashier) cashier = window.Cashier.create(tokenStart());
+    if (cashier) return cashier;
+    var listeners = [];
+    cashier = {
+      balance: function () {
+        return window.TraicerPricing ? window.TraicerPricing.balance() : tokenStart();
+      },
+      collect: function (amount) {
+        var n = typeof amount === "number" ? amount : 1;
+        if (!window.TraicerPricing || window.TraicerPricing.balance() < n) throw new Error("No Token.");
+        window.TraicerPricing.spend(n);
+        listeners.slice().forEach(function (fn) {
+          try { fn(cashier.balance()); } catch (err) { /* keep going */ }
+        });
+        return cashier.balance();
+      },
+      onChange: function (fn) {
+        listeners.push(fn);
+        return function () {};
+      },
+    };
     return cashier;
   }
 
   function paintBalance() {
+    if (window.TraicerPricing) window.TraicerPricing.ensureBadge();
     var node = $("token-balance");
     if (!node || !cashier) return;
     var count = cashier.balance();
     node.textContent = window.ExportRules.balanceText(count);
     node.setAttribute("fill", count === 0 ? "#FFD60A" : "#E8F4FA");
+    if (window.TraicerPricing) window.TraicerPricing.paint();
+    node.textContent = window.ExportRules.balanceText(count);
+  }
+
+  function wantsVertical() {
+    var box = $("add-vertical");
+    return !!(box && box.checked);
+  }
+
+  function exportCostNow() {
+    var traicer = window.Renderer && window.Renderer.currentTraicer();
+    if (!traicer) return 1;
+    var key = window.ExportRules.traicerKey(traicer);
+    var vertical = wantsVertical();
+    if (lastExport && lastExport.key === key) {
+      if (vertical && !lastExport.vertical) return 1;
+      return 0;
+    }
+    return window.Pricing ? window.Pricing.exportCost(vertical) : 1;
+  }
+
+  function ensureVerticalToggle() {
+    if ($("add-vertical") || !$("screen-editor")) return;
+    var label = document.createElement("label");
+    label.id = "add-vertical-label";
+    label.style.cssText = "position:absolute;left:792px;top:568px;z-index:4;color:#C9D8E3;font:500 10px Inter,sans-serif;";
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "add-vertical";
+    box.addEventListener("change", function () {
+      paintExportAvailability();
+      paintHelper();
+    });
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(" Add vertical"));
+    $("screen-editor").appendChild(label);
   }
 
   function availabilityInputs() {
@@ -1951,7 +2007,10 @@
     return window.ExportRules.availability({
       traicer: window.Renderer && window.Renderer.currentTraicer(),
       balance: cashier ? cashier.balance() : 0,
-      lastExport: lastExport,
+      lastExport: lastExport && lastExport.key === (window.Renderer && window.Renderer.currentTraicer() && window.ExportRules.traicerKey(window.Renderer.currentTraicer())) && wantsVertical() && !lastExport.vertical
+        ? null
+        : lastExport,
+      cost: exportCostNow() || 1,
     });
   }
 
@@ -2044,6 +2103,7 @@
     var text = window.ExportRules.helper({
       traicer: window.Renderer.currentTraicer(),
       lastExport: lastExport,
+      vertical: wantsVertical(),
     });
     if (exportReason) text = null;
     var node = $("export-helper");
@@ -2135,6 +2195,10 @@
   // dialog.
   function startExport() {
     if (!state || exporting) return;
+    if (window.TraicerPricing && !window.TraicerPricing.signedIn()) {
+      window.TraicerPricing.openModal("export");
+      return;
+    }
     var decision = currentAvailability();
     if (!decision.available) {
       exportReason = decision.reason;
@@ -2163,6 +2227,7 @@
     }
     var traicer = window.Renderer.currentTraicer();
     var key = window.ExportRules.traicerKey(traicer);
+    var paidCost = exportCostNow() || 1;
     var clipName = traicer.clip.name;
     // The next iteration. Copies of it keep this N (the path above).
     var n = window.ExportRules.versionFor(lastExport, true);
@@ -2190,10 +2255,16 @@
       });
     }).then(function (blob) {
       // Only a Traicer that was saved collects its Token.
-      lastExport = { key: key, n: n, filename: downloadName, blob: blob };
+      lastExport = { key: key, n: n, filename: downloadName, blob: blob, vertical: wantsVertical() };
       // The same decision collects the Token and words the line after it.
-      if (decision.collects) cashier.collect();
+      if (decision.collects) cashier.collect(paidCost);
+      if (window.TraicerPricing) window.TraicerPricing.noteExport();
       lastOutcome = { collected: decision.collects };
+      if (wantsVertical() && window.Exporter && window.Exporter.record) {
+        window.Exporter.record(traicer, { vertical: true }).then(function (verticalBlob) {
+          window.Exporter.download(verticalBlob, downloadName.replace(/\.mp4$/, " vertical.mp4"));
+        }, function () {});
+      }
       paintBalance();
       paintHelper();
       exporting = false;
@@ -2248,6 +2319,16 @@
 
   function wireExport() {
     ensureCashier();
+    ensureVerticalToggle();
+    if (window.TraicerPricing) {
+      window.TraicerPricing.ensureBadge();
+      window.TraicerPricing.onWallet = function () {
+        paintBalance();
+        paintExportAvailability();
+        paintHelper();
+        paintExportAll();
+      };
+    }
     if ($("export") && exportButton !== $("export")) {
       exportButton = $("export");
       exportButton.addEventListener("click", onExportClick);
@@ -2976,6 +3057,10 @@
     var list = readyToExport();
     var n = list.length;
     if (!n) return Promise.resolve(false);
+    if (window.TraicerPricing && !window.TraicerPricing.signedIn()) {
+      window.TraicerPricing.openModal("export");
+      return Promise.resolve(false);
+    }
     if (ensureCashier().balance() < n) {
       paintExportAll();
       return Promise.resolve(false);
@@ -3024,7 +3109,8 @@
           entry.lastExport = record;
           entry.lastOutcome = { collected: true };
           // Only a Video that was made collects its Token.
-          cashier.collect();
+          cashier.collect(1);
+          if (window.TraicerPricing) window.TraicerPricing.noteExport();
           entry.exportState = "done";
           var st = entryState(entry);
           if (st) {

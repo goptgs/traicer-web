@@ -165,7 +165,7 @@ test("T08-A waiting: no box over the picture, progress in the panel, dimmed Expo
   });
   expect(under).toBe(true);
   expectDimmed(await exportLook(page));
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   const marks = await page.evaluate(() => ({
     it: window.MarkingClip.marks["Impact Timing"].frame,
     hang: window.MarkingClip.hangTime.seconds,
@@ -189,7 +189,7 @@ test("T08-B the Traice is drawn from Impact Timing, Export is available", async 
   await marked(page);
   await expectFailedUndrawn(page);
   expectDimmed(await exportLook(page));
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   expect(downloads).toEqual([]);
 });
 
@@ -231,10 +231,10 @@ test("T08-free watching and re-traicing collect no Token and do not Export", asy
     window.__modelDelay = 1500;
   });
   await marked(page, true);
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   await expectFailedUndrawn(page);
-  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await expect(page.locator("#token-balance")).toHaveText("5 Tokens");
   expect(await page.locator("#clip-video").evaluate((video) => video.muted)).toBe(false);
   expect(downloads).toEqual([]);
 });
