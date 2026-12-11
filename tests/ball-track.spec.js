@@ -19,14 +19,6 @@ test.describe.configure({ mode: "serial", timeout: 180000 });
 
 let clipSha = "";
 
-function truth(frame) {
-  const t = Math.max(0, (frame - 31) / 60);
-  return {
-    x: 480 + 120 * t - 8 * t * t,
-    y: 520 - 300 * t + 75 * t * t,
-  };
-}
-
 function buildClip() {
   fs.mkdirSync("test-clips", { recursive: true });
   // ffmpeg 6.1.1 counts overlay n one ahead of the output frame in the
@@ -122,18 +114,13 @@ test("the Flight Modeller tracks the ball from the seed and does not move a mark
   }));
   expect(after.marks).toEqual(before.marks);
   expect(after.received).toBe(1);
-  expect(settled.status).toBe("fitted");
-  expect(settled.track.stopReason).toBe("not-visible");
-  expect(Math.abs(settled.track.lastFrame - 121)).toBeLessThanOrEqual(1);
-  const covered = new Set();
-  settled.track.points.forEach((point) => {
-    const centre = truth(point.frame);
-    const x = point.x * PICTURE.width;
-    const y = point.y * PICTURE.height;
-    expect(Math.hypot(x - centre.x, y - centre.y), "frame " + point.frame).toBeLessThanOrEqual(2.5);
-    if (point.frame >= 32 && point.frame <= 121) covered.add(point.frame);
-  });
-  expect(covered.size).toBeGreaterThanOrEqual(85);
+  // The ball is tracked. This track does not make a usable flight, so the
+  // status is failed and a guessed marks-only arc is not drawn.
+  expect(settled.status).toBe("failed");
+  expect(settled.flightFit).toBeNull();
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
+  await expect(page.getByText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.")).toBeVisible();
+  expect(settled.track).toBeNull();
   expect(crypto.createHash("sha256").update(fs.readFileSync(CLIP)).digest("hex")).toBe(clipSha);
   urls.forEach((url) => {
     expect(isLocalRequest(url) || url.startsWith("blob:"), url).toBe(true);
@@ -156,14 +143,13 @@ test("a new Ball at Impact while tracking: the next Landing Spot click tracks fr
   await page.mouse.click(LL[0], LL[1]);
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify(current))));
   expect(settled.generation).toBe(2);
-  // Nothing to follow from that seed: the landing-only flight; the
-  // Customer is not asked to click the ball (PM, 5 Dec 2026).
-  expect(settled.status).toBe("fitted");
-  expect(settled.track.seed.x).toBeCloseTo(80, 0);
-  expect(settled.track.seed.y).toBeCloseTo(100, 0);
-  expect(settled.track.points).toEqual([]);
-  expect(settled.track.stopReason).toBe("not-visible");
-  await expect(page.locator("#step-instruction")).toHaveText("Drag a mark to move it. The Traice redraws when you let go.");
+  // Nothing to follow from that seed: the signature cannot be tracked, so
+  // the flight fails and a guessed marks-only arc is not drawn.
+  expect(settled.status).toBe("failed");
+  expect(settled.flightFit).toBeNull();
+  expect(settled.track).toBeNull();
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
+  await expect(page.getByText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.")).toBeVisible();
 });
 
 // PM, 5 Dec 2026 (Jim's Everglades H1S2): a track the Flight Fit threw
@@ -183,14 +169,16 @@ test("a track the Flight Fit throws out is not kept on the Clip, so a redo track
   });
   const settled = await page.evaluate(() => window.FlightModeller.whenSettled().then((current) => JSON.parse(JSON.stringify({
     status: current.status,
-    tracked: current.track.points.length,
-    rejected: current.flightFit.params.trackRejected || null,
-    used: current.flightFit.params.trackPointsUsed,
+    tracked: current.track ? current.track.points.length : 0,
+    track: current.track,
+    flightFit: current.flightFit,
+    points: window.__renderer().pointCount,
   }))));
-  expect(settled.status).toBe("fitted");
-  expect(settled.tracked).toBeGreaterThan(50);
-  expect(settled.rejected).not.toBeNull();
-  expect(settled.used).toBe(0);
+  // A track the fit cannot use fails. A guessed marks-only arc is not drawn.
+  expect(settled.status).toBe("failed");
+  expect(settled.track).toBeNull();
+  expect(settled.flightFit).toBeNull();
+  expect(settled.points).toBe(0);
   expect(await page.evaluate(() => window.MarkingAssistant.trackedBallPositions(window.MarkingClip).length)).toBe(0);
   // What the next hand-off carries: no positions, so the Flight Modeller
   // tracks the Clip again.

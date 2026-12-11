@@ -452,19 +452,21 @@ test("S3-FlowV2: Ball at Impact, Landing Spot, Review & Adjust, Export on the Am
   expect(sha256(CLIP)).toBe(before);
 });
 
-test("S3-FlowV2: fewer than three tracked positions, the landing-only Traice; never asks for the ball", async ({ page }) => {
+test("S3-FlowV2: fewer than three tracked positions fails and does not draw a guessed arc", async ({ page }) => {
   await page.addInitScript(() => { window.__forceEmptyTrack = true; });
   await drive.openWithClip(page, CLIP);
   await stepTo(page, IT);
   await page.mouse.click(IBP[0], IBP[1]);
   await page.waitForFunction(() => window.MarkingClip.flow.step === 2);
   await page.mouse.click(LL[0], LL[1]);
-  await ready(page);
-  await expect(page.locator("#step-instruction")).toHaveText(REVIEW);
+  await page.waitForFunction(() => window.FlightModeller.current && window.FlightModeller.current.status === "failed", null, { timeout: 120000 });
+  expect(await page.evaluate(() => window.FlightModeller.current.flightFit)).toBeNull();
+  expect(await page.evaluate(() => window.FlightModeller.current.track)).toBeNull();
+  expect(await page.evaluate(() => window.__renderer().pointCount)).toBe(0);
+  await expect(page.locator("#traice g[data-role=core] line")).toHaveCount(0);
+  await expect(page.locator("#step-instruction")).toHaveText("This Traice couldn't be made from these marks. Move a mark, change the impact frame or change Hang Time.");
   await expect(page.locator("#step-fix")).toHaveCount(0);
   await expectExportTabNotYet(page);
-  const hang = await page.evaluate(() => window.Renderer.currentTraicer().handOff["Hang Time"]);
-  expect(hang.estimated).toBe(true);
   await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
 });
 
