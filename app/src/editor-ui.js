@@ -2197,12 +2197,16 @@
   // dialog.
   function startExport() {
     if (!state || exporting) return;
+    if (window.TraicerFlow && window.TraicerFlow.gateExport()) return;
     if (window.TraicerPricing && !window.TraicerPricing.signedIn()) {
       window.TraicerPricing.openModal("export");
       return;
     }
     var decision = currentAvailability();
     if (!decision.available) {
+      if (decision.reason === "no-token" && window.TraicerFlow && window.TraicerPricing.hasAccount && window.TraicerPricing.hasAccount() && window.TraicerFlow.gateNoTokens()) {
+        return;
+      }
       exportReason = decision.reason;
       exportReasonInputs = availabilityInputs();
       paintHelper();
@@ -2271,6 +2275,7 @@
       paintHelper();
       exporting = false;
       exported();
+      if (window.TraicerFlow) window.TraicerFlow.afterExport();
     }, function (reason) {
       // Never silent: every failure but a closed save dialog says so in
       // one line. No Token is collected on any of these paths.
@@ -2877,6 +2882,7 @@
       state = null;
     }
     session.clips.splice(index, 1);
+    if (window.TraicerFlow) window.TraicerFlow.recordSession();
     if (entry.tile && entry.tile.parentNode) entry.tile.parentNode.removeChild(entry.tile);
     entry.state = null;
     entry.traicer = null;
@@ -2936,6 +2942,7 @@
     };
     session.nextId += 1;
     session.clips.push(entry);
+    if (window.TraicerFlow) window.TraicerFlow.recordSession();
     return entry;
   }
 
@@ -3059,11 +3066,15 @@
     var list = readyToExport();
     var n = list.length;
     if (!n) return Promise.resolve(false);
+    if (window.TraicerFlow && window.TraicerFlow.gateExport()) return Promise.resolve(false);
     if (window.TraicerPricing && !window.TraicerPricing.signedIn()) {
       window.TraicerPricing.openModal("export");
       return Promise.resolve(false);
     }
     if (ensureCashier().balance() < n) {
+      if (window.TraicerFlow && window.TraicerPricing.hasAccount && window.TraicerPricing.hasAccount() && window.TraicerFlow.gateNoTokens()) {
+        return Promise.resolve(false);
+      }
       paintExportAll();
       return Promise.resolve(false);
     }
@@ -3219,7 +3230,16 @@
         };
       });
     },
-    unexportedMarks: unexportedMarks
+    unexportedMarks: unexportedMarks,
+    snapshot: function () {
+      return session.clips.filter(function (entry) { return entry.status === "ok" && entry.source; }).map(function (entry) {
+        return {
+          name: entry.name,
+          src: entry.source.src,
+          exported: !!entry.lastExport
+        };
+      });
+    }
   };
 
   window.__frameToX = frameToX;
