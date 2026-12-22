@@ -153,6 +153,32 @@ test("a magic link with no originating tab opens the export session and a downlo
   await expect(download.locator("#download-window")).toContainText("Save the traicer file.");
 });
 
+test("a same-tab magic link returns to the same clip and marks", async ({ page }) => {
+  await openGuest(page);
+  await page.locator("#step-forward").click();
+  await page.mouse.click(400, 280);
+  await expect.poll(() => page.evaluate(() => window.MarkingClip.marks["Initial Ball Position"])).not.toBeNull();
+  const before = await page.evaluate(() => window.MarkingClip.marks);
+  await forceExport(page);
+  await page.evaluate(() => {
+    window.supabase = {
+      createClient: () => ({
+        auth: { signInWithOtp: async () => ({ error: null }) },
+      }),
+    };
+  });
+  await page.locator("#magic-email").fill("sametab@example.com");
+  await page.locator("#magic-send").click();
+  await expect(page.locator("#magic-status")).toContainText("Check your inbox for your magic link.");
+  const token = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("traicer.magic") || "{}"))[0]);
+  await page.goto("/?magic=" + encodeURIComponent(token));
+  await expect(page.locator("#screen-editor")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator("#screen-editor").getByText("c1382.mp4")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.MarkingClip && window.MarkingClip.marks["Initial Ball Position"])).toEqual(before["Initial Ball Position"]);
+  await expect.poll(() => page.evaluate(() => window.MarkingClip && window.MarkingClip.marks["Impact Timing"])).toEqual(before["Impact Timing"]);
+  await expect.poll(() => page.evaluate(() => window.TraicerPricing.hasAccount())).toBe(true);
+});
+
 test("guest upload has no Sign Up control", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#upload")).toBeVisible();

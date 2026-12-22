@@ -1,5 +1,9 @@
 # Changelog
 
+## A magic-link return reopens the same clip and marks (22 Dec 2026)
+
+After Export asked for the magic link, the same tab came back to the upload screen. The clip, marks, and Hang Time were saved, but the return did not reopen them. A successful return now opens that saved editor again.
+
 ## A track of 4 points may lead the Flight Fit again (21 Dec 2026)
 
 The Boardman clip was followed for 5 frames and then refused, because a leading track needed 8 points. The leading-track count is 4 again, the rule that fitted that clip on the 5 Dec editor. The signature tracker, the other lead checks, magic-link export, and the square mark are unchanged.

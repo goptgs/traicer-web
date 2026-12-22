@@ -274,7 +274,7 @@
     recordSession();
     var sameTab = record.tab && record.tab === exportTabId();
     if (sameTab) {
-      returnToEditor();
+      reopenSavedEditor();
       paintSessionsEntry();
       if (record.resumeExport) resumeExportSoon();
       return true;
@@ -308,7 +308,7 @@
       window.open(location.origin + location.pathname + "?download=1", "traicer-download");
     }
     if (!next) {
-      returnToEditor();
+      reopenSavedEditor();
       if (resumeExport) resumeExportSoon();
     }
   }
@@ -699,6 +699,14 @@
 
   function openDaySession() {
     return openSavedClips(activeClips());
+  }
+
+  function reopenSavedEditor() {
+    if (document.getElementById("screen-editor")) {
+      returnToEditor();
+      return;
+    }
+    resumeActiveSession();
   }
 
   function resumeActiveSession() {
