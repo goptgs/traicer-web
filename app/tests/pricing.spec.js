@@ -35,11 +35,21 @@ async function openGuest(page) {
 }
 
 async function finishMagicLink(page, email) {
+  await page.evaluate(() => {
+    window.supabase = {
+      createClient: () => ({
+        auth: { signInWithOtp: async () => ({ error: null }) },
+      }),
+    };
+  });
   await page.locator("#magic-email").fill(email);
   await page.locator("#magic-send").click();
-  await expect(page.locator("#local-magic-link")).toBeVisible();
+  await expect(page.locator("#magic-status")).toContainText("Check your inbox for your magic link.");
+  const token = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("traicer.magic") || "{}"))[0]);
   const popupPromise = page.waitForEvent("popup");
-  await page.locator("#local-magic-link").click();
+  await page.evaluate((magic) => {
+    window.open(location.origin + location.pathname + "?magic=" + encodeURIComponent(magic), "_blank");
+  }, token);
   const popup = await popupPromise;
   await popup.waitForURL(/magic=/);
   await expect.poll(() => page.evaluate(() => window.TraicerPricing.hasAccount())).toBe(true);
