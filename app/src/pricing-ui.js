@@ -112,6 +112,10 @@
     badge.addEventListener("click", function (event) {
       event.preventDefault();
       event.stopPropagation();
+      if (currentAccount() && window.TraicerFlow && window.TraicerFlow.openAccountPlaceholder) {
+        window.TraicerFlow.openAccountPlaceholder();
+        return;
+      }
       openModal("plan");
     });
     paint();
@@ -141,6 +145,10 @@
   }
 
   function openModal(reason) {
+    if (reason === "export" && window.TraicerFlow && window.TraicerFlow.askMagicLink) {
+      window.TraicerFlow.askMagicLink();
+      return;
+    }
     closeModal();
     ensureBadge();
     var modal = document.createElement("div");
@@ -191,11 +199,11 @@
     }
 
     card.appendChild(note("Free: up to 10 exported traicers per month.", "plan-free"));
-    card.appendChild(button("Upgrade to PowerUser, $29 a year", "upgrade-poweruser", function () { choose("poweruser", "year"); }));
+    card.appendChild(button("Upgrade to PowerUser, $29 a year", "upgrade-poweruser", function () { startCheckout("poweruser"); }));
     card.appendChild(note("PowerUser: all-you-can-eat traicing for $29 a year.", "plan-poweruser"));
     var current = currentAccount();
     if (!current || current.plan === "free") {
-      card.appendChild(button("Top-Up, $4.99 per 100 export Tokens", "topup-100", function () { choose("topup100"); }));
+      card.appendChild(button("Top-Up, $4.99 per 100 export Tokens", "topup-100", function () { startCheckout("topup100"); }));
     }
     card.appendChild(button("Downgrade to Free", "downgrade-free", function () { choose("free"); }));
 
@@ -233,8 +241,31 @@
     pricing().claimHostGrants(data, value);
     writeStore();
     paint();
-    openModal("plan");
+    if (window.TraicerFlow && window.TraicerFlow.paintSessionsEntry) window.TraicerFlow.paintSessionsEntry();
     if (window.TraicerPricing && window.TraicerPricing.onWallet) window.TraicerPricing.onWallet();
+  }
+
+  function signOut() {
+    var data = readStore();
+    data.sessionEmail = null;
+    writeStore();
+    guest = null;
+    paint();
+    if (window.TraicerPricing && window.TraicerPricing.onWallet) window.TraicerPricing.onWallet();
+  }
+
+  function startCheckout(offer) {
+    if (!currentAccount()) {
+      if (window.TraicerFlow && window.TraicerFlow.askMagicLink) window.TraicerFlow.askMagicLink();
+      else openModal("plan");
+      return;
+    }
+    closeModal();
+    if (window.TraicerFlow && window.TraicerFlow.openCheckout) {
+      window.TraicerFlow.openCheckout(offer, "account");
+      return;
+    }
+    choose(offer, offer === "poweruser" ? "year" : null);
   }
 
   function choose(offer, period) {
@@ -255,7 +286,6 @@
       guest.topupTokens = account.topupTokens;
     }
     paint();
-    openModal("plan");
     if (window.TraicerPricing && window.TraicerPricing.onWallet) window.TraicerPricing.onWallet();
   }
 
@@ -302,6 +332,10 @@
     balance: balance,
     spend: spend,
     signedIn: signedIn,
+    hasAccount: function () { return !!currentAccount(); },
+    signIn: signUp,
+    signOut: signOut,
+    applyOffer: function (offer, period) { choose(offer, period); },
     openModal: openModal,
     closeModal: closeModal,
     noteExport: noteExport,
@@ -312,6 +346,13 @@
     wallet: wallet,
     onWallet: null,
   };
+
+  window.addEventListener("storage", function (event) {
+    if (event.key !== pricing().STORE) return;
+    store = null;
+    paint();
+    if (window.TraicerPricing && window.TraicerPricing.onWallet) window.TraicerPricing.onWallet();
+  });
 
   captureInvite();
 }());

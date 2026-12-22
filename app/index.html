@@ -506,6 +506,7 @@
       </div>
     </main>
   </template>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script>
     function loadLocalScript(url) {
       var xhr = new XMLHttpRequest();
@@ -535,6 +536,7 @@
     loadLocalScript("src/exporter.js");
     loadLocalScript("src/pricing-ui.js");
     loadLocalScript("src/editor-ui.js");
+    loadLocalScript("src/early-flow.js");
 
     var clipFile = document.createElement("input");
     clipFile.type = "file";
@@ -648,6 +650,9 @@
       pick: function () {
         clipFile.value = "";
         clipFile.click();
+      },
+      arrive: function (ready) {
+        arrived({ batch: { failed: [] } }, ready);
       }
     };
 
