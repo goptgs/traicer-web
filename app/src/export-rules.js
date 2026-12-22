@@ -100,7 +100,12 @@
     var traicer = state && state.traicer;
     var lastExport = state && state.lastExport;
     if (!traicer) return null;
-    if (lastExport && lastExport.key === traicerKey(traicer)) return UNCHANGED;
+    var vertical = !!(state && state.vertical);
+    if (lastExport && lastExport.key === traicerKey(traicer)) {
+      if (vertical && !lastExport.vertical) return "Uses 1 Token";
+      return UNCHANGED;
+    }
+    if (vertical) return "Uses 2 Tokens";
     return USES_TOKEN;
   }
 
@@ -122,10 +127,14 @@
     if (!traicer) {
       return { available: false, collects: false, reason: "no-traicer" };
     }
-    if (lastExport && lastExport.key === traicerKey(traicer)) {
+    if (lastExport && lastExport.key === traicerKey(traicer) && !(input.cost === 1 && input.verticalAdd)) {
       return { available: true, collects: false, reason: null };
     }
-    if (balance >= 1) {
+    var cost = typeof input.cost === "number" ? input.cost : 1;
+    if (cost <= 0) {
+      return { available: true, collects: false, reason: null };
+    }
+    if (balance >= cost) {
       return { available: true, collects: true, reason: null };
     }
     return { available: false, collects: true, reason: "no-token" };

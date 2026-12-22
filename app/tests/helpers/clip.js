@@ -47,6 +47,7 @@ async function uploadChooser(page) {
 }
 
 async function openWithClip(page, file) {
+  await page.addInitScript(() => { window.__pricingSignedIn = "existing-test@traicer.local"; });
   await page.goto("/");
   const fc = await uploadChooser(page);
   await fc.setFiles(file);

@@ -420,6 +420,11 @@
     var tools = root.document.getElementById("frame-step");
     (tools || wordmark).insertAdjacentElement("afterend", button);
     (pill || wordmark).insertAdjacentElement("afterend", balance);
+    if (pill) {
+      pill.setAttribute("x", "1008");
+      pill.setAttribute("width", "252");
+    }
+    balance.setAttribute("x", "1134");
   }
 
   function setNone() {

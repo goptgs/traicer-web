@@ -10,7 +10,6 @@ const { ensureC1382 } = require('../test/make-clips');
 // Token balance. DOM order follows the frame.
 const EDITOR_TEXT = [
   'TrAIcer',
-  '10 Tokens',
   'Ready',
   'c1382.mp4',
   'Frame 1',
@@ -70,6 +69,8 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   await loadFontsAndStills(page);
 
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
+  await expect(page.locator('#plan-name')).toHaveText('Free');
+  await expect(page.locator('#token-balance')).toHaveText('10 Tokens');
   const extra = EDITOR_TEXT.filter((value, index, all) => all.indexOf(value) !== index);
   expect(extra).toEqual(['Export']);
   expect(EDITOR_TEXT.filter((value) => value === 'c1382.mp4')).toHaveLength(1);
@@ -138,7 +139,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
 
   // T-02a: one hidden file input, outside the editor, and the Customer's
   // Clip; the other two are the (hidden) Hang Time and Fade off after fields.
-  expect(await page.locator('input').count()).toBe(3);
+  expect(await page.locator('input').count()).toBe(4);
   expect(await page.locator('form').count()).toBe(0);
   const clipFile = page.locator('#clip-file');
   await expect(clipFile).toHaveAttribute('type', 'file');
@@ -149,7 +150,7 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   expect(await page.locator('video').count()).toBe(1);
   // Frame back, play/pause, frame forward and Export; four tabs. No Sound
   // toggle; Hang Time and Fade off after come with a Traice.
-  expect(await page.getByRole('button').count()).toBe(4);
+  expect(await page.getByRole('button').count()).toBe(5);
   expect(await page.getByRole('tab').count()).toBe(4);
 
   await page.screenshot({
@@ -228,4 +229,5 @@ assert colors == {(7, 21, 38)}
   expect(filePicker).toBe(true);
   expect(page.url()).toBe('http://127.0.0.1:4173/');
   await expect(page.locator('#screen-editor svg text')).toHaveText(EDITOR_TEXT);
+  await expect(page.locator('#token-balance')).toHaveText('10 Tokens');
 });

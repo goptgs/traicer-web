@@ -19,7 +19,10 @@
   <header class="site-header">
     <div class="wrap header-bar">
       <p class="wordmark">Tr<span>AI</span>cer</p>
-      <a class="button" href="/app/">Try the app</a>
+      <nav class="top-nav" aria-label="Site">
+        <a href="#pricing">Pricing Plans</a>
+        <a class="button" href="/app/">Try the app</a>
+      </nav>
     </div>
   </header>
 
@@ -69,6 +72,28 @@
         <p>A clean Traice on the Traicer you keep.</p>
       </li>
     </ul>
+
+    <section class="pricing" id="pricing" aria-labelledby="pricing-heading">
+      <h2 id="pricing-heading">Pricing Plans</h2>
+      <p class="pricing-note">Free includes up to 10 exported traicers per month. Tweaks, adjustments, redoes, and previews do not use an export. An export is used only when you download a result you like. A landscape Export of a Traicer uses 1 Token. Adding vertical uses 1 more. Plan Tokens reset each month. Top-up Tokens do not expire.</p>
+      <ul class="plan-list">
+        <li class="plan-card" data-plan="free">
+          <h3>Free</h3>
+          <p>Up to 10 exported traicers per month</p>
+          <p>$0</p>
+        </li>
+        <li class="plan-card" data-plan="poweruser">
+          <h3>PowerUser</h3>
+          <p>All-you-can-eat traicing</p>
+          <p>$29 a year</p>
+        </li>
+      </ul>
+      <h3>Top-Up</h3>
+      <ul class="plan-list topups">
+        <li class="plan-card" data-pack="100">For a Free account: $4.99 per 100 export Tokens</li>
+      </ul>
+      <p class="pricing-note">An invite gives both people the Free export allowance of 10 Tokens when the friend makes a first Export.</p>
+    </section>
 
     <section class="how" aria-labelledby="how-heading">
       <h2 id="how-heading">How it works</h2>
