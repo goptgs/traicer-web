@@ -7,8 +7,12 @@
 1. Read this file.
 2. Read the handover index: [docs/README.md](../README.md).
 3. Read the current spec, **v7**: [docs/spec/README.md](../spec/README.md), then `v7/ENTITY.md` and `v7/FLOWS.md`.
-4. Read the skills: [skills/product-manager](../../skills/product-manager/SKILL.md) and [skills/bot-team-product-build](../../skills/bot-team-product-build/SKILL.md). [skills/domain-storytelling](../../skills/domain-storytelling/SKILL.md) covers the domain stories.
+4. Read the skills: [skills/product-manager](../../skills/product-manager/SKILL.md) and [skills/bot-team-product-build](../../skills/bot-team-product-build/SKILL.md). [skills/domain-storytelling](../../skills/domain-storytelling/SKILL.md) covers the domain stories. All ten skills are indexed in [skills/README.md](../../skills/README.md).
 5. Read the provider inventory: [PROVIDERS.md](PROVIDERS.md).
+6. Read the product context: [CONTEXT.md](CONTEXT.md) (positioning, locked UI rulings, test rig, open decisions).
+7. To set up the whole team, use the role briefs: [TEAM-BRIEFS.md](TEAM-BRIEFS.md).
+8. Read the rest of the package: the Designer's Story 3 frames in [docs/design/story3/](../design/story3/README.md), the [AI Skill package UX and decisions](../skill-package/UX-AND-DECISIONS.md), and the [early cost profile and pricing](../product/COST-PROFILE-AND-PRICING.md).
+9. Load all ten skills listed in [skills/README.md](../../skills/README.md). `simplified-technical-english` needs Jim's private licensed PDF, uploaded privately into Grok Build and never committed here.
 
 ## The role
 

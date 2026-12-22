@@ -21,7 +21,12 @@ The code is in this repo, `goptgs/traicer-web`. The product material that used t
 | [docs/tests/](tests/README.md) | Evidence images for the Amelia H2S1 slice and its fix. |
 | [docs/handover/PM-SETUP.md](handover/PM-SETUP.md) | **DRAFT for Jim's review.** Setup instructions for a replacement TrAIcer PM agent. |
 | [docs/handover/PROVIDERS.md](handover/PROVIDERS.md) | **DRAFT for Jim's review.** Plugins and third-party providers the new PM takes responsibility for. |
-| [skills/](../skills/README.md) | Product Manager, bot-team product build and Domain Storytelling skills (plain Markdown). |
+| [docs/handover/TEAM-BRIEFS.md](handover/TEAM-BRIEFS.md) | Role briefs for all six team agents (PM, Builder, Architect, Designer, Growth, Market Researcher), with an all-team onboarding checklist. |
+| [docs/handover/CONTEXT.md](handover/CONTEXT.md) | Product context that used to live only in memory: competitive positioning, locked UI interaction rulings (4–6 Dec 2026), Jim's filming and test rig, and open decisions waiting on Jim. |
+| [docs/design/story3/](design/story3/README.md) | The Designer's Story 3 UI frames the v7 spec refers to (the spec names them by their old path `/workspace/traicer-customer-ui/story3/`). |
+| [docs/skill-package/UX-AND-DECISIONS.md](skill-package/UX-AND-DECISIONS.md) | AI Skill package: UX flows on Miro, Jim's approved direction, PM defaults and design decisions. Parked until after web launch. |
+| [docs/product/COST-PROFILE-AND-PRICING.md](product/COST-PROFILE-AND-PRICING.md) | Early cost profile (26 Nov 2026), draft tiers (since superseded by the Token plans), the Mac encoder decision, and the launch offer. |
+| [skills/](../skills/README.md) | All ten team skills (plain Markdown): Product & Build, Domain Modelling, Growth & Marketing, and Writing. The licensed ASD-STE100 PDF is not in the repo; see the skills README. |
 
 ## Code branches and pull requests
 
