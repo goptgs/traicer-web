@@ -108,17 +108,16 @@ test("invite grants the Free export allowance to both people after the friend fi
   assert.equal(friend.topupTokens, 10);
 });
 
-test("landing page names Pricing Plans and the launch Token amounts", () => {
+test("logged-out home has one next action and the traicing words", () => {
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../index.html"), "utf8");
-  assert.match(html, /Pricing Plans/);
-  assert.match(html, /Up to 10 exported traicers per month/);
-  assert.match(html, /All-you-can-eat traicing/);
-  assert.match(html, /\$29 a year/);
-  assert.match(html, /\$4\.99 per 100 export Tokens/);
-  assert.equal(html.includes("Pro"), false);
-  assert.equal(html.includes("Studio"), false);
-  assert.equal(html.includes("25 Tokens"), false);
-  assert.equal(html.includes("300 Tokens"), false);
+  assert.match(html, /Start traicing\./);
+  assert.match(html, /Make a traicer of your golf shot/);
+  assert.equal((html.match(/Try the app/g) || []).length, 1);
+  assert.match(html, /href="\/app\/"/);
+  assert.equal(html.includes("Pricing Plans"), false);
+  assert.equal(html.includes("Send link"), false);
+  assert.equal(html.includes("How it works"), false);
+  assert.equal(html.includes("Who it's for"), false);
   assert.equal(html.includes("Credit"), false);
-  assert.equal(/\btracing\b|\btracer\b|\btraced\b/.test(html.replace(/golf shot tracer/g, "")), false);
+  assert.equal(/\btracing\b|\btracer\b|\btraced\b/.test(html), false);
 });

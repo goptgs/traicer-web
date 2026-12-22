@@ -118,18 +118,10 @@ body {
   margin: 4px 0 0;
 }
 
-.wordmark {
-  margin: 0;
-  color: var(--core);
-  font-family: Rajdhani, sans-serif;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1;
-}
-
-.wordmark span {
-  color: var(--ice);
+.brand-mark {
+  display: block;
+  width: 40px;
+  height: 40px;
 }
 
 .main {
@@ -168,6 +160,14 @@ h1 {
 
 .hero-cta {
   margin-top: 22px;
+}
+
+.clip-note {
+  max-width: 36em;
+  margin: 12px 0 0;
+  color: var(--frost);
+  font-size: 14px;
+  line-height: 1.4;
 }
 
 .button {
@@ -484,10 +484,6 @@ h1 {
 }
 
 @media (max-width: 420px) {
-  .wordmark {
-    font-size: 24px;
-  }
-
   .button {
     padding: 0 12px;
     font-size: 16px;

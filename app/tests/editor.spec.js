@@ -6,10 +6,9 @@ const { ensureC1382 } = require('../test/make-clips');
 
 // Flow v2 (PM, 5 Dec 2026; editor v2 mockup): four tabs on the top edge
 // of the picture (1 Ball at Impact, 2 Landing Spot, 3 Review & Adjust,
-// 4 Export), none checked; the header has only the wordmark and the
+// 4 Export), none checked; the header has only the square mark and the
 // Token balance. DOM order follows the frame.
 const EDITOR_TEXT = [
-  'TrAIcer',
   'Ready',
   'c1382.mp4',
   'Frame 1',
@@ -81,25 +80,20 @@ test('S3-Editor and C1: UPLOAD opens the chooser and shows the editor, no Token'
   }
 
   const wordmark = await page.locator('#editor-wordmark').evaluate((el) => ({
-    text: el.textContent,
+    tag: el.tagName.toLowerCase(),
+    href: el.getAttribute('href'),
+    label: el.getAttribute('aria-label'),
     role: el.getAttribute('role'),
     inLink: !!el.closest('a'),
     inButton: !!el.closest('button, [role="button"]'),
-    spans: [...el.querySelectorAll('tspan')].map((span) => ({
-      text: span.textContent,
-      fill: span.getAttribute('fill'),
-    })),
   }));
   expect(wordmark).toEqual({
-    text: 'TrAIcer',
+    tag: 'image',
+    href: 'media/square-v2.png',
+    label: 'TrAIcer',
     role: null,
     inLink: false,
     inButton: false,
-    spans: [
-      { text: 'Tr', fill: '#FFFFFF' },
-      { text: 'AI', fill: '#2EE8FF' },
-      { text: 'cer', fill: '#FFFFFF' },
-    ],
   });
 
   // The clip rail names the Clip by its file name (PM, 5 Dec 2026).
