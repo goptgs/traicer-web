@@ -31,7 +31,7 @@ A copy of SINGLE-CLIP-TESTS.md is also on the separate branch `docs/single-clip-
 | [earlier/domain_story.svg](earlier/domain_story.svg) | Early domain story: from footage to a shareable traced shot. |
 | [earlier/STORY-1-BOARD.txt](earlier/STORY-1-BOARD.txt), [earlier/STORY-2-BOARD.txt](earlier/STORY-2-BOARD.txt) | Notes on where Stories 1 and 2 sit on the Miro board and which scripts drew them. |
 
-The live domain story board is on Miro (board id `uXjVEJMNAWk`).
+The live domain story board is on Miro: [TrAIcer Domain Storytelling board](https://miro.com/app/board/uXjVEJMNAWk=/) (board id `uXjVEJMNAWk`).
 
 ## Left on the PM's computer, not committed
 
