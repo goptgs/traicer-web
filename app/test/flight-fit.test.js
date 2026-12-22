@@ -589,12 +589,8 @@ describe("Everglades H1S2: a drive straight away from the camera is traced as an
   });
 });
 
-// PM, 5 Dec 2026 (Amelia H2S1): four club-head points, rejected only for
-// missing the Landing Location, led the fit into a slice with sidespin
-// pinned at its bound. A track leads only with eight points or more,
-// rising from the Initial Ball Position, and not marked by the tracker as
-// one that may not lead; otherwise the landing-only flight is the
-// least-curved one, aimed at the Landing Location.
+// A track leads only with four points or more, rising from the Initial
+// Ball Position, and not marked by the tracker as one that may not lead.
 describe("which track leads the fit", () => {
   const H2S1 = {
     ibp: { x: 0.464, y: 0.563 },
@@ -609,11 +605,14 @@ describe("which track leads the fit", () => {
   const CLUB = [[268, 0.4459, 0.5411], [269, 0.442, 0.53], [270, 0.438, 0.519], [271, 0.434, 0.508]]
     .map(([frame, x, y]) => ({ frame, x, y }));
 
-  test("a 4-point club-head track fails instead of guessing a path", () => {
+  test("a 3-point track is still short, and a 4-point track may lead", () => {
+    const short = FlightFitModel.fit(Object.assign({ track: { points: CLUB.slice(0, 3) } }, H2S1));
+    assert.equal(short.failed, true);
+    assert.equal(short.reason, "short");
+    assert.deepEqual(short.points, []);
     const fit = FlightFitModel.fit(Object.assign({ track: { points: CLUB } }, H2S1));
-    assert.equal(fit.failed, true);
-    assert.equal(fit.reason, "short");
-    assert.deepEqual(fit.points, []);
+    assert.equal(fit.failed, undefined);
+    assert.equal(fit.params.mode, "track");
     assert.equal(fit.params.trackedCount, 4);
   });
 

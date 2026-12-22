@@ -148,7 +148,7 @@
     // A track leads the Flight Path fit only with this many points, rising
     // from the mark: its first point above the mark and no farther to the
     // side than this share of its rise (a club head swings off sideways).
-    leadPoints: 8,
+    leadPoints: 4,
     // The picture around a first launch point the ball is measured in
     // (share of the height either side).
     launchReach: 0.2,

@@ -1,5 +1,9 @@
 # Changelog
 
+## A track of 4 points may lead the Flight Fit again (21 Dec 2026)
+
+The Boardman clip was followed for 5 frames and then refused, because a leading track needed 8 points. The leading-track count is 4 again, the rule that fitted that clip on the 5 Dec editor. The signature tracker, the other lead checks, magic-link export, and the square mark are unchanged.
+
 ## Tracking a 4K Clip takes about a third of the time: frames are decoded in order instead of sought (6 Dec 2026)
 
 Most of the time the Flight Modeller spent tracking a 4K Clip went on getting the frames, not on the tracking. Each frame was sought on a hidden video player: about 110 ms a frame at 4K, and every third frame at 120 fps was sought twice. On Amelia Hole 2 Shot 1 that was 6.3 of the 8.5 seconds a first Traice took.

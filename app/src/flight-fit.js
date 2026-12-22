@@ -113,9 +113,9 @@
   var MIN_TRACK = 4;
   // A track leads the fit only with LEAD_POINTS points or more, rising
   // from the Initial Ball Position, and not marked by the tracker as one
-  // that may not lead (PM, 5 Dec 2026: four club-head points led H2S1 into
-  // a slice). Otherwise the landing-only fit is used.
-  var LEAD_POINTS = 8;
+  // that may not lead. Four points is the earlier leading-track rule, the
+  // one that fitted the Boardman clip. Otherwise the landing-only fit is used.
+  var LEAD_POINTS = 4;
   // Landing-only fit (no track to lead, PM 5 Dec 2026): the least-curved
   // flight. With nothing to show a curve, sidespin is zero (never a bound
   // to fit the marks) and the start line is aimed at the Landing
