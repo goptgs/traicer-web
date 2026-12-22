@@ -175,6 +175,7 @@
   function askMagicLink() {
     markExportTab();
     pendingExport = true;
+    saveExportSession();
     var card = openCard("magic-gate", "Export");
     title(card, "Export");
     card.appendChild(note("You have 10 free export tokens.", "magic-tokens"));
@@ -225,6 +226,7 @@
     };
     writeMagic(pending);
     markExportTab();
+    saveExportSession();
 
     if (mailConfigured()) {
       setMagicStatus("Sending your magic link.");
@@ -293,13 +295,10 @@
   }
 
   function resumeExportSoon() {
+    // A save dialog opens only inside the Customer's own Export click.
+    // After the magic link, leave that click for them.
     pendingExport = false;
-    window.setTimeout(function () {
-      var buttonEl = document.getElementById("export");
-      if (!buttonEl || !document.getElementById("screen-editor")) return;
-      if (buttonEl.getAttribute("aria-disabled") !== "false") return;
-      buttonEl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    }, 0);
+    returnToEditor();
   }
 
   function openCannotReturn(resumeExport) {
@@ -453,10 +452,44 @@
         if (!live[name]) kept[name].deleted = true;
       });
     }
-    day.clips = Object.keys(kept).map(function (name) { return kept[name]; });
+    day.clips = Object.keys(kept).map(function (name) {
+      var clip = kept[name];
+      snap.forEach(function (liveClip) {
+        if (liveClip.name === name && liveClip.work) clip.work = liveClip.work;
+      });
+      return clip;
+    });
     writeDay(day);
     persistBlobs(snap);
     paintSessionsEntry();
+  }
+
+  function saveExportSession() {
+    if (!window.TraicerClips || !window.TraicerClips.snapshot) return;
+    if (!document.getElementById("screen-editor")) return;
+    var snap = window.TraicerClips.snapshot();
+    var store = storage();
+    if (store) {
+      store.setItem("traicer.exportSession", JSON.stringify({
+        date: todayKey(),
+        clips: snap.map(function (clip) {
+          return { name: clip.name, deleted: false, exported: !!clip.exported, work: clip.work || null };
+        })
+      }));
+    }
+    persistBlobs(snap, true);
+  }
+
+  function readExportSession() {
+    var store = storage();
+    if (!store) return [];
+    try {
+      var data = JSON.parse(store.getItem("traicer.exportSession") || "null");
+      if (!data || data.date !== todayKey() || !data.clips) return [];
+      return data.clips.filter(function (clip) { return !clip.deleted; });
+    } catch (err) {
+      return [];
+    }
   }
 
   function openDb() {
@@ -475,15 +508,15 @@
     });
   }
 
-  function persistBlobs(snap) {
-    if (!signedIn()) return;
+  function persistBlobs(snap, force) {
+    if (!force && !signedIn()) return;
     snap.forEach(function (clip) {
       if (!clip.src) return;
       fetch(clip.src).then(function (res) { return res.blob(); }).then(function (blob) {
         return openDb().then(function (db) {
           return new Promise(function (resolve, reject) {
             var tx = db.transaction("clips", "readwrite");
-            tx.objectStore("clips").put({ blob: blob, name: clip.name, date: todayKey() }, todayKey() + ":" + clip.name);
+            tx.objectStore("clips").put({ blob: blob, name: clip.name, date: todayKey(), work: clip.work || null }, todayKey() + ":" + clip.name);
             tx.oncomplete = function () { resolve(); };
             tx.onerror = function () { reject(tx.error); };
           });
@@ -501,6 +534,21 @@
         req.onerror = function () { reject(req.error); };
       });
     });
+  }
+
+  function loadBlobSoon(name) {
+    var tries = 0;
+    function attempt() {
+      return loadBlob(name).then(function (record) {
+        if (record && record.blob) return record;
+        tries += 1;
+        if (tries >= 8) return record;
+        return new Promise(function (resolve) {
+          window.setTimeout(resolve, 150);
+        }).then(attempt);
+      });
+    }
+    return attempt();
   }
 
   function activeClips() {
@@ -617,21 +665,27 @@
     }
   }
 
-  function openDaySession() {
-    var clips = activeClips();
+  function openSavedClips(clips) {
     if (!clips.length) return Promise.resolve();
     if (document.getElementById("screen-editor") && window.TraicerClips && window.TraicerClips.list().length) {
+      clips.forEach(function (clip) {
+        if (clip.work && window.TraicerClips.restoreWork) window.TraicerClips.restoreWork(clip.name, clip.work);
+      });
       returnToEditor();
       return Promise.resolve();
     }
     var chain = Promise.resolve();
     clips.forEach(function (clip) {
       chain = chain.then(function () {
-        return loadBlob(clip.name).then(function (record) {
+        return loadBlobSoon(clip.name).then(function (record) {
           if (!record || !record.blob || !window.ClipIntake) return null;
           var file = new File([record.blob], clip.name, { type: record.blob.type || "video/mp4" });
           return window.ClipIntake.prepare(file, Date.now()).then(function (ready) {
             if (window.TraicerIntake && window.TraicerIntake.arrive) window.TraicerIntake.arrive(ready);
+            var work = clip.work || (record && record.work);
+            if (work && window.TraicerClips && window.TraicerClips.restoreWork) {
+              window.TraicerClips.restoreWork(clip.name, work);
+            }
             return ready;
           });
         });
@@ -643,14 +697,18 @@
     });
   }
 
+  function openDaySession() {
+    return openSavedClips(activeClips());
+  }
+
   function resumeActiveSession() {
     if (document.getElementById("screen-editor")) {
       returnToEditor();
-      resumeExportSoon();
       return;
     }
-    if (signedIn() && activeClips().length) {
-      openDaySession().then(function () { resumeExportSoon(); });
+    var clips = signedIn() && activeClips().length ? activeClips() : readExportSession();
+    if (clips.length) {
+      openSavedClips(clips);
       return;
     }
     returnToEditor();
