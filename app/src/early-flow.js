@@ -338,25 +338,30 @@
       card.appendChild(button("Pay", "checkout-pay", payCheckout));
     }
     card.appendChild(button("Cancel", "checkout-cancel", cancelCheckout));
-    card.appendChild(note("Checkout is in test mode. Stripe Checkout stays unwired until a publishable key and a session endpoint exist.", "checkout-unwired"));
+    card.appendChild(note("Pay opens Stripe test checkout. Tokens or PowerUser arrive only after payment succeeds.", "checkout-unwired"));
   }
 
   function payCheckout() {
-    if (!signedIn() || !walletUi() || !walletUi().applyOffer) {
+    if (!signedIn() || !checkoutOffer) {
       cancelCheckout();
       return;
     }
-    var offer = checkoutOffer;
-    var from = checkoutFrom;
-    if (!offer) return;
-    walletUi().applyOffer(offer, offer === "poweruser" ? "year" : null);
-    closeOverlay("checkout-placeholder");
-    if (from === "account") {
-      openAccountPlaceholder();
+    var status = document.getElementById("checkout-status");
+    if (!status) {
+      status = note("Opening Stripe test checkout.", "checkout-status");
+      var overlay = document.getElementById("checkout-placeholder");
+      var card = overlay && overlay.firstElementChild;
+      if (card) card.appendChild(status);
+    } else {
+      status.textContent = "Opening Stripe test checkout.";
+    }
+    if (!window.TraicerCheckout || !window.TraicerCheckout.start) {
+      status.textContent = "Checkout could not start.";
       return;
     }
-    returnToEditor();
-    resumeExportSoon();
+    window.TraicerCheckout.start(checkoutOffer).catch(function () {
+      status.textContent = "Checkout could not start.";
+    });
   }
 
   function cancelCheckout() {

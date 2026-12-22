@@ -78,7 +78,26 @@ test("magic link signs in, and Account and checkout stay functional placeholders
   await expect(page.locator("#account-tokens")).toContainText("10 Tokens");
   await page.locator("#account-buy").click();
   await page.locator("#checkout-topup").click();
+  await page.route("**/functions/v1/create-checkout-session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ url: "https://checkout.stripe.test/session", sessionId: "cs_test_topup" }),
+    });
+  });
+  await page.evaluate(() => { window.__traicerCheckoutNoRedirect = true; });
   await page.locator("#checkout-pay").click();
+  await expect(page.locator("#token-balance")).toHaveText("10 Tokens");
+  await page.evaluate(() => {
+    window.TraicerCheckout.applyGrant({
+      status: "granted",
+      offer: "topup100",
+      sessionId: "cs_test_topup",
+      email: "early@example.com",
+    });
+  });
+  await expect(page.locator("#token-balance")).toHaveText("110 Tokens");
+  await page.locator("#checkout-cancel").click();
   await expect(page.locator("#account-tokens")).toContainText("110 Tokens");
   await page.locator("#account-back").click();
   await expect(page.locator("#screen-sessions")).toBeVisible();
