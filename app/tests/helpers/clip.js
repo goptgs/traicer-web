@@ -57,7 +57,9 @@ async function openWithClip(page, file) {
 }
 
 function isLocalRequest(url) {
-  return url.startsWith("http://127.0.0.1:4173/") || url.startsWith("blob:http://127.0.0.1:4173/");
+  return url.startsWith("http://127.0.0.1:4173/")
+    || url.startsWith("blob:http://127.0.0.1:4173/")
+    || url === "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js";
 }
 
 module.exports = { openWithClip, uploadChooser, isLocalRequest };

@@ -6,7 +6,6 @@ const { openWithClip, uploadChooser, isLocalRequest } = require("./helpers/clip"
 const { ensureIntakeFixtures, ffprobeTiming, clipPath } = require("../test/make-clips");
 
 const EDITOR_TEXT = [
-  "TrAIcer",
   "Ready",
   "c1382.mp4",
   "Frame 1",
@@ -195,7 +194,7 @@ test("T02a-S3-H1 UPLOAD opens the browser's own chooser, one file", async ({ pag
   // Story 4 (PM, 5 Dec 2026, 3:45 PM ET, ruling 1): several Clips at once.
   expect(await input.getAttribute("multiple")).not.toBeNull();
   expect(await input.evaluate((el) => el.closest("#screen-a"))).toBeNull();
-  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
+  expect(screenAHash()).toBe("6c581fb1a14568184f59c25e920814c5711ba2fb99c90921a4b9e0fe9f1697cc");
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await fc.setFiles([]);
 });
@@ -590,7 +589,7 @@ test("T02b-C1 no Token, the file stays on the machine", async ({ page }) => {
   await expect(page.locator("#screen-a")).toBeVisible();
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("#clip-unreadable")).toHaveCount(0);
-  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
+  expect(screenAHash()).toBe("6c581fb1a14568184f59c25e920814c5711ba2fb99c90921a4b9e0fe9f1697cc");
 });
 
 test("T02a-later choice wins", async ({ page }) => {
@@ -664,12 +663,11 @@ test("T02a-C1 session only, no Token", async ({ page }) => {
   await expect(page.locator("#screen-a")).toBeVisible();
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("css=svg text")).toHaveText([
-    "TrAIcer",
     "Upload your shot clips to start.",
     "Works best with clips trimmed to one shot.",
     "UPLOAD",
   ]);
-  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
+  expect(screenAHash()).toBe("6c581fb1a14568184f59c25e920814c5711ba2fb99c90921a4b9e0fe9f1697cc");
 });
 
 test("T02a-T-03/T-05/T-09a still hold on the Customer's Clip", async ({ page }) => {

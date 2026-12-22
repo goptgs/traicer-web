@@ -361,7 +361,6 @@ test('T09a-C1 no Token, no storage, session only', async ({ page }) => {
   await expect(page.locator('#screen-a')).toBeVisible();
   await expect(page.locator('#screen-editor')).toHaveCount(0);
   await expect(page.locator('css=svg text')).toHaveText([
-    'TrAIcer',
     'Upload your shot clips to start.',
     "Works best with clips trimmed to one shot.",
     'UPLOAD',

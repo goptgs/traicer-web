@@ -462,7 +462,7 @@ for name in names:
 test('M15 state 1 text is the editor copy plus the frame-step row', async ({ page }) => {
   await openEditor(page);
   await expect(page.locator('#screen-editor svg text')).toContainText([
-    'TrAIcer', 'c1382.mp4', 'Frame 1', 'Ball at Impact', 'Landing Spot', 'Review & Adjust', 'Export',
+    'c1382.mp4', 'Frame 1', 'Ball at Impact', 'Landing Spot', 'Review & Adjust', 'Export',
   ]);
   await expect(page.locator('#step-instruction')).toHaveText(STEP1);
 });

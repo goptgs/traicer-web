@@ -7,21 +7,18 @@ test.beforeAll(() => {
   ensureC1382();
 });
 
-test("landing Pricing Plans shows Free, PowerUser, and the Free Top-Up", async ({ page }) => {
+test("logged-out home shows the job, the value, and one Try the app action", async ({ page }) => {
   const file = path.resolve(__dirname, "../../index.html");
   await page.goto("file://" + file);
-  await expect(page.getByRole("link", { name: "Pricing Plans" })).toBeVisible();
-  await page.getByRole("link", { name: "Pricing Plans" }).click();
-  await expect(page.locator("#pricing")).toBeVisible();
-  await expect(page.locator('[data-plan="free"]')).toContainText("Up to 10 exported traicers per month");
-  await expect(page.locator('[data-plan="poweruser"]')).toContainText("All-you-can-eat traicing");
-  await expect(page.locator('[data-plan="poweruser"]')).toContainText("$29 a year");
-  await expect(page.locator('[data-pack="100"]')).toHaveText("For a Free account: $4.99 per 100 export Tokens");
-  await expect(page.locator('[data-plan="pro"]')).toHaveCount(0);
-  await expect(page.locator('[data-plan="studio"]')).toHaveCount(0);
-  await expect(page.locator('[data-pack="25"]')).toHaveCount(0);
-  await expect(page.locator('[data-pack="300"]')).toHaveCount(0);
-  await expect(page.locator("#pricing")).toContainText("An export is used only when you download a result you like");
+  await expect(page.getByRole("heading", { name: "Start traicing." })).toBeVisible();
+  await expect(page.getByText("Make a traicer of your golf shot in a desktop or laptop browser. Nothing to install.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try the app" })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Try the app" })).toHaveAttribute("href", "/app/");
+  await expect(page.getByRole("link", { name: "Pricing Plans" })).toHaveCount(0);
+  await expect(page.locator(".brand-mark")).toHaveAttribute("src", "assets/square-v2.png");
+  await expect(page.locator(".wordmark")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send link" })).toHaveCount(0);
+  await expect(page.locator("#pricing")).toHaveCount(0);
   const text = await page.locator("body").innerText();
   expect(text).not.toContain("Credit");
   expect(text).not.toContain("Studio");

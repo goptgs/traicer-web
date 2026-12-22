@@ -25,7 +25,6 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
   expect(fonts.inter).toBe(true);
 
   await expect(page.locator('css=svg text')).toHaveText([
-    'TrAIcer',
     MAIN,
     SUB,
     'UPLOAD',
@@ -34,39 +33,28 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
   await expect(page.locator('#message-sub')).toHaveText(SUB, { useInnerText: false });
 
   const wordmark = await page.locator('#wordmark').evaluate((el) => ({
-    text: el.textContent,
     tag: el.tagName.toLowerCase(),
     role: el.getAttribute('role'),
     tabindex: el.getAttribute('tabindex'),
     href: el.getAttribute('href'),
+    label: el.getAttribute('aria-label'),
     inLink: !!el.closest('a'),
     inButton: !!el.closest('button, [role="button"]'),
-    spans: [...el.querySelectorAll('tspan')].map((span) => ({
-      text: span.textContent,
-      fill: span.getAttribute('fill'),
-    })),
   }));
   expect(wordmark).toEqual({
-    text: 'TrAIcer',
-    tag: 'text',
+    tag: 'image',
     role: null,
     tabindex: null,
-    href: null,
+    href: 'media/square-v2.png',
+    label: 'TrAIcer',
     inLink: false,
     inButton: false,
-    spans: [
-      { text: 'Tr', fill: '#FFFFFF' },
-      { text: 'AI', fill: '#2EE8FF' },
-      { text: 'cer', fill: '#FFFFFF' },
-    ],
   });
 
-  await expect(page.locator('#wordmark')).toHaveAttribute('x', '36');
-  await expect(page.locator('#wordmark')).toHaveAttribute('y', '36');
-  await expect(page.locator('#wordmark')).toHaveAttribute('font-family', 'Rajdhani');
-  await expect(page.locator('#wordmark')).toHaveAttribute('font-size', '26');
-  await expect(page.locator('#wordmark')).toHaveAttribute('font-weight', '700');
-  await expect(page.locator('#wordmark')).toHaveAttribute('letter-spacing', '0.04em');
+  await expect(page.locator('#wordmark')).toHaveAttribute('x', '16');
+  await expect(page.locator('#wordmark')).toHaveAttribute('y', '8');
+  await expect(page.locator('#wordmark')).toHaveAttribute('width', '40');
+  await expect(page.locator('#wordmark')).toHaveAttribute('height', '40');
 
   await expect(page.locator('#message-main')).toHaveAttribute('x', '640');
   await expect(page.locator('#message-main')).toHaveAttribute('y', '396');
@@ -155,7 +143,7 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
   expect(lines).toEqual([{ y1: '306', y2: '278' }]);
 
   expect(await page.locator('css=svg line').count()).toBe(1);
-  expect(await page.locator('css=svg text').count()).toBe(4);
+  expect(await page.locator('css=svg text').count()).toBe(3);
   expect(await page.getByRole('button').count()).toBe(1);
   expect(await page.locator('a, form, video, canvas, img, iframe').count()).toBe(0);
   const clipFile = page.locator('#clip-file');
@@ -163,7 +151,7 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
   await expect(clipFile).toHaveAttribute('type', 'file');
   await expect(clipFile).toHaveAttribute('hidden', '');
   expect(await clipFile.evaluate((el) => el.closest('#screen-a'))).toBeNull();
-  expect(await page.locator('script').count()).toBe(1);
+  expect(await page.locator('script').count()).toBe(2);
 
   const scroll = await page.evaluate(() => ({
     scrollHeight: document.documentElement.scrollHeight,
@@ -236,5 +224,8 @@ test('E1 and C1: Screen A empty state, exact copy, UPLOAD opens the browser\'s o
     url === 'http://127.0.0.1:4173/media/s3_editor_jim_thumbnail.jpg'
     || url === 'http://127.0.0.1:4173/media/s3_editor_jim_clip_still_880x495.jpg'
   )).toBe(true);
-  expect(requests.every((url) => url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
+  expect(requests.every((url) =>
+    url.startsWith('http://127.0.0.1:4173/')
+    || url === 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'
+  )).toBe(true);
 });

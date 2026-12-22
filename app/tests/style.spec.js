@@ -234,12 +234,11 @@ test("T07-no pick", async ({ page }) => {
   await expect(page.locator("#screen-a")).toBeVisible();
   await expect(page.locator("#screen-editor")).toHaveCount(0);
   await expect(page.locator("#screen-a svg text")).toHaveText([
-    "TrAIcer",
     "Upload your shot clips to start.",
     "Works best with clips trimmed to one shot.",
     "UPLOAD",
   ]);
-  expect(screenAHash()).toBe("dbfea211eb3fb305c6869ba73bba299c348d25f530f7972e2b0640bf192e6d67");
+  expect(screenAHash()).toBe("6c581fb1a14568184f59c25e920814c5711ba2fb99c90921a4b9e0fe9f1697cc");
 
   await openWithClip(page, "test-clips/c1382.mp4");
   const text = await page.locator("#screen-editor").innerText();
