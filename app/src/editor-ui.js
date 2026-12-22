@@ -2439,6 +2439,92 @@
     return entry.id === session.selected ? state : entry.state;
   }
 
+  function workFromState(st) {
+    if (!st || !st.clip) return null;
+    var marks = st.clip.marks || {};
+    var impact = marks["Initial Ball Position"];
+    var timing = marks["Impact Timing"];
+    var landing = marks["Landing Location"];
+    if (!impact && !landing) return null;
+    return {
+      impact: impact ? { x: impact.x, y: impact.y } : null,
+      impactFrame: timing ? timing.frame : null,
+      landing: landing ? { x: landing.x, y: landing.y } : null,
+      landingFrame: st.clip.flow ? st.clip.flow.landingFrame : null,
+      hangTime: st.clip.hangTime ? st.clip.hangTime.seconds : null,
+      hangEstimated: !!st.clip.hangEstimated,
+      fadeAfter: st.clip.fadeAfter,
+      step: st.clip.flow ? st.clip.flow.step : 1,
+      frame: st.frame || 1
+    };
+  }
+
+  function applyWork(st, work) {
+    if (!st || !work) return;
+    if (work.impact && work.impactFrame) {
+      window.MarkingAssistant.markInitialBallPosition(st.clip, { x: work.impact.x, y: work.impact.y });
+      window.MarkingAssistant.markImpactTiming(st.clip, work.impactFrame);
+      st.clip.flow.checked[0] = true;
+    }
+    if (work.landing) {
+      window.MarkingAssistant.markLandingLocation(st.clip, { x: work.landing.x, y: work.landing.y });
+      st.clip.flow.checked[1] = true;
+      st.clip.flow.landingFrame = work.landingFrame || work.impactFrame || 1;
+    }
+    if (work.hangTime) {
+      window.MarkingAssistant.setHangTime(st.clip, work.hangTime);
+      st.clip.hangEstimated = !!work.hangEstimated;
+    }
+    if (typeof work.fadeAfter === "number") st.clip.fadeAfter = work.fadeAfter;
+    if (work.landing) {
+      st.clip.flow.step = work.step >= 3 ? work.step : 3;
+      st.clip.flow.checked[2] = work.step >= 4;
+    } else if (work.impact) {
+      st.clip.flow.step = 2;
+    }
+    st.frame = work.landingFrame || work.impactFrame || work.frame || 1;
+  }
+
+  function refitWhenReady(st) {
+    if (!st || !st.clip.marks["Landing Location"]) return;
+    var video = st.video;
+    var go = function () {
+      if (state !== st) return;
+      send(false);
+    };
+    if (video && video.readyState >= 1) go();
+    else if (video) video.addEventListener("loadedmetadata", go, { once: true });
+  }
+
+  function restoreWork(name, work) {
+    if (!work) return false;
+    var entry = null;
+    var index;
+    for (index = 0; index < session.clips.length; index += 1) {
+      if (session.clips[index].name === name && session.clips[index].status === "ok") {
+        entry = session.clips[index];
+        break;
+      }
+    }
+    if (!entry || !entry.source) return false;
+    if (entry.id === session.selected) {
+      if (!state) return false;
+      applyWork(state, work);
+      window.Renderer.setFade(state.clip.fadeAfter);
+      showFrame(state.frame);
+      refitWhenReady(state);
+      render();
+      paintExportAvailability();
+      return true;
+    }
+    if (!entry.state) entry.state = newState(entry.source);
+    applyWork(entry.state, work);
+    entry.state.refitOnReturn = !!work.landing;
+    entry.traicer = null;
+    paintRail();
+    return true;
+  }
+
   function entryLastExport(entry) {
     return entry.id === session.selected ? lastExport : entry.lastExport;
   }
@@ -3236,10 +3322,12 @@
         return {
           name: entry.name,
           src: entry.source.src,
-          exported: !!entry.lastExport
+          exported: !!entry.lastExport,
+          work: workFromState(entryState(entry))
         };
       });
-    }
+    },
+    restoreWork: restoreWork
   };
 
   window.__frameToX = frameToX;

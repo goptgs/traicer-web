@@ -97,6 +97,9 @@ test("checkout cancel from a token gate returns to the editor with no new tokens
 
 test("a magic link with no originating tab opens the export session and a download window", async ({ page, context }) => {
   await openGuest(page);
+  await page.locator("#step-forward").click();
+  await page.mouse.click(400, 280);
+  await expect.poll(() => page.evaluate(() => window.MarkingClip.marks["Initial Ball Position"])).not.toBeNull();
   await forceExport(page);
   await finishMagicLink(page, "return@example.com");
   await expect.poll(() => page.evaluate(() => {
@@ -135,6 +138,8 @@ test("a magic link with no originating tab opens the export session and a downlo
   const resume = opened.find((openedPage) => openedPage.url().includes("resume=export"));
   await expect(resume.locator("#screen-editor")).toBeVisible({ timeout: 20000 });
   await expect(resume.locator("#screen-editor").getByText("c1382.mp4")).toBeVisible();
+  await expect.poll(() => resume.evaluate(() => window.MarkingClip && window.MarkingClip.marks["Initial Ball Position"])).not.toBeNull();
+  await expect(resume.locator("#export-progress")).toBeHidden();
   const download = opened.find((openedPage) => openedPage.url().includes("download=1"));
   await expect(download.locator("#download-window")).toContainText("Save the traicer file.");
 });
@@ -145,4 +150,21 @@ test("guest upload has no Sign Up control", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign Up" })).toHaveCount(0);
   const text = await page.locator("body").innerText();
   expect(text).not.toMatch(/Sign Up/);
+});
+
+test("the app page loads the Supabase client and keeps the anon-key placeholder", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('script[src*="supabase-js"]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => typeof window.supabase !== "undefined" && typeof window.supabase.createClient === "function")).toBe(true);
+  const source = await page.evaluate(async () => (await fetch("src/early-flow.js")).text());
+  expect(source).toContain('SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY"');
+  expect(source).not.toMatch(/SUPABASE_ANON_KEY = "eyJ/);
+});
+
+test("after the magic link, Export waits for the Customer's click", async ({ page }) => {
+  await openGuest(page);
+  await forceExport(page);
+  await finishMagicLink(page, "click-export@example.com");
+  await expect(page.locator("#export-progress")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.TraicerPricing.hasAccount())).toBe(true);
 });
