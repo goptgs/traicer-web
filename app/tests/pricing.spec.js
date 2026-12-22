@@ -71,7 +71,7 @@ test("editor badge shows the plan and Token count, and opens the plan modal", as
   await expect(page.locator("#topup-25")).toHaveCount(0);
   await expect(page.locator("#topup-300")).toHaveCount(0);
   await expect(page.locator("#topup-100")).toContainText("100 export Tokens");
-  await expect(page.locator("#checkout-note")).toContainText("unwired");
+  await expect(page.locator("#checkout-note")).toContainText("after payment succeeds");
 });
 
 test("magic link at Export, then PowerUser and Free change the plan", async ({ page }) => {
@@ -89,9 +89,28 @@ test("magic link at Export, then PowerUser and Free change the plan", async ({ p
   await expect(page.locator("#account-tokens")).toContainText("10 Tokens");
   await page.locator("#account-buy").click();
   await page.locator("#checkout-poweruser").click();
+  await page.route("**/functions/v1/create-checkout-session", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ url: "https://checkout.stripe.test/session", sessionId: "cs_test_poweruser" }),
+    });
+  });
+  await page.evaluate(() => { window.__traicerCheckoutNoRedirect = true; });
   await page.locator("#checkout-pay").click();
+  await expect(page.locator("#checkout-placeholder > div #checkout-status")).toContainText("Opening Stripe test checkout.");
+  await expect(page.locator("#plan-name")).toHaveText("Free");
+  await page.evaluate(() => {
+    window.TraicerCheckout.applyGrant({
+      status: "granted",
+      offer: "poweruser",
+      sessionId: "cs_test_poweruser",
+      email: "golfer@example.com",
+    });
+  });
   await expect(page.locator("#plan-name")).toHaveText("PowerUser");
   await expect(page.locator("#token-balance")).toHaveText("Unlimited");
+  await page.locator("#checkout-cancel").click();
   await expect(page.locator("#account-unlimited")).toBeVisible();
   await page.locator("#account-back").click();
   await page.evaluate(() => {

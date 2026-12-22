@@ -1,8 +1,8 @@
 /*
  * Launch pricing catalog. Public sandbox price IDs only. No secret keys.
- * Checkout cannot open a Stripe session from the browser alone: there is
- * no publishable key and no session endpoint in this build. Test mode
- * applies the chosen plan or top-up locally and records the price ID.
+ * The browser asks the checkout function for a Stripe session. A plan or
+ * top-up is applied only after payment is fulfilled. Local applyOffer stays
+ * for a confirmed grant, a downgrade, and tests.
  *
  * Usable from Node (require) and from a browser script tag (global Pricing).
  */
@@ -62,8 +62,8 @@
       period: period || null,
       priceId: priceIdFor(offer, period),
       mode: offer.indexOf("topup") === 0 ? "payment" : "subscription",
-      status: "unwired",
-      reason: "Stripe Checkout needs a publishable key and a session endpoint. Test mode applies the plan locally.",
+      status: "session",
+      reason: "Pay opens Stripe test checkout. The grant waits for payment success.",
     };
   }
 

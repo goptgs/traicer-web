@@ -1,0 +1,12 @@
+# JWT verification stays off because the site calls these functions with the
+# public publishable key, which is not a user JWT. The webhook has no Supabase JWT.
+# Secrets are not stored in this file.
+
+[functions.create-checkout-session]
+verify_jwt = false
+
+[functions.checkout-grant]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false

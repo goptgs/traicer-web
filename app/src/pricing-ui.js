@@ -1,6 +1,6 @@
 /*
  * Plan badge, plan modal, sign-up at Export, and invite links.
- * Test mode applies plans locally. Stripe Checkout stays unwired.
+ * Pay opens Stripe test checkout. A paid grant is applied only after fulfillment.
  */
 (function () {
   "use strict";
@@ -217,7 +217,7 @@
       card.appendChild(invite);
     }
 
-    card.appendChild(note("Checkout is in test mode. Sandbox price IDs are set. Stripe Checkout stays unwired until a publishable key and a session endpoint exist.", "checkout-note"));
+    card.appendChild(note("Pay opens Stripe test checkout. Tokens or PowerUser arrive only after payment succeeds.", "checkout-note"));
     card.appendChild(button("Close", "plan-close", closeModal));
     modal.appendChild(card);
     modal.addEventListener("click", function (event) {
