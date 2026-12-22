@@ -15,7 +15,7 @@
   var SESSION_STORE = "traicer.daySession";
   var TAB_KEY = "traicer.exportTab";
   var SUPABASE_URL = "https://lxgdmsmvlsgndsntyhra.supabase.co";
-  var SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY";
+  var SUPABASE_ANON_KEY = "sb_publishable_epGZ1FRdf63FHE4VrItw_A_26kZ53Ec";
 
   var pendingExport = false;
   var checkoutFrom = null;

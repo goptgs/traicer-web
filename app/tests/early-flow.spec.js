@@ -22,12 +22,21 @@ async function forceExport(page) {
 }
 
 async function finishMagicLink(page, email) {
+  await page.evaluate(() => {
+    window.supabase = {
+      createClient: () => ({
+        auth: { signInWithOtp: async () => ({ error: null }) },
+      }),
+    };
+  });
   await page.locator("#magic-email").fill(email);
   await page.locator("#magic-send").click();
-  await expect(page.locator("#magic-status")).toContainText("Sign-up is not configured yet.");
-  await expect(page.locator("#local-magic-link")).toBeVisible();
+  await expect(page.locator("#magic-status")).toContainText("Check your inbox for your magic link.");
+  const token = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("traicer.magic") || "{}"))[0]);
   const popupPromise = page.waitForEvent("popup");
-  await page.locator("#local-magic-link").click();
+  await page.evaluate((magic) => {
+    window.open(location.origin + location.pathname + "?magic=" + encodeURIComponent(magic), "_blank");
+  }, token);
   const popup = await popupPromise;
   await popup.waitForURL(/magic=/);
   await expect.poll(() => page.evaluate(() => window.TraicerPricing.hasAccount())).toBe(true);
@@ -152,13 +161,15 @@ test("guest upload has no Sign Up control", async ({ page }) => {
   expect(text).not.toMatch(/Sign Up/);
 });
 
-test("the app page loads the Supabase client and keeps the anon-key placeholder", async ({ page }) => {
+test("the app page loads the Supabase client and a public key", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('script[src*="supabase-js"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => typeof window.supabase !== "undefined" && typeof window.supabase.createClient === "function")).toBe(true);
-  const source = await page.evaluate(async () => (await fetch("src/early-flow.js")).text());
-  expect(source).toContain('SUPABASE_ANON_KEY = "REPLACE_WITH_SUPABASE_ANON_KEY"');
-  expect(source).not.toMatch(/SUPABASE_ANON_KEY = "eyJ/);
+  const configured = await page.evaluate(async () => {
+    const source = await (await fetch("src/early-flow.js")).text();
+    return /var SUPABASE_ANON_KEY = "(?!REPLACE_WITH_SUPABASE_ANON_KEY)[^"]+"/.test(source);
+  });
+  expect(configured).toBe(true);
 });
 
 test("after the magic link, Export waits for the Customer's click", async ({ page }) => {
